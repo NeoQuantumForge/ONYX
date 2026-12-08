@@ -2,6 +2,13 @@
   "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python",
   "python.testing.pytestEnabled": true,
   "python.testing.pytestArgs": ["backend/app/tests"],
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  },
   "files.watcherExclude": {
     "**/node_modules/**": true,
     "**/.venv/**": true,

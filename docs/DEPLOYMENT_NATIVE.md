@@ -4,18 +4,18 @@ Native mode runs the same code, API, configuration variables, database schema an
 
 ## 1. Supported environment
 
-| Item | Requirement | Development machine (inspected 2026-12-08) |
+| Item | Requirement | Development machine (verified 2026-12-08) |
 |---|---|---|
 | OS | Linux with cgroup v2; Ubuntu 24.04+/Debian 12+ tested targets | Ubuntu 26.04.1 LTS, kernel 7.0, cgroup v2 ✔ |
-| Python | 3.12–3.14 | 3.14.4 ✔ (library compatibility to verify, risk R2) |
+| Python | 3.12–3.14 | 3.14.4 ✔ (core + scientific stack verified in Phase 1) |
 | Node.js | ≥ 20 LTS | 22.22.1 ✔ |
-| Tor | ≥ 0.4.8 | **not installed** (apt candidate 0.4.9.11) |
-| TShark | ≥ 4.0 | **not installed** (apt candidate 4.6.4) |
-| tcpdump, iproute2 (`ip`, `tc`) | any recent | ✔ installed |
-| nftables | ≥ 1.0 | to verify |
-| obfs4proxy / lyrebird | optional | not installed (apt `obfs4proxy` 0.0.14) |
-| Chutney | optional (Loopback backend) | not installed (git) |
-| Docker | only for Docker mode | not installed |
+| Tor | ≥ 0.4.8 | 0.4.9.11 ✔ |
+| TShark / dumpcap | ≥ 4.0 | TShark 4.6.4 ✔ (`/usr/bin/dumpcap` present, restricted to `wireshark`/labd) |
+| tcpdump, iproute2 (`ip`, `tc`), ethtool | any recent | `tcpdump` 4.99.6, `iproute2` 6.19.0, `ethtool` 6.19 ✔ |
+| nftables | ≥ 1.0 | `nftables` 1.1.6 ✔ |
+| obfs4proxy / lyrebird | optional | `obfs4proxy` 0.0.14 ✔ |
+| Chutney | optional (Loopback backend) | not yet cloned (Phase 6) |
+| Docker | only for Docker mode | Docker 29.1.3 + Compose v2.40.3 ✔ |
 
 ### 1.1 Filesystem note (important for this machine)
 
@@ -28,8 +28,7 @@ user) and Unix sockets on NTFS are unreliable. Therefore:
   otherwise, with a clear error.
 - The Python virtual environment works on NTFS but is slower; optionally create it outside the tree
   (`ONYX_VENV=~/.venvs/onyx`) — the setup script supports both.
-- SQLite in `./data` on NTFS is supported (WAL mode tested in Phase 1); if locking issues appear, set
-  `ONYX_DATA_DIR` to an ext4 path.
+- SQLite WAL mode requires reliable POSIX byte-range file locking, so native `ONYX_DATA_DIR` also defaults to POSIX `~/.local/state/onyx/data` (ext4), and backend startup refuses non-POSIX filesystems for SQLite storage.
 
 ## 2. Installation
 
@@ -106,12 +105,11 @@ See [TECHNICAL_DESIGN.md §8](TECHNICAL_DESIGN.md#8-configuration). Minimal nati
 
 ```dotenv
 ONYX_ENV=development
+ONYX_DEPLOYMENT=native
 ONYX_HOST=127.0.0.1
 ONYX_PORT=8000
-ONYX_DATA_DIR=./data
+ONYX_DATA_DIR=~/.local/state/onyx/data
 ONYX_RUNTIME_DIR=~/.local/state/onyx/runtime
-ONYX_DATABASE_URL=sqlite+aiosqlite:///./data/onyx.db
-ONYX_CHUTNEY_PATH=~/src/chutney
 ONYX_PROFILE=lightweight
 VITE_API_BASE_URL=/api/v1
 VITE_WS_URL=/ws
@@ -127,13 +125,16 @@ Files committed under `.vscode/`:
 - `settings.json`: interpreter `backend/.venv/bin/python`, pytest discovery in `backend/app/tests`, ruff format-on-save,
   ESLint/Prettier for `frontend/`, `files.watcherExclude` for `captures/`, `data/`, `logs/`, `node_modules/`.
 - `launch.json`:
-  - **Backend: FastAPI (debugpy)** — module `uvicorn`, args `app.main:app --reload --host 127.0.0.1 --port 8000`,
-    cwd `backend`, envFile `${workspaceFolder}/.env`.
-  - **Backend: pytest (current file)**.
-  - **Frontend: Chrome against Vite** — `type: chrome`, url `http://127.0.0.1:5173`, webRoot `frontend/src`.
-  - **Compound: Full stack** — starts backend debug + frontend dev task + Chrome.
-- `tasks.json`: `frontend: dev` (`npm run dev`, background, problem matcher on "ready in"), `backend: test`, `frontend: test`,
-  `lab: start labd (sudo)` (prompts in terminal), `env: check`, `types: generate` (OpenAPI → TypeScript).
+  - **Backend: FastAPI (Uvicorn)** — `debugpy` launching `uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`,
+    cwd `backend`, `envFile: ${workspaceFolder}/.env`.
+  - **Backend: Pytest (Current File)** and **Backend: Pytest (All)**.
+  - **Frontend: Chrome against Vite** — `type: chrome`, url `http://127.0.0.1:5173`, webRoot `frontend/src`,
+    `preLaunchTask: frontend: dev`.
+  - **Compound: Full Stack: Backend + Frontend** — launches `Backend: FastAPI (Uvicorn)` and
+    `Frontend: Chrome against Vite` together with `stopAll: true`.
+- `tasks.json`: `frontend: dev` (`npm run dev`, background, problem matcher on `"ready in"`), `backend: test`,
+  `backend: lint` (`ruff` + strict `mypy`), `frontend: test`, `frontend: typecheck`, `env: check`,
+  `docker: up`, and `docker: down`.
 
 ## 6. Useful commands
 

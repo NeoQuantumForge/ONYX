@@ -9,11 +9,11 @@
 | Project filesystem | `ntfs3` at `/mnt/Data` | Runtime state must live on ext4 (`~/.local/state/onyx/runtime`) — ADR-010 |
 | Python | 3.14.4 (system), pip 25.1 | Verify wheels for numpy/scipy/pandas/sklearn/pydantic-core and Stem compatibility in Phase 1 |
 | Node.js / npm | 22.22.1 | OK |
-| Installed | `tcpdump`, `ip`, `tc` | — |
-| Missing (apt-installable) | `tor` 0.4.9.11, `tshark` 4.6.4, `obfs4proxy` 0.0.14, `webtunnel` 0.0.3, `snowflake-client` 2.10.1, `docker.io` 29.1.3 | Installation steps documented; Docker mode cannot be tested until Docker is installed |
-| Not packaged | Chutney | Git checkout, pinned commit |
+| Installed | `tcpdump` 4.99.6, `ip`/`tc` 6.19.0, `nftables` 1.1.6, `ethtool` 6.19, `tor` 0.4.9.11, `tshark` 4.6.4, `obfs4proxy` 0.0.14, `docker.io` 29.1.3, Compose v2.40.3 | Host prerequisites for Phases 1–8 verified without sudo |
+| Optional / future | `webtunnel` 0.0.3, `snowflake-client` 2.10.1 | Stretch pluggable transports |
+| Not packaged | Chutney | Git checkout, pinned commit (Phase 6) |
 | User namespaces | `kernel.apparmor_restrict_unprivileged_userns = 1` | Rootless lab mode unavailable by default; labd uses explicit capabilities |
-| Git | Project directory is not yet a repository | `git init` in Phase 1 |
+| Git | Repository initialized and Phase 1 committed | Active |
 
 ## 2. Features requiring genuine infrastructure vs simulation
 
@@ -149,7 +149,7 @@ where marked 🐳 once Docker is installed).
 
 ## 4. Implementation checklist (high level)
 
-- [ ] P1 foundation & compatibility spike → [ ] P2 deployment → [ ] P3 shell & dashboard → [ ] P4 Architect → [ ] P5 Globe
+- [x] P1 foundation & compatibility spike → [x] P2 deployment → [ ] P3 shell & dashboard → [ ] P4 Architect → [ ] P5 Globe
 - [ ] P6 Loopback Tor & Circuit Explorer → [ ] P7 labd, emulation, Namespaced Tor → [ ] P8 capture & analysis
 - [ ] P9 Attack Lab → [ ] P10 Defence Lab → [ ] P11 Research → [ ] P12 Experiments & reports → [ ] P13 refinement
 

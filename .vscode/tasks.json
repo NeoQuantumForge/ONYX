@@ -21,18 +21,44 @@
       "label": "backend: test",
       "type": "shell",
       "command": "${workspaceFolder}/backend/.venv/bin/pytest -v",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "backend: lint",
+      "type": "shell",
+      "command": "${workspaceFolder}/backend/.venv/bin/ruff check . && ${workspaceFolder}/backend/.venv/bin/mypy app/core labd",
       "options": { "cwd": "${workspaceFolder}/backend" }
     },
     {
       "label": "frontend: test",
       "type": "shell",
       "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "group": "test"
+    },
+    {
+      "label": "frontend: typecheck",
+      "type": "shell",
+      "command": "npm run typecheck",
       "options": { "cwd": "${workspaceFolder}/frontend" }
     },
     {
       "label": "env: check",
       "type": "shell",
       "command": "${workspaceFolder}/backend/.venv/bin/python ${workspaceFolder}/scripts/check_env.py"
+    },
+    {
+      "label": "docker: up",
+      "type": "shell",
+      "command": "docker compose up -d --build",
+      "options": { "cwd": "${workspaceFolder}" }
+    },
+    {
+      "label": "docker: down",
+      "type": "shell",
+      "command": "docker compose down",
+      "options": { "cwd": "${workspaceFolder}" }
     }
   ]
 }

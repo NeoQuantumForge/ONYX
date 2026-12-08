@@ -62,9 +62,20 @@ def _probe_version(binary_path: str, flag: str = "--version") -> str | None:
         return None
 
 
-def probe_tool(name: str, binary: str, *, version_flag: str | None = "--version") -> ToolProbe:
+def probe_tool(
+    name: str,
+    binary: str,
+    *,
+    version_flag: str | None = "--version",
+    allow_restricted_install: bool = False,
+) -> ToolProbe:
     resolved = shutil.which(binary)
     if resolved is None:
+        if allow_restricted_install and "/" not in binary:
+            for directory in ("/usr/bin", "/usr/sbin", "/bin", "/sbin"):
+                candidate = Path(directory) / binary
+                if candidate.is_file():
+                    return ToolProbe(name=name, binary=binary, found=True, path=str(candidate), version=None)
         return ToolProbe(name=name, binary=binary, found=False)
     version = _probe_version(resolved, version_flag) if version_flag is not None else None
     return ToolProbe(name=name, binary=binary, found=True, path=resolved, version=version)
@@ -125,7 +136,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "tor": probe_tool("tor", settings.tor_binary),
         "tor_gencert": probe_tool("tor-gencert", "tor-gencert", version_flag=None),
         "tshark": probe_tool("tshark", settings.tshark_binary),
-        "dumpcap": probe_tool("dumpcap", settings.dumpcap_binary),
+        "dumpcap": probe_tool("dumpcap", settings.dumpcap_binary, allow_restricted_install=True),
         "tcpdump": probe_tool("tcpdump", settings.tcpdump_binary),
         "ip": probe_tool("ip", "ip", version_flag="-V"),
         "tc": probe_tool("tc", "tc", version_flag="-V"),

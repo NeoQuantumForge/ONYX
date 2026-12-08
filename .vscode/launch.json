@@ -8,7 +8,9 @@
       "module": "uvicorn",
       "args": ["app.main:app", "--reload", "--host", "127.0.0.1", "--port", "8000"],
       "cwd": "${workspaceFolder}/backend",
-      "python": "${workspaceFolder}/backend/.venv/bin/python"
+      "python": "${workspaceFolder}/backend/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": true
     },
     {
       "name": "Backend: Pytest (Current File)",
@@ -17,14 +19,38 @@
       "module": "pytest",
       "args": ["${file}", "-v"],
       "cwd": "${workspaceFolder}/backend",
-      "python": "${workspaceFolder}/backend/.venv/bin/python"
+      "python": "${workspaceFolder}/backend/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": true
+    },
+    {
+      "name": "Backend: Pytest (All)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-v"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/backend/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": true
+    },
+    {
+      "name": "Frontend: Chrome against Vite",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:5173",
+      "webRoot": "${workspaceFolder}/frontend/src",
+      "preLaunchTask": "frontend: dev"
     }
   ],
   "compounds": [
     {
-      "name": "Full Stack: Backend + Vite Dev",
-      "configurations": ["Backend: FastAPI (Uvicorn)"],
-      "preLaunchTask": "frontend: dev"
+      "name": "Full Stack: Backend + Frontend",
+      "configurations": [
+        "Backend: FastAPI (Uvicorn)",
+        "Frontend: Chrome against Vite"
+      ],
+      "stopAll": true
     }
   ]
 }

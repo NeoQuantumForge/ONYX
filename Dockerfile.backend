@@ -6,7 +6,7 @@ ARG ONYX_GID=1000
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         tor \
         tor-geoipdb \
         obfs4proxy \
@@ -27,6 +27,7 @@ COPY backend/pyproject.toml ./pyproject.toml
 COPY backend/app ./app
 
 RUN mkdir -p /data /run/onyx /captures /reports /logs \
+    && chmod 0700 /run/onyx \
     && chown -R "${ONYX_UID}:${ONYX_GID}" /data /run/onyx /captures /reports /logs /app
 
 USER onyx

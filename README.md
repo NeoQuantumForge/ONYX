@@ -4,11 +4,14 @@ ONYX is a local-first research platform for running **private, isolated Tor netw
 **kernel-level network conditions**, capturing **real packets**, running **controlled adversary and
 defence experiments**, and producing **reproducible research reports**.
 
-> **Status: Phase 1 (Project Foundation) implemented and verified.** The FastAPI control plane,
-> SQLite/Alembic persistence, transactional outbox Event Bus, WebSocket replay hub, host capability and
-> `psutil` resource monitor, React/TypeScript workspace shell, and test suites are operational natively on
-> localhost. Phases 4–12 domain laboratories remain explicitly phase-gated (zero fabricated metrics) until
-> their respective phases pass acceptance tests. See [docs/PHASE_1_STATUS.md](docs/PHASE_1_STATUS.md) and
+> **Status: Phase 1 (Project Foundation) and Phase 2 (Dual Deployment) implemented and verified.**
+> The FastAPI control plane, SQLite/Alembic persistence, transactional outbox Event Bus, WebSocket replay hub,
+> host capability and `psutil` resource monitor, React/TypeScript workspace shell, native VS Code workflow,
+> least-privilege Docker Compose stack (`default` and `netlab` profile stub), and automated test suites are
+> operational and verified across both Native (`127.0.0.1:5173`) and Docker (`127.0.0.1:8080`) with identical
+> `/api/v1/system/capabilities` schemas. Phases 4–12 domain laboratories remain explicitly phase-gated (zero
+> fabricated metrics) until their respective phases pass acceptance tests. See
+> [docs/PHASE_1_STATUS.md](docs/PHASE_1_STATUS.md), [docs/PHASE_2_STATUS.md](docs/PHASE_2_STATUS.md), and
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ---
@@ -51,37 +54,40 @@ See [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md#2-provenance-model).
 
 ---
 
-## Planned quick start
-
-> These commands describe the target developer experience. They will work once Phases 1–2 are complete.
+## Quick start
 
 ### Native (Linux, VS Code)
 
 ```bash
+# One-command workspace setup (creates .env, backend/.venv, frontend deps, and runs check_env)
+./scripts/setup_native.sh
+
 # Terminal 1 — backend (http://127.0.0.1:8000, API docs at /docs)
 cd backend
-python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # Terminal 2 — frontend (http://127.0.0.1:5173)
 cd frontend
-npm install
 npm run dev
-
-# Terminal 3 — OPTIONAL lab daemon (required only for namespaces, tc/netem, live capture, Tor-in-namespace)
-sudo ./scripts/onyx-labd.sh start     # see docs/DEPLOYMENT_NATIVE.md for the systemd/capabilities alternative
 ```
 
 ### Docker
 
 ```bash
 cp .env.example .env
-docker compose up --build                      # frontend http://127.0.0.1:8080, backend http://127.0.0.1:8000
-docker compose --profile netlab up --build     # adds the capability-bearing lab container
-docker compose down
+docker compose up -d --build                      # frontend http://127.0.0.1:8080, backend http://127.0.0.1:8000
+docker compose --profile netlab up -d --build     # adds least-privilege labd container (Phase 2 stub; RPC in Phase 7)
+docker compose exec backend python -m app.cli check-env
+docker compose exec backend python -m app.cli token
+docker compose --profile netlab down
 docker compose logs -f
+```
+
+### Verification
+
+```bash
+backend/.venv/bin/python scripts/verify_phase2.py   # full Docker + netlab + persistence + Native parity check
 ```
 
 ### Ports
@@ -105,4 +111,4 @@ See [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
 
 ## License
 
-To be decided by the project owner (a `LICENSE` file will be added in Phase 1).
+See [LICENSE](LICENSE).

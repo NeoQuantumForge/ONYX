@@ -14,9 +14,9 @@ flowchart LR
 
 | Service | Image | Privileges | Ports (host) | Volumes |
 |---|---|---|---|---|
-| `backend` | `Dockerfile.backend` (python:3.12-slim, + `tor`, `tshark`, Chutney @ pinned commit) | Non-root uid 10001, `cap_drop: [ALL]`, `no-new-privileges`, read-only root fs + tmpfs `/tmp` | `127.0.0.1:8000:8000` | `onyx-db:/data`, `onyx-run:/run/onyx`, `./captures`, `./reports`, `./logs`, `./experiments:ro` |
-| `frontend` | `Dockerfile.frontend` (node:22 build stage → nginx-unprivileged) | Non-root, `cap_drop: [ALL]` | `127.0.0.1:8080:8080` | — |
-| `labd` (profile `netlab`) | `deployment/docker/labd.Dockerfile` (debian-slim + `iproute2`, `nftables`, `tcpdump`, `tor`, `obfs4proxy`, Python labd) | `cap_drop: [ALL]`, `cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN]`, **not** `privileged` | none | `onyx-run:/run/onyx`, `./captures`, `./logs` |
+| `backend` | `Dockerfile.backend` (`python:3.12-slim` + `tor`, `obfs4proxy`, `tshark`, `tcpdump`, `iproute2`, `ethtool`) | Non-root uid `${ONYX_UID:-1000}`, `cap_drop: [ALL]`, `no-new-privileges`, `read_only: true` + tmpfs `/tmp` | `127.0.0.1:8000:8000` | `onyx-db:/data`, `onyx-run:/run/onyx`, `./captures`, `./reports`, `./logs` |
+| `frontend` | `Dockerfile.frontend` (`node:22-alpine` build → `nginxinc/nginx-unprivileged:1.27-alpine`) | Non-root, `cap_drop: [ALL]`, `no-new-privileges`, `read_only: true` + tmpfs `/tmp`, `/var/cache/nginx` | `127.0.0.1:8080:8080` | — |
+| `labd` (profile `netlab`) | `deployment/docker/labd.Dockerfile` (`python:3.12-slim` + `iproute2`, `nftables`, `tcpdump`, `tshark`, `ethtool`, `tor`, `obfs4proxy`, `backend/labd`) | `cap_drop: [ALL]`, `cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN]`, `privileged: false`, `read_only: true` + tmpfs `/tmp` | none (`network_mode: none`) | `onyx-run:/run/onyx`, `./captures`, `./logs` |
 
 Ports are bound to `127.0.0.1` explicitly so the stack is not reachable from the LAN.
 
@@ -52,15 +52,20 @@ it over the Unix socket on the shared volume), so it has only a loopback interfa
 - Kernel modules available on the host (containers cannot load modules): `sch_netem`, `sch_tbf`, `sch_htb`, `veth`,
   `bridge`, `nf_tables`. Check/load: `lsmod | grep -E 'netem|nf_tables'`, `sudo modprobe sch_netem`.
 - cgroup v2 (for resource reporting).
-- Docker Engine ≥ 24 with Compose v2. (Docker is **not currently installed** on the development machine;
-  `docker.io` 29.x is available from the Ubuntu archive.)
+- Docker Engine ≥ 24 with Compose v2. (Verified on development machine with `docker` 29.1.3 and Compose `v2.40.3`.)
 
 ## 5. Shared runtime volume and UIDs
 
-Tor control sockets and cookies are created by daemons running as uid/gid 10001 in the labd container and consumed by
-the backend (also uid 10001) through the shared `onyx-run` named volume (a Docker-managed POSIX filesystem, which avoids
+Tor control sockets and cookies are created by daemons running as uid/gid `${ONYX_UID:-1000}` in the labd container and consumed by
+the backend (matching `${ONYX_UID:-1000}`) through the shared `onyx-run` named volume (a Docker-managed POSIX ext4 filesystem, which avoids
 the NTFS limitation of the project directory). `ControlSocketsGroupWritable 1` and `CookieAuthFileGroupReadable 1` are set
 so a common gid suffices.
+
+> **Phase 2 kernel finding for Phase 7:** Because `labd` drops `ALL` capabilities (including `CAP_DAC_OVERRIDE`) and retains
+> only `NET_ADMIN`, `NET_RAW`, and `SYS_ADMIN` (`CapEff = 0000000000203000`), uid 0 inside `labd` is subject to standard DAC
+> checks on `0700` directories owned by `ONYX_UID`. In Phase 2, the `labd` container stub writes its healthcheck sentinel to
+> `/tmp/onyx-labd-stub.json` (on tmpfs) and intentionally does **not** bind `/run/onyx/labd.sock` so Phase 7 capabilities remain
+> honestly gated until the typed RPC server and dedicated socket subdirectory permissions are implemented in Phase 7.
 
 ## 6. Configuration
 
@@ -98,12 +103,14 @@ compose override file `docker-compose.netlab.yml` if conditional dependencies pr
 
 ```bash
 docker compose up --build                       # build and start (foreground)
-docker compose up -d                            # background
-docker compose --profile netlab up -d --build   # with lab daemon
+docker compose up -d --build                    # build and start (background)
+docker compose --profile netlab up -d --build   # include least-privilege labd container (Phase 2 stub; RPC in Phase 7)
 docker compose logs -f [service]
 docker compose exec backend python -m app.cli check-env
-docker compose down                             # stop (volumes kept)
-docker compose down -v                          # stop and DELETE volumes (database, runtime)
+docker compose exec backend python -m app.cli token
+python scripts/verify_phase2.py                 # end-to-end Docker + netlab + persistence + Native parity verification
+docker compose --profile netlab down            # stop (volumes kept)
+docker compose --profile netlab down -v         # stop and DELETE volumes (database, runtime)
 ```
 
 On `docker compose down`, labd receives `SIGTERM` and runs full cleanup (stop processes, delete namespaces) before exit;
@@ -111,23 +118,25 @@ the stop grace period is set to 30 s.
 
 ## 9. Capability matrix (Docker vs Native)
 
-"Planned" until verified by the phase tests; this table will be updated with test evidence.
+Updated with Phase 2 automated verification evidence (`scripts/verify_phase2.py`, `backend/app/tests/test_deployment.py`). Features scheduled for later phases remain explicitly gated until their phase acceptance tests pass.
 
 | Capability | Docker (default) | Docker (`netlab`) | Native (no labd) | Native (with labd) |
 |---|---|---|---|---|
-| Frontend / Backend / Database | Yes | Yes | Yes | Yes |
-| Architect & Globe Modes | Yes | Yes | Yes | Yes |
-| Experiment management, reports | Yes | Yes | Yes | Yes |
-| Research engine (on stored data) | Yes | Yes | Yes | Yes |
-| PCAP import & analysis | Yes | Yes | Yes | Yes |
-| Tor — Loopback backend | Yes | Yes | Yes | Yes |
-| Tor — Namespaced backend | No | Yes (documented caps) | No | Yes |
-| Network namespaces | No | Environment-dependent (host modules, LSM policy) | No | Linux host |
-| Traffic emulation (tc/netem) | No | Environment-dependent | No | Linux host |
-| Live packet capture | No | Yes | No | Yes |
-| obfs4 bridges | Yes (loopback) | Yes | Yes (loopback) | Yes |
-| "Open in Wireshark" | No (download instead) | No (download instead) | Yes | Yes |
-| Simulation models (Sybil MC, etc.) | Yes | Yes | Yes | Yes |
+| Frontend / Backend / Database / WS | **Verified (P2)** | **Verified (P2)** | **Verified (P1–P2)** | **Verified (P1–P2)** |
+| Auth (`0600` exchange + `SameSite=Strict` + CSRF) | **Verified (P2)** | **Verified (P2)** | **Verified (P1–P2)** | **Verified (P1–P2)** |
+| `/system/capabilities` schema parity | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** |
+| Least-privilege `labd` container (`0x203000`, `net=none`) | N/A | **Verified stub (P2)** | N/A | Planned (P7) |
+| Architect & Globe Modes | Planned (P4–P5) | Planned (P4–P5) | Planned (P4–P5) | Planned (P4–P5) |
+| Experiment management, reports | Planned (P12) | Planned (P12) | Planned (P12) | Planned (P12) |
+| Research engine (on stored data) | Planned (P11) | Planned (P11) | Planned (P11) | Planned (P11) |
+| PCAP import & analysis (`tshark` detected) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) |
+| Tor — Loopback backend (`tor` detected) | Tool ready (P6) | Tool ready (P6) | Tool ready (P6) | Tool ready (P6) |
+| Tor — Namespaced backend | No | Planned (P7) | No | Planned (P7) |
+| Network namespaces & `tc/netem` emulation | No | Planned (P7) | No | Planned (P7) |
+| Live packet capture | No | Planned (P8) | No | Planned (P8) |
+| obfs4 bridges (`obfs4proxy` detected) | Tool ready (P6) | Tool ready (P6–P7) | Tool ready (P6) | Tool ready (P6–P7) |
+| "Open in Wireshark" | No (download instead) | No (download instead) | Planned (P8) | Planned (P8) |
+| Simulation models (Sybil MC, etc.) | Planned (P9) | Planned (P9) | Planned (P9) | Planned (P9) |
 
 Feature availability is computed at runtime by `GET /api/v1/system/capabilities`; the UI disables unavailable features
 with the reason and remedy text.

@@ -35,5 +35,5 @@ ignore_missing_imports = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["app.core.*"]
+module = ["app.core.*", "labd.*"]
 strict = true

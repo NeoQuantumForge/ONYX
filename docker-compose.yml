@@ -55,10 +55,47 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/cache/nginx:size=64m,mode=1777
     mem_limit: 192m
     restart: unless-stopped
     networks:
       - onyx-control
+
+  labd:
+    profiles:
+      - netlab
+    build:
+      context: .
+      dockerfile: deployment/docker/labd.Dockerfile
+      args:
+        ONYX_UID: ${ONYX_UID:-1000}
+        ONYX_GID: ${ONYX_GID:-1000}
+    environment:
+      ONYX_RUNTIME_DIR: /run/onyx
+      ONYX_LOG_DIR: /logs
+      ONYX_LAB_UID: ${ONYX_UID:-1000}
+      ONYX_LAB_GID: ${ONYX_GID:-1000}
+    volumes:
+      - onyx-run:/run/onyx
+      - ./captures:/captures
+      - ./logs:/logs
+    network_mode: none
+    privileged: false
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    stop_grace_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped
 
 volumes:
   onyx-db:
