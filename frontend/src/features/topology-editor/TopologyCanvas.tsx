@@ -13,6 +13,7 @@ import {
   type OnNodeDrag,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { isLinkSeveredByPartitions, useRuntimeStore } from "../../stores/runtimeStore";
 import type {
   LinkModel,
   NodeKind,
@@ -53,6 +54,8 @@ function TopologyCanvasInner({
 }: TopologyCanvasInnerProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const { screenToFlowPosition } = useReactFlow();
+  const nodeRuntime = useRuntimeStore((s) => s.nodeRuntime);
+  const partitions = useRuntimeStore((s) => s.partitions);
 
   const issueCountsByNode = useMemo(() => {
     const map: Record<string, { errors: number; warnings: number }> = {};
@@ -73,6 +76,7 @@ function TopologyCanvasInner({
         const x = node.layout?.architect?.[0] ?? fallbackX;
         const y = node.layout?.architect?.[1] ?? fallbackY;
         const counts = issueCountsByNode[node.id] ?? { errors: 0, warnings: 0 };
+        const rt = nodeRuntime[node.id];
         return {
           id: node.id,
           type: "onyxNode",
@@ -82,10 +86,14 @@ function TopologyCanvasInner({
             node,
             errorCount: counts.errors,
             warningCount: counts.warnings,
+            runtimeStatus: rt?.status ?? "defined",
+            simulatedCompromise: rt?.simulatedCompromise ?? false,
+            introRole: rt?.introRole ?? false,
+            rendRole: rt?.rendRole ?? false,
           },
         };
       }),
-    [nodes, selectedNodeId, issueCountsByNode]
+    [nodes, selectedNodeId, issueCountsByNode, nodeRuntime]
   );
 
   const flowEdges: Edge[] = useMemo(
@@ -93,8 +101,10 @@ function TopologyCanvasInner({
       links.map((link) => {
         const activeConds = hasActiveLinkConditions(link.conditions);
         const condSummary = formatConditionsSummary(link.conditions);
-        const stroke =
-          link.id === selectedLinkId
+        const severed = isLinkSeveredByPartitions(link.id, link.a, link.b, partitions);
+        const stroke = severed
+          ? "#64748b"
+          : link.id === selectedLinkId
             ? "#22d3ee"
             : link.kind === "logical"
               ? "#a78bfa"
@@ -108,18 +118,21 @@ function TopologyCanvasInner({
           source: link.a,
           target: link.b,
           selected: link.id === selectedLinkId,
-          animated: activeConds,
-          label: condSummary || (link.kind === "logical" ? "logical" : undefined),
-          labelStyle: { fill: "#e2e8f0", fontSize: 10, fontFamily: "monospace" },
+          animated: !severed && activeConds,
+          label: severed
+            ? "PARTITIONED"
+            : condSummary || (link.kind === "logical" ? "logical" : undefined),
+          labelStyle: { fill: severed ? "#94a3b8" : "#e2e8f0", fontSize: 10, fontFamily: "monospace" },
           labelBgStyle: { fill: "#0f172a", fillOpacity: 0.9 },
           style: {
             stroke,
             strokeWidth: link.id === selectedLinkId ? 2.5 : 1.75,
-            strokeDasharray: link.kind === "logical" ? "5 5" : undefined,
+            strokeDasharray: severed ? "4 6" : link.kind === "logical" ? "5 5" : undefined,
+            opacity: severed ? 0.55 : 1,
           },
         };
       }),
-    [links, selectedLinkId]
+    [links, selectedLinkId, partitions]
   );
 
   const handleDragOver = useCallback((event: React.DragEvent) => {

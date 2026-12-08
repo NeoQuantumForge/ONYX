@@ -27,6 +27,7 @@ export default defineConfig({
         manualChunks: {
           recharts: ["recharts"],
           xyflow: ["@xyflow/react"],
+          three: ["three", "@react-three/fiber", "@react-three/drei"],
         },
       },
     },

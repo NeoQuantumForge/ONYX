@@ -126,7 +126,7 @@ Updated with Phase 2 automated verification evidence (`scripts/verify_phase2.py`
 | Auth (`0600` exchange + `SameSite=Strict` + CSRF) | **Verified (P2)** | **Verified (P2)** | **Verified (P1–P2)** | **Verified (P1–P2)** |
 | `/system/capabilities` schema parity | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** |
 | Least-privilege `labd` container (`0x203000`, `net=none`) | N/A | **Verified stub (P2)** | N/A | Planned (P7) |
-| Architect & Globe Modes | Planned (P4–P5) | Planned (P4–P5) | Planned (P4–P5) | Planned (P4–P5) |
+| Architect & Globe Modes | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** |
 | Experiment management, reports | Planned (P12) | Planned (P12) | Planned (P12) | Planned (P12) |
 | Research engine (on stored data) | Planned (P11) | Planned (P11) | Planned (P11) | Planned (P11) |
 | PCAP import & analysis (`tshark` detected) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) |

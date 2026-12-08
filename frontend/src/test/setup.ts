@@ -18,3 +18,11 @@ if (typeof globalThis.DOMMatrixReadOnly === "undefined") {
   // @ts-expect-error minimal jsdom stub for React Flow viewport transforms
   globalThis.DOMMatrixReadOnly = DOMMatrixStub;
 }
+
+if (typeof HTMLCanvasElement !== "undefined") {
+  // jsdom logs an unimplemented error on getContext(); return null cleanly for WebGL feature detection
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    value: () => null,
+  });
+}

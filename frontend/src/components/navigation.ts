@@ -40,7 +40,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Globe Mode",
     group: "Core & Topology",
     phase: 5,
-    implemented: false,
+    implemented: true,
     requiredCapability: "globe_visualization",
     summary:
       "Synchronized 3D Earth visualization (React Three Fiber) sharing topology and runtime events.",

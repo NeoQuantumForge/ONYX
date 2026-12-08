@@ -113,6 +113,29 @@ class JobEventPayload(_PayloadBase):
     detail: str | None = None
 
 
+class NodeStatusChangedPayload(_PayloadBase):
+    node_id: str
+    status: str
+    previous_status: str | None = None
+    deployment_id: str | None = None
+    pid: int | None = None
+    tor_fingerprint: str | None = None
+    reason: str | None = None
+
+
+class NodeCompromisePayload(_PayloadBase):
+    node_id: str | None = None
+    profile: str | None = None
+    compromised: bool = True
+    observation_points: list[str] = Field(default_factory=list)
+
+
+class NodeIsolatedPayload(_PayloadBase):
+    node_id: str | None = None
+    method: str | None = None
+    isolated: bool = True
+
+
 class GenericDomainPayload(_PayloadBase):
     """Schema for registered domain events whose full fields arrive in Phases 4-12."""
 
@@ -145,7 +168,7 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "infra.link_down": (EventCategory.INFRA, GenericDomainPayload),
     "infra.process_started": (EventCategory.INFRA, GenericDomainPayload),
     "infra.process_exited": (EventCategory.INFRA, GenericDomainPayload),
-    "infra.node_status_changed": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.node_status_changed": (EventCategory.INFRA, NodeStatusChangedPayload),
     "infra.cleanup_completed": (EventCategory.INFRA, GenericDomainPayload),
     "infra.cleanup_failed": (EventCategory.INFRA, GenericDomainPayload),
     "tor.bootstrap_progress": (EventCategory.TOR, GenericDomainPayload),
@@ -178,12 +201,12 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "capture.limit_reached": (EventCategory.CAPTURE, GenericDomainPayload),
     "capture.analysis_completed": (EventCategory.CAPTURE, GenericDomainPayload),
     "attack.started": (EventCategory.ATTACK, GenericDomainPayload),
-    "attack.node_compromise_simulated": (EventCategory.ATTACK, GenericDomainPayload),
+    "attack.node_compromise_simulated": (EventCategory.ATTACK, NodeCompromisePayload),
     "attack.selective_drop_applied": (EventCategory.ATTACK, GenericDomainPayload),
     "attack.exhaustion_started": (EventCategory.ATTACK, GenericDomainPayload),
     "attack.stopped": (EventCategory.ATTACK, GenericDomainPayload),
     "defence.activated": (EventCategory.DEFENCE, GenericDomainPayload),
-    "defence.node_isolated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.node_isolated": (EventCategory.DEFENCE, NodeIsolatedPayload),
     "defence.padding_enabled": (EventCategory.DEFENCE, GenericDomainPayload),
     "defence.shaping_applied": (EventCategory.DEFENCE, GenericDomainPayload),
     "defence.anomaly_detected": (EventCategory.DEFENCE, GenericDomainPayload),

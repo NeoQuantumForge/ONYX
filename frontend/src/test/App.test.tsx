@@ -194,10 +194,10 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("includes all 17 specification navigation sections with 13 honestly gated", () => {
+  it("includes all 17 specification navigation sections with 12 honestly gated", () => {
     expect(NAV_SECTIONS).toHaveLength(17);
-    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(4);
-    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(13);
+    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(5);
+    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(12);
   });
 
   it("renders provenance badges with REAL, SIM, INFERRED, and emulated marker", () => {

@@ -12,14 +12,18 @@ import {
   Skull,
   Waypoints,
 } from "lucide-react";
-import type { NodeKind, NodeModel } from "../../types/api";
+import type { NodeKind, NodeModel, NodeRuntimeStatus } from "../../types/api";
+import { NODE_STATUS_VISUALS } from "../../network-visualization/visualEncoding";
 import { NODE_KIND_META } from "./palette";
 
 export interface OnyxFlowNodeData extends Record<string, unknown> {
   node: NodeModel;
   errorCount: number;
   warningCount: number;
-  runtimeStatus?: string;
+  runtimeStatus?: NodeRuntimeStatus;
+  simulatedCompromise?: boolean;
+  introRole?: boolean;
+  rendRole?: boolean;
 }
 
 export type OnyxFlowNodeType = Node<OnyxFlowNodeData, "onyxNode">;
@@ -52,6 +56,11 @@ function KindIcon({ kind, className }: { kind: NodeKind; className?: string }) {
 
 export function OnyxTopologyNode({ data, selected }: NodeProps<OnyxFlowNodeType>) {
   const { node, errorCount, warningCount } = data;
+  const runtimeStatus: NodeRuntimeStatus = data.runtimeStatus ?? "defined";
+  const statusVisual = NODE_STATUS_VISUALS[runtimeStatus];
+  const simulatedCompromise = Boolean(data.simulatedCompromise);
+  const introRole = Boolean(data.introRole);
+  const rendRole = Boolean(data.rendRole);
   const meta = NODE_KIND_META[node.kind];
   const isSimulated = node.execution === "simulated";
   const isAdversary = node.kind === "adversary";
@@ -60,10 +69,14 @@ export function OnyxTopologyNode({ data, selected }: NodeProps<OnyxFlowNodeType>
     node.kind === "bridge" && typeof node.config?.transport === "string"
       ? node.config.transport
       : null;
+  const activeBorderClass =
+    runtimeStatus !== "defined" ? statusVisual.borderClass : meta.accentBorder;
 
   return (
     <div
       data-testid={`canvas-node-${node.name}`}
+      data-runtime-status={runtimeStatus}
+      data-status-color={statusVisual.hex}
       style={
         isSimulated
           ? {
@@ -73,9 +86,9 @@ export function OnyxTopologyNode({ data, selected }: NodeProps<OnyxFlowNodeType>
           : undefined
       }
       className={`min-w-[164px] max-w-[205px] rounded-lg border-2 px-2.5 py-2 shadow-lg transition ${
-        meta.accentBorder
+        activeBorderClass
       } ${selected ? "ring-2 ring-cyan-400 ring-offset-1 ring-offset-slate-950" : ""} ${
-        isAdversary ? "border-rose-500 bg-rose-950/75" : "bg-onyx-panel/95"
+        isAdversary || simulatedCompromise ? "bg-rose-950/75" : "bg-onyx-panel/95"
       }`}
     >
       <Handle
@@ -139,6 +152,29 @@ export function OnyxTopologyNode({ data, selected }: NodeProps<OnyxFlowNodeType>
           {isAdversary && (
             <span className="rounded border border-rose-500/70 bg-rose-950 px-1 py-0.5 text-rose-200">
               SIMULATED INTENT
+            </span>
+          )}
+          {simulatedCompromise && (
+            <span className="rounded border border-rose-500 bg-rose-950 px-1 py-0.5 text-rose-200">
+              SIMULATED COMPROMISE
+            </span>
+          )}
+          {runtimeStatus !== "defined" && (
+            <span
+              data-testid={`architect-node-status-${node.name}`}
+              className={`rounded border px-1 py-0.5 font-semibold ${statusVisual.badgeClass}`}
+            >
+              {statusVisual.label}
+            </span>
+          )}
+          {introRole && (
+            <span className="rounded border border-dashed border-fuchsia-400 bg-fuchsia-950/70 px-1 py-0.5 text-fuchsia-200">
+              INTRO
+            </span>
+          )}
+          {rendRole && (
+            <span className="rounded border border-dashed border-pink-400 bg-pink-950/70 px-1 py-0.5 text-pink-200">
+              REND
             </span>
           )}
           {pinnedAddr && <span className="text-cyan-300">{pinnedAddr}</span>}

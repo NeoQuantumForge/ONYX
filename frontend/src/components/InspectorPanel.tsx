@@ -1,4 +1,6 @@
 import { X } from "lucide-react";
+import { NODE_STATUS_VISUALS } from "../network-visualization/visualEncoding";
+import { useRuntimeStore } from "../stores/runtimeStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
 import { ProvenanceBadge } from "./ProvenanceBadge";
@@ -10,6 +12,7 @@ export function InspectorPanel() {
   const selected = useUiStore((s) => s.selectedInspection);
   const nodesMap = useTopologyStore((s) => s.nodes);
   const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
+  const nodeRuntimeMap = useRuntimeStore((s) => s.nodeRuntime);
 
   if (!inspectorOpen) return null;
 
@@ -159,6 +162,8 @@ export function InspectorPanel() {
               </div>
             );
           }
+          const rt = nodeRuntimeMap[node.id];
+          const statusVis = NODE_STATUS_VISUALS[rt?.status ?? "defined"];
           return (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -173,6 +178,22 @@ export function InspectorPanel() {
                   <dt className="text-slate-500">topology</dt>
                   <dd className="truncate text-slate-200">{activeTopologyName ?? "—"}</dd>
                 </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">runtime_status</dt>
+                  <dd
+                    data-testid="inspector-node-status"
+                    style={{ color: statusVis.hex }}
+                    className="font-semibold uppercase"
+                  >
+                    {statusVis.label}
+                  </dd>
+                </div>
+                {rt?.simulatedCompromise && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500">compromise</dt>
+                    <dd className="font-semibold text-rose-300">SIMULATED COMPROMISE</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate-500">kind</dt>
                   <dd className="text-cyan-300">{node.kind}</dd>
