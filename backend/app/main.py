@@ -16,6 +16,7 @@ from app import __version__
 from app.api.routes import auth as auth_routes
 from app.api.routes import events as events_routes
 from app.api.routes import system as system_routes
+from app.api.routes import topologies as topologies_routes
 from app.api.websocket import hub as ws_hub
 from app.core.config import ResourceProfile, Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -134,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", CSRF_HEADER_NAME, "If-Match", "X-Request-ID"],
+        expose_headers=["ETag", "X-ONYX-Document-SHA256", "X-Request-ID"],
     )
 
     @application.middleware("http")
@@ -153,6 +155,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_routes.router, prefix="/api/v1")
     application.include_router(system_routes.router, prefix="/api/v1")
     application.include_router(events_routes.router, prefix="/api/v1")
+    application.include_router(topologies_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application

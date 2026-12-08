@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
 import { ProvenanceBadge } from "./ProvenanceBadge";
 import { StatusBadge } from "./ui/StatusBadge";
@@ -7,6 +8,8 @@ export function InspectorPanel() {
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
   const selected = useUiStore((s) => s.selectedInspection);
+  const nodesMap = useTopologyStore((s) => s.nodes);
+  const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
 
   if (!inspectorOpen) return null;
 
@@ -144,14 +147,68 @@ export function InspectorPanel() {
               </div>
             </dl>
           </div>
-        ) : (
-          <div className="space-y-2 font-mono text-slate-300">
-            <div className="text-xs font-semibold text-slate-100">Node {selected.nodeId}</div>
-            <p className="text-[11px] text-slate-400">
-              Full node configuration and live runtime details arrive in Phases 4–6.
-            </p>
-          </div>
-        )}
+        ) : (() => {
+          const node = nodesMap[selected.nodeId];
+          if (!node) {
+            return (
+              <div className="space-y-2 font-mono text-slate-300">
+                <div className="text-xs font-semibold text-slate-100">Node {selected.nodeId}</div>
+                <p className="text-[11px] text-slate-400">
+                  Node is not present in the currently loaded topology.
+                </p>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-mono text-sm font-semibold text-slate-100">{node.name}</div>
+                  <div className="font-mono text-[10px] text-slate-500">{node.id}</div>
+                </div>
+                <ProvenanceBadge mode={node.execution === "simulated" ? "simulated" : "real"} />
+              </div>
+              <dl className="space-y-1.5 rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">topology</dt>
+                  <dd className="truncate text-slate-200">{activeTopologyName ?? "—"}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">kind</dt>
+                  <dd className="text-cyan-300">{node.kind}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">execution</dt>
+                  <dd className="text-slate-200">{node.execution}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">architect_xy</dt>
+                  <dd className="text-slate-200">
+                    {node.layout?.architect
+                      ? `${Math.round(node.layout.architect[0])}, ${Math.round(node.layout.architect[1])}`
+                      : "—"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">globe_geo</dt>
+                  <dd className="text-slate-200">
+                    {node.layout?.globe
+                      ? `${node.layout.globe.lat}, ${node.layout.globe.lon} (${node.layout.globe.basis})`
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+              <div>
+                <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                  Validated Protocol Config
+                </div>
+                <pre className="max-h-64 overflow-auto rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] text-cyan-200">
+                  {JSON.stringify(node.config ?? {}, null, 2)}
+                </pre>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </aside>
   );

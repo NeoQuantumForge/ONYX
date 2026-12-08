@@ -90,6 +90,52 @@ class AuthenticationError(OnyxError):
         super().__init__(code, detail, http_status=status, title="Authentication Error")
 
 
+class NotFoundError(OnyxError):
+    """Raised when a requested resource does not exist."""
+
+    def __init__(self, resource: str, identifier: str) -> None:
+        super().__init__(
+            "RESOURCE_NOT_FOUND",
+            f"{resource} '{identifier}' was not found.",
+            http_status=404,
+            title="Resource Not Found",
+            extra={"resource": resource, "id": identifier},
+        )
+
+
+class PreconditionRequiredError(OnyxError):
+    """Raised when a versioned mutation omits the required If-Match header."""
+
+    def __init__(self, resource: str, identifier: str) -> None:
+        super().__init__(
+            "PRECONDITION_REQUIRED",
+            f"Mutating {resource} '{identifier}' requires an If-Match header with the current version.",
+            http_status=428,
+            title="Precondition Required",
+            extra={"resource": resource, "id": identifier},
+        )
+
+
+class TopologyVersionConflictError(OnyxError):
+    """Raised when an If-Match version does not match the persisted topology version."""
+
+    def __init__(self, topology_id: str, expected_version: int, current_version: int) -> None:
+        super().__init__(
+            "TOPOLOGY_VERSION_CONFLICT",
+            (
+                f"Topology '{topology_id}' is at version {current_version}, "
+                f"but If-Match specified version {expected_version}. Refetch the latest snapshot and retry."
+            ),
+            http_status=409,
+            title="Topology Version Conflict",
+            extra={
+                "topology_id": topology_id,
+                "expected_version": expected_version,
+                "current_version": current_version,
+            },
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach RFC 9457 problem+json exception handlers to a FastAPI application."""
 

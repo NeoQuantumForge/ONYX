@@ -1,6 +1,7 @@
 import { useEventStore } from "../stores/eventStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
 import type { WsServerMessage } from "../types/api";
 
@@ -169,6 +170,7 @@ export class OnyxWebSocketClient {
         if (msg.op === "event" && msg.event) {
           useEventStore.getState().ingestEvent(msg.event);
           useSystemStore.getState().applySystemEvent(msg.event);
+          useTopologyStore.getState().applyTopologyEvent(msg.event);
         } else if (msg.op === "metrics" && Array.isArray(msg.series)) {
           const { latestCpuPercent, latestRamAvailableBytes } = useMetricsStore
             .getState()

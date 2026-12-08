@@ -30,6 +30,38 @@ export type EventEnvelope = Schema["EventEnvelope"];
 export type EventsListResponse = Schema["EventsListResponse"];
 export type SubjectRef = Schema["SubjectRef"];
 
+// Phase 4: Network Architect / Topology API types
+export type NodeKind = Schema["NodeKind"];
+export type ExecutionMode = Schema["Execution"];
+export type TorBackend = "loopback" | "namespaced";
+export type LinkKind = "lan" | "wan" | "logical";
+export type LinkConditions = Schema["LinkConditions"];
+export type GeoPosition = Schema["GeoPosition"];
+export type NodeLayout = Schema["NodeLayout"];
+export type NodeModel = Schema["NodeModel"];
+export type LinkModel = Schema["LinkModel"];
+export type TopologyModel = Schema["TopologyModel"];
+export type TopologySummaryResponse = Schema["TopologySummaryResponse"];
+export type TopologyListResponse = Schema["TopologyListResponse"];
+export type TopologyRevisionSummary = Schema["TopologyRevisionSummary"];
+export type TopologyRevisionDetailResponse = Schema["TopologyRevisionDetailResponse"];
+export type TopologyRevisionListResponse = Schema["TopologyRevisionListResponse"];
+export type TopologyResponse = Schema["TopologyResponse"];
+export type TopologyDeleteResponse = Schema["TopologyDeleteResponse"];
+export type NodeMutationResponse = Schema["NodeMutationResponse"];
+export type NodeDeleteResponse = Schema["NodeDeleteResponse"];
+export type LinkMutationResponse = Schema["LinkMutationResponse"];
+export type LinkDeleteResponse = Schema["LinkDeleteResponse"];
+export type ValidationIssue = Schema["ValidationIssue"];
+export type TopologyValidationResponse = Schema["TopologyValidationResponse"];
+export type TopologyImportResponse = Schema["TopologyImportResponse"];
+export type NodeCreateRequest = Schema["NodeCreateRequest"];
+export type NodeUpdateRequest = Schema["NodeUpdateRequest"];
+export type LinkCreateRequest = Schema["LinkCreateRequest"];
+export type LinkUpdateRequest = Schema["LinkUpdateRequest"];
+export type TopologyCreateRequest = Schema["TopologyCreateRequest"];
+export type TopologyUpdateRequest = Schema["TopologyUpdateRequest"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

@@ -1,5 +1,25 @@
 import { create } from "zustand";
+import { NAV_SECTIONS } from "../components/navigation";
 import type { EventEnvelope, FeatureCapability, SectionId, ToolProbe } from "../types/api";
+
+function readInitialSectionFromHash(): SectionId {
+  if (typeof window === "undefined") return "overview";
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  const match = NAV_SECTIONS.find((s) => s.id === raw);
+  return match ? match.id : "overview";
+}
+
+function writeSectionHash(section: SectionId): void {
+  if (typeof window === "undefined" || !window.history?.replaceState) return;
+  try {
+    const targetHash = `#${section}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, "", targetHash);
+    }
+  } catch {
+    // ignore in restricted environments
+  }
+}
 
 export type WsConnectionState = "connecting" | "connected" | "reconnecting" | "disconnected";
 
@@ -42,7 +62,7 @@ export interface UiStoreState {
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
-  activeSection: "overview",
+  activeSection: readInitialSectionFromHash(),
   wsStatus: "disconnected",
   wsReconnectAttempt: 0,
   disconnectedSince: null,
@@ -54,7 +74,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
   selectedNodeId: null,
   panicFeedback: null,
 
-  setActiveSection: (section) => set({ activeSection: section }),
+  setActiveSection: (section) => {
+    writeSectionHash(section);
+    set({ activeSection: section });
+  },
 
   setWsStatus: (status, reconnectAttempt) =>
     set((state) => {

@@ -208,6 +208,216 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/topologies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Topologies */
+        get: operations["list_topologies_api_v1_topologies_get"];
+        put?: never;
+        /** Create Topology */
+        post: operations["create_topology_api_v1_topologies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Topology */
+        post: operations["import_topology_api_v1_topologies_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Topology */
+        get: operations["get_topology_api_v1_topologies__topology_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Topology */
+        delete: operations["delete_topology_api_v1_topologies__topology_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Topology */
+        patch: operations["update_topology_api_v1_topologies__topology_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Topology */
+        post: operations["duplicate_topology_api_v1_topologies__topology_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Topology */
+        get: operations["export_topology_api_v1_topologies__topology_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Link */
+        post: operations["create_link_api_v1_topologies__topology_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Link */
+        delete: operations["delete_link_api_v1_topologies__topology_id__links__link_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Link */
+        patch: operations["update_link_api_v1_topologies__topology_id__links__link_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Node */
+        post: operations["create_node_api_v1_topologies__topology_id__nodes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Node */
+        delete: operations["delete_node_api_v1_topologies__topology_id__nodes__node_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Node */
+        patch: operations["update_node_api_v1_topologies__topology_id__nodes__node_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Revisions */
+        get: operations["list_revisions_api_v1_topologies__topology_id__revisions_get"];
+        put?: never;
+        /** Create Revision */
+        post: operations["create_revision_api_v1_topologies__topology_id__revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Revision */
+        get: operations["get_revision_api_v1_topologies__topology_id__revisions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/{topology_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Topology Endpoint */
+        post: operations["validate_topology_endpoint_api_v1_topologies__topology_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -425,6 +635,11 @@ export interface components {
             /** Events */
             events: components["schemas"]["EventEnvelope"][];
         };
+        /**
+         * Execution
+         * @enum {string}
+         */
+        Execution: "tor_process" | "lab_host" | "simulated";
         /** FeatureCapability */
         FeatureCapability: {
             /** Available */
@@ -436,6 +651,19 @@ export interface components {
             reason: string;
             /** Remedy */
             remedy?: string | null;
+        };
+        /** GeoPosition */
+        GeoPosition: {
+            /**
+             * Basis
+             * @default illustrative
+             * @enum {string}
+             */
+            basis: "illustrative" | "declared";
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -465,6 +693,24 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** InitialNodeInput */
+        InitialNodeInput: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            execution?: components["schemas"]["Execution"] | null;
+            /** Id */
+            id?: string | null;
+            kind: components["schemas"]["NodeKind"];
+            layout?: components["schemas"]["NodeLayout"];
+            /** Name */
+            name: string;
+            /** Tags */
+            tags?: string[];
+        };
         /** JobRunnerDiagnostics */
         JobRunnerDiagnostics: {
             /** Active Jobs */
@@ -475,6 +721,118 @@ export interface components {
             reconciled_orphans_on_boot: number;
             /** Threads Per Worker */
             threads_per_worker: number;
+        };
+        /**
+         * LinkConditions
+         * @description Maps 1:1 to kernel netem/tbf parameters applied on veth pairs in Namespaced mode.
+         */
+        LinkConditions: {
+            /**
+             * Corrupt Pct
+             * @default 0
+             */
+            corrupt_pct: number;
+            /**
+             * Delay Ms
+             * @default 0
+             */
+            delay_ms: number;
+            /**
+             * Direction
+             * @default both
+             * @enum {string}
+             */
+            direction: "both" | "a_to_b" | "b_to_a";
+            /**
+             * Duplicate Pct
+             * @default 0
+             */
+            duplicate_pct: number;
+            /**
+             * Jitter Distribution
+             * @default normal
+             * @enum {string}
+             */
+            jitter_distribution: "uniform" | "normal" | "pareto" | "paretonormal";
+            /**
+             * Jitter Ms
+             * @default 0
+             */
+            jitter_ms: number;
+            /**
+             * Loss Correlation Pct
+             * @default 0
+             */
+            loss_correlation_pct: number;
+            /**
+             * Loss Pct
+             * @default 0
+             */
+            loss_pct: number;
+            /** Rate Kbit */
+            rate_kbit?: number | null;
+            /**
+             * Reorder Pct
+             * @default 0
+             */
+            reorder_pct: number;
+        };
+        /** LinkCreateRequest */
+        LinkCreateRequest: {
+            /** A */
+            a: string;
+            /** B */
+            b: string;
+            conditions?: components["schemas"]["LinkConditions"];
+            /**
+             * Kind
+             * @default wan
+             * @enum {string}
+             */
+            kind: "lan" | "wan" | "logical";
+        };
+        /** LinkDeleteResponse */
+        LinkDeleteResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deleted Link Id */
+            deleted_link_id: string;
+            /** Topology Id */
+            topology_id: string;
+            /** Version */
+            version: number;
+        };
+        /** LinkModel */
+        LinkModel: {
+            /** A */
+            a: string;
+            /** B */
+            b: string;
+            conditions?: components["schemas"]["LinkConditions"];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default wan
+             * @enum {string}
+             */
+            kind: "lan" | "wan" | "logical";
+        };
+        /** LinkMutationResponse */
+        LinkMutationResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            link: components["schemas"]["LinkModel"];
+            /** Topology Id */
+            topology_id: string;
+            /** Version */
+            version: number;
+        };
+        /** LinkUpdateRequest */
+        LinkUpdateRequest: {
+            conditions?: components["schemas"]["LinkConditions"] | null;
+            /** Kind */
+            kind?: ("lan" | "wan" | "logical") | null;
         };
         /** LogoutResponse */
         LogoutResponse: {
@@ -487,6 +845,96 @@ export interface components {
          * @enum {string}
          */
         Mode: "real" | "simulated" | "inferred";
+        /** NodeCreateRequest */
+        NodeCreateRequest: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            execution?: components["schemas"]["Execution"] | null;
+            kind: components["schemas"]["NodeKind"];
+            layout?: components["schemas"]["NodeLayout"];
+            /** Name */
+            name: string;
+            /** Tags */
+            tags?: string[];
+        };
+        /** NodeDeleteResponse */
+        NodeDeleteResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deleted Link Ids */
+            deleted_link_ids: string[];
+            /** Deleted Node Id */
+            deleted_node_id: string;
+            /** Topology Id */
+            topology_id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * NodeKind
+         * @enum {string}
+         */
+        NodeKind: "tor_client" | "guard_relay" | "middle_relay" | "exit_relay" | "bridge" | "directory_authority" | "onion_service" | "introduction_point" | "rendezvous_point" | "adversary" | "router" | "server" | "observer" | "simulated_infrastructure";
+        /**
+         * NodeLayout
+         * @description Independent coordinates for 2D Architect Mode and 3D Globe Mode.
+         */
+        NodeLayout: {
+            /** Architect */
+            architect?: [
+                number,
+                number
+            ] | null;
+            globe?: components["schemas"]["GeoPosition"] | null;
+        };
+        /** NodeModel */
+        NodeModel: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            execution: components["schemas"]["Execution"];
+            /** Id */
+            id: string;
+            kind: components["schemas"]["NodeKind"];
+            layout?: components["schemas"]["NodeLayout"];
+            /** Name */
+            name: string;
+            /** Tags */
+            tags?: string[];
+        };
+        /** NodeMutationResponse */
+        NodeMutationResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            node: components["schemas"]["NodeModel"];
+            /** Topology Id */
+            topology_id: string;
+            /** Version */
+            version: number;
+        };
+        /** NodeUpdateRequest */
+        NodeUpdateRequest: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            } | null;
+            execution?: components["schemas"]["Execution"] | null;
+            kind?: components["schemas"]["NodeKind"] | null;
+            layout?: components["schemas"]["NodeLayout"] | null;
+            /** Name */
+            name?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+        };
         /** PanicRequest */
         PanicRequest: {
             /**
@@ -619,6 +1067,280 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** TopologyCreateRequest */
+        TopologyCreateRequest: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Lab Cidr */
+            lab_cidr?: string | null;
+            /** Links */
+            links?: components["schemas"]["LinkCreateRequest"][];
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes?: components["schemas"]["InitialNodeInput"][];
+            /**
+             * Tor Backend
+             * @default namespaced
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
+        };
+        /** TopologyDeleteResponse */
+        TopologyDeleteResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deleted */
+            deleted: boolean;
+            /** Topology Id */
+            topology_id: string;
+        };
+        /**
+         * TopologyDocumentPayload
+         * @description Portable, lossless topology payload embedded in revisions and export/import files.
+         */
+        TopologyDocumentPayload: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Lab Cidr
+             * @default 10.66.1.0/24
+             */
+            lab_cidr: string;
+            /** Links */
+            links?: components["schemas"]["LinkModel"][];
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes?: components["schemas"]["NodeModel"][];
+            /**
+             * Tor Backend
+             * @default namespaced
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
+        };
+        /** TopologyDuplicateRequest */
+        TopologyDuplicateRequest: {
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * TopologyExportDocument
+         * @description Versioned lossless interchange format for JSON and YAML export/import.
+         */
+        TopologyExportDocument: {
+            /** Document Sha256 */
+            document_sha256?: string | null;
+            /**
+             * Schema Version
+             * @default 1.0
+             * @constant
+             */
+            schema_version: "1.0";
+            topology: components["schemas"]["TopologyDocumentPayload"];
+        };
+        /** TopologyImportRequest */
+        TopologyImportRequest: {
+            /** Content */
+            content: string;
+            /**
+             * Format
+             * @default json
+             * @enum {string}
+             */
+            format: "json" | "yaml";
+            /** Name */
+            name?: string | null;
+        };
+        /** TopologyImportResponse */
+        TopologyImportResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Document Sha256 */
+            document_sha256: string;
+            topology: components["schemas"]["TopologyModel"];
+        };
+        /** TopologyListResponse */
+        TopologyListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Topologies */
+            topologies: components["schemas"]["TopologySummaryResponse"][];
+        };
+        /** TopologyModel */
+        TopologyModel: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Id */
+            id: string;
+            /**
+             * Lab Cidr
+             * @default 10.66.1.0/24
+             */
+            lab_cidr: string;
+            /** Links */
+            links?: components["schemas"]["LinkModel"][];
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes?: components["schemas"]["NodeModel"][];
+            /**
+             * Tor Backend
+             * @default namespaced
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** TopologyResponse */
+        TopologyResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Document Sha256 */
+            document_sha256: string;
+            /** Revisions */
+            revisions?: components["schemas"]["TopologyRevisionSummary"][];
+            topology: components["schemas"]["TopologyModel"];
+        };
+        /** TopologyRevisionCreateRequest */
+        TopologyRevisionCreateRequest: {
+            /** Label */
+            label?: string | null;
+        };
+        /** TopologyRevisionDetailResponse */
+        TopologyRevisionDetailResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            document: components["schemas"]["TopologyExportDocument"];
+            /** Label */
+            label?: string | null;
+            /** Revision */
+            revision: number;
+            /** Sha256 */
+            sha256: string;
+            /** Topology Id */
+            topology_id: string;
+        };
+        /** TopologyRevisionListResponse */
+        TopologyRevisionListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Revisions */
+            revisions: components["schemas"]["TopologyRevisionSummary"][];
+            /** Topology Id */
+            topology_id: string;
+        };
+        /** TopologyRevisionSummary */
+        TopologyRevisionSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Label */
+            label?: string | null;
+            /** Revision */
+            revision: number;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** TopologySummaryResponse */
+        TopologySummaryResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Lab Cidr */
+            lab_cidr: string;
+            /** Latest Revision */
+            latest_revision?: number | null;
+            /** Link Count */
+            link_count: number;
+            /** Name */
+            name: string;
+            /** Node Count */
+            node_count: number;
+            /**
+             * Tor Backend
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** TopologyUpdateRequest */
+        TopologyUpdateRequest: {
+            /** Description */
+            description?: string | null;
+            /** Lab Cidr */
+            lab_cidr?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Tor Backend */
+            tor_backend?: ("loopback" | "namespaced") | null;
+        };
+        /** TopologyValidationResponse */
+        TopologyValidationResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Error Count */
+            error_count: number;
+            /** Issues */
+            issues: components["schemas"]["ValidationIssue"][];
+            profile: components["schemas"]["ResourceProfile"];
+            /** Topology Id */
+            topology_id: string;
+            /** Topology Version */
+            topology_version: number;
+            /** Tor Process Count */
+            tor_process_count: number;
+            /** Tor Process Limit */
+            tor_process_limit: number;
+            /** Valid */
+            valid: boolean;
+            /** Warning Count */
+            warning_count: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -631,6 +1353,22 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** ValidationIssue */
+        ValidationIssue: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "error" | "warning";
+            /** Link Id */
+            link_id?: string | null;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Rule Id */
+            rule_id: string;
         };
     };
     responses: never;
@@ -912,6 +1650,610 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResourceSnapshotResponse"];
+                };
+            };
+        };
+    };
+    list_topologies_api_v1_topologies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyListResponse"];
+                };
+            };
+        };
+    };
+    create_topology_api_v1_topologies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopologyCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_topology_api_v1_topologies_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopologyImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_topology_api_v1_topologies__topology_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_topology_api_v1_topologies__topology_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_topology_api_v1_topologies__topology_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopologyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_topology_api_v1_topologies__topology_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TopologyDuplicateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_topology_api_v1_topologies__topology_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "yaml";
+            };
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_link_api_v1_topologies__topology_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_link_api_v1_topologies__topology_id__links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_link_api_v1_topologies__topology_id__links__link_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_node_api_v1_topologies__topology_id__nodes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_node_api_v1_topologies__topology_id__nodes__node_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_node_api_v1_topologies__topology_id__nodes__node_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_revisions_api_v1_topologies__topology_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyRevisionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_revision_api_v1_topologies__topology_id__revisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TopologyRevisionCreateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyRevisionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_revision_api_v1_topologies__topology_id__revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyRevisionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_topology_endpoint_api_v1_topologies__topology_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyValidationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -194,10 +194,10 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("includes all 17 specification navigation sections with 14 honestly gated", () => {
+  it("includes all 17 specification navigation sections with 13 honestly gated", () => {
     expect(NAV_SECTIONS).toHaveLength(17);
-    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(3);
-    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(14);
+    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(4);
+    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(13);
   });
 
   it("renders provenance badges with REAL, SIM, INFERRED, and emulated marker", () => {
@@ -221,7 +221,7 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
 
     expect(screen.getAllByText("14.3%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("12 daemons")).toBeInTheDocument();
-    expect(screen.getByText("— (Phase 4)")).toBeInTheDocument();
+    expect(screen.getAllByText("None loaded").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("— (Phase 6)")).toHaveLength(2);
     expect(screen.getByText("— (Phase 7)")).toBeInTheDocument();
     expect(screen.getByText("— (Phase 8)")).toBeInTheDocument();

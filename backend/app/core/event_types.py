@@ -129,6 +129,8 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "infra.panic": (EventCategory.INFRA, InfraPanicPayload),
     # Registered Phase 4-12 catalogue types
     "topology.created": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.updated": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.deleted": (EventCategory.TOPOLOGY, GenericDomainPayload),
     "topology.revision_saved": (EventCategory.TOPOLOGY, GenericDomainPayload),
     "topology.node_created": (EventCategory.TOPOLOGY, GenericDomainPayload),
     "topology.node_updated": (EventCategory.TOPOLOGY, GenericDomainPayload),

@@ -5,12 +5,29 @@ import type {
   EnvironmentSnapshot,
   EventsListResponse,
   HealthResponse,
+  LinkCreateRequest,
+  LinkDeleteResponse,
+  LinkMutationResponse,
+  LinkUpdateRequest,
   LogoutResponse,
+  NodeCreateRequest,
+  NodeDeleteResponse,
+  NodeMutationResponse,
+  NodeUpdateRequest,
   PanicResponse,
   ProfileUpdateResponse,
   ResourceProfile,
   ResourceSnapshot,
   TokenExchangeResponse,
+  TopologyCreateRequest,
+  TopologyDeleteResponse,
+  TopologyImportResponse,
+  TopologyListResponse,
+  TopologyResponse,
+  TopologyRevisionDetailResponse,
+  TopologyRevisionListResponse,
+  TopologyUpdateRequest,
+  TopologyValidationResponse,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
@@ -28,13 +45,41 @@ export function getCsrfToken(): string | null {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
+  readonly extra: Record<string, unknown>;
 
-  constructor(message: string, status: number, code: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    code: string | null = null,
+    extra: Record<string, unknown> = {}
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.extra = extra;
   }
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiError> {
+  let detail = `${response.status} ${response.statusText}`;
+  let code: string | null = null;
+  let extra: Record<string, unknown> = {};
+  try {
+    const errBody = (await response.json()) as Record<string, unknown>;
+    if (typeof errBody.detail === "string") {
+      detail = errBody.detail;
+    } else if (typeof errBody.title === "string") {
+      detail = errBody.title;
+    }
+    if (typeof errBody.code === "string") {
+      code = errBody.code;
+    }
+    extra = errBody;
+  } catch {
+    // preserve HTTP status text when error body is non-JSON
+  }
+  return new ApiError(detail, response.status, code, extra);
 }
 
 async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -54,28 +99,16 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   });
 
   if (!response.ok) {
-    let detail = `${response.status} ${response.statusText}`;
-    let code: string | null = null;
-    try {
-      const errBody = (await response.json()) as {
-        detail?: string;
-        title?: string;
-        code?: string;
-      };
-      if (errBody.detail) {
-        detail = errBody.detail;
-      } else if (errBody.title) {
-        detail = errBody.title;
-      }
-      if (typeof errBody.code === "string") {
-        code = errBody.code;
-      }
-    } catch {
-      // preserve HTTP status text when error body is non-JSON
-    }
-    throw new ApiError(detail, response.status, code);
+    throw await parseErrorResponse(response);
   }
   return (await response.json()) as T;
+}
+
+export interface TopologyExportResult {
+  content: string;
+  sha256: string | null;
+  format: "json" | "yaml";
+  filename: string;
 }
 
 export const onyxApi = {
@@ -130,4 +163,99 @@ export const onyxApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return requestJson<EventsListResponse>(`/events${suffix}`);
   },
+
+  // --- Phase 4: Topologies / Network Architect ---
+  listTopologies: () => requestJson<TopologyListResponse>("/topologies"),
+  getTopology: (topologyId: string) => requestJson<TopologyResponse>(`/topologies/${topologyId}`),
+  createTopology: (body: TopologyCreateRequest) =>
+    requestJson<TopologyResponse>("/topologies", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateTopology: (topologyId: string, version: number, body: TopologyUpdateRequest) =>
+    requestJson<TopologyResponse>(`/topologies/${topologyId}`, {
+      method: "PATCH",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify(body),
+    }),
+  deleteTopology: (topologyId: string, version: number) =>
+    requestJson<TopologyDeleteResponse>(`/topologies/${topologyId}`, {
+      method: "DELETE",
+      headers: { "If-Match": String(version) },
+    }),
+  createNode: (topologyId: string, version: number, body: NodeCreateRequest) =>
+    requestJson<NodeMutationResponse>(`/topologies/${topologyId}/nodes`, {
+      method: "POST",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify(body),
+    }),
+  updateNode: (topologyId: string, nodeId: string, version: number, body: NodeUpdateRequest) =>
+    requestJson<NodeMutationResponse>(`/topologies/${topologyId}/nodes/${nodeId}`, {
+      method: "PATCH",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify(body),
+    }),
+  deleteNode: (topologyId: string, nodeId: string, version: number) =>
+    requestJson<NodeDeleteResponse>(`/topologies/${topologyId}/nodes/${nodeId}`, {
+      method: "DELETE",
+      headers: { "If-Match": String(version) },
+    }),
+  createLink: (topologyId: string, version: number, body: LinkCreateRequest) =>
+    requestJson<LinkMutationResponse>(`/topologies/${topologyId}/links`, {
+      method: "POST",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify(body),
+    }),
+  updateLink: (topologyId: string, linkId: string, version: number, body: LinkUpdateRequest) =>
+    requestJson<LinkMutationResponse>(`/topologies/${topologyId}/links/${linkId}`, {
+      method: "PATCH",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify(body),
+    }),
+  deleteLink: (topologyId: string, linkId: string, version: number) =>
+    requestJson<LinkDeleteResponse>(`/topologies/${topologyId}/links/${linkId}`, {
+      method: "DELETE",
+      headers: { "If-Match": String(version) },
+    }),
+  validateTopology: (topologyId: string) =>
+    requestJson<TopologyValidationResponse>(`/topologies/${topologyId}/validate`, {
+      method: "POST",
+    }),
+  saveTopologyRevision: (topologyId: string, version: number, label?: string) =>
+    requestJson<TopologyRevisionDetailResponse>(`/topologies/${topologyId}/revisions`, {
+      method: "POST",
+      headers: { "If-Match": String(version) },
+      body: JSON.stringify({ label: label ?? null }),
+    }),
+  listTopologyRevisions: (topologyId: string) =>
+    requestJson<TopologyRevisionListResponse>(`/topologies/${topologyId}/revisions`),
+  getTopologyRevision: (topologyId: string, revision: number) =>
+    requestJson<TopologyRevisionDetailResponse>(`/topologies/${topologyId}/revisions/${revision}`),
+  duplicateTopology: (topologyId: string, name?: string) =>
+    requestJson<TopologyResponse>(`/topologies/${topologyId}/duplicate`, {
+      method: "POST",
+      body: JSON.stringify({ name: name ?? null }),
+    }),
+  exportTopology: async (
+    topologyId: string,
+    format: "json" | "yaml"
+  ): Promise<TopologyExportResult> => {
+    const response = await fetch(`${API_BASE}/topologies/${topologyId}/export?format=${format}`, {
+      credentials: "include",
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+    const content = await response.text();
+    const sha256 = response.headers.get("X-ONYX-Document-SHA256");
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match?.[1] ?? `${topologyId}.${format}`;
+    return { content, sha256, format, filename };
+  },
+  importTopology: (format: "json" | "yaml", content: string, name?: string) =>
+    requestJson<TopologyImportResponse>("/topologies/import", {
+      method: "POST",
+      body: JSON.stringify({ format, content, name: name ?? null }),
+    }),
 };

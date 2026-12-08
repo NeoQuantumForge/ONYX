@@ -9,3 +9,4 @@ aiosqlite>=0.20
 alembic>=1.13
 structlog>=24.1
 psutil>=5.9
+PyYAML>=6.0

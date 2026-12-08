@@ -30,7 +30,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Network Architect",
     group: "Core & Topology",
     phase: 4,
-    implemented: false,
+    implemented: true,
     requiredCapability: "topology_architect",
     summary:
       "Cisco Packet Tracer-style 2D topology editor with versioned revisions and L3/Tor validation.",

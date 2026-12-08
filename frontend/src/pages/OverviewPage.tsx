@@ -10,6 +10,7 @@ import {
 import { useEventStore } from "../stores/eventStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
 import type { FeatureCapability, ToolProbe } from "../types/api";
 
@@ -29,6 +30,11 @@ export function OverviewPage() {
   const events = useEventStore((s) => s.events);
   const cpuSeries = useMetricsStore((s) => s.cpuSeries);
   const ramAvailableMibSeries = useMetricsStore((s) => s.ramAvailableMibSeries);
+
+  const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
+  const topologyNodes = useTopologyStore((s) => s.nodes);
+  const topologyLinks = useTopologyStore((s) => s.links);
+  const topologyVersion = useTopologyStore((s) => s.version);
 
   const wsStatus = useUiStore((s) => s.wsStatus);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
@@ -162,10 +168,25 @@ export function OverviewPage() {
         />
       </div>
 
-      {/* Honest Phase-gated infrastructure & network metrics row (zero invented values) */}
+      {/* Topology status + honest Phase-gated infrastructure & network metrics row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+        <MetricTile
+          label="Topology Nodes"
+          value={
+            activeTopologyName
+              ? `${Object.keys(topologyNodes).length} nodes`
+              : "None loaded"
+          }
+          subtitle={
+            activeTopologyName
+              ? `${activeTopologyName} (v${topologyVersion ?? 1}) · ${Object.keys(topologyLinks).length} links`
+              : "api:/topologies"
+          }
+          source="api:/topologies"
+          mode="real"
+          accent={activeTopologyName ? "cyan" : "default"}
+        />
         {[
-          { label: "Topology Nodes", phase: "Phase 4", source: "api:/topologies" },
           { label: "Tor Processes", phase: "Phase 6", source: "tor.control:status" },
           { label: "Active Circuits", phase: "Phase 6", source: "tor.control:CIRC" },
           { label: "RTT / Loss", phase: "Phase 7", source: "probe:tcp_rtt" },

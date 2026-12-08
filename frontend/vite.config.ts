@@ -26,6 +26,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           recharts: ["recharts"],
+          xyflow: ["@xyflow/react"],
         },
       },
     },

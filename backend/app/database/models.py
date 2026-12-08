@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.database.engine import UTCDateTime
@@ -81,3 +81,88 @@ class SystemSettingRecord(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class TopologyRecord(Base):
+    """Versioned network topology root metadata (editable working draft)."""
+
+    __tablename__ = "topologies"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    tor_backend: Mapped[str] = mapped_column(String(24), nullable=False, default="namespaced")
+    lab_cidr: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class NodeRecord(Base):
+    """Normalized editable node belonging to a topology."""
+
+    __tablename__ = "nodes"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    topology_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("topologies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    execution: Mapped[str] = mapped_column(String(24), nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    layout: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    adversary_profile_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_nodes_topology_name", "topology_id", "name"),)
+
+
+class LinkRecord(Base):
+    """Normalized editable link connecting two nodes within a topology."""
+
+    __tablename__ = "links"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    topology_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("topologies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    a_node_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    b_node_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, default="wan")
+    conditions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class TopologyRevisionRecord(Base):
+    """Immutable versioned topology snapshot with canonical SHA-256 hash."""
+
+    __tablename__ = "topology_revisions"
+
+    topology_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("topologies.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    label: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
