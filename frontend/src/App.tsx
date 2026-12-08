@@ -5,16 +5,17 @@ import { EventTimelinePage } from "./pages/EventTimelinePage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PhaseGatePage } from "./pages/PhaseGatePage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { OnyxWebSocketClient } from "./services/ws";
-import { useOnyxStore } from "./stores/onyxStore";
+import { getSharedWsClient } from "./services/ws";
+import { useSystemStore } from "./stores/systemStore";
+import { useUiStore } from "./stores/uiStore";
 
 export function App() {
-  const activeSection = useOnyxStore((s) => s.activeSection);
-  const capabilities = useOnyxStore((s) => s.capabilities);
-  const loadFullSnapshot = useOnyxStore((s) => s.loadFullSnapshot);
+  const activeSection = useUiStore((s) => s.activeSection);
+  const capabilities = useSystemStore((s) => s.capabilities);
+  const loadFullSnapshot = useSystemStore((s) => s.loadFullSnapshot);
 
   useEffect(() => {
-    const wsClient = new OnyxWebSocketClient();
+    const wsClient = getSharedWsClient();
     void loadFullSnapshot().then(() => {
       wsClient.start();
     });
@@ -26,11 +27,11 @@ export function App() {
   const currentMeta = NAV_SECTIONS.find((s) => s.id === activeSection) ?? NAV_SECTIONS[0];
 
   return (
-    <AppShell>
+    <AppShell onReconnectNow={() => getSharedWsClient().reconnectNow()}>
       {activeSection === "overview" && <OverviewPage />}
       {activeSection === "event-timeline" && <EventTimelinePage />}
       {activeSection === "settings" && <SettingsPage />}
-      {!currentMeta.activeInPhase1 && (
+      {!currentMeta.implemented && (
         <PhaseGatePage section={currentMeta} capabilities={capabilities} />
       )}
     </AppShell>

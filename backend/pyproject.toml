@@ -9,6 +9,7 @@ testpaths = ["app/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
+    "unit: fast pure-logic and contract unit tests",
     "integration: tests that exercise the API, database and WebSocket together",
     "tor: tests that need a real tor binary (Phase 6+)",
     "lab: tests that need onyx-labd with capabilities (Phase 7+)",

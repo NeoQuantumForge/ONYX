@@ -36,9 +36,10 @@ export function ProvenanceBadge({ mode, conditionsEmulated = false }: Provenance
       {conditionsEmulated && (
         <span
           title="Artificial kernel network conditions (tc/netem/nftables) were active"
-          className="inline-flex items-center rounded border border-purple-700/60 bg-purple-950/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300"
+          className="inline-flex items-center gap-0.5 rounded border border-purple-700/60 bg-purple-950/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300"
         >
-          EMULATED
+          <span aria-hidden="true">⚙</span>
+          <span>EMULATED</span>
         </span>
       )}
     </span>

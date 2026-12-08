@@ -7,6 +7,7 @@ import json
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from app.core.config import get_settings
 from app.core.security import TokenManager
@@ -64,6 +65,21 @@ def _cmd_panic(reason: str) -> int:
         return 1
 
 
+def _cmd_openapi(output_path: str | None) -> int:
+    from app.main import create_app
+
+    app = create_app()
+    schema = app.openapi()
+    rendered = json.dumps(schema, indent=2, sort_keys=True) + "\n"
+    if output_path:
+        target = Path(output_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered, encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="ONYX operator CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -76,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     panic_parser = sub.add_parser("panic", help="Trigger emergency stop on the local backend")
     panic_parser.add_argument("--reason", default="CLI operator emergency stop")
 
+    openapi_parser = sub.add_parser("openapi", help="Export the FastAPI OpenAPI JSON schema")
+    openapi_parser.add_argument("--output", default=None, help="Optional output file path")
+
     args = parser.parse_args(argv)
     if args.command == "check-env":
         return _cmd_check_env()
@@ -83,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_token(rotate=bool(args.rotate))
     if args.command == "panic":
         return _cmd_panic(str(args.reason))
+    if args.command == "openapi":
+        return _cmd_openapi(args.output)
     return 1
 
 

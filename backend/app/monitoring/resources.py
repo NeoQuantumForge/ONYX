@@ -32,7 +32,7 @@ class DiskUsageSnapshot(BaseModel):
 
 
 class AdmissionBudget(BaseModel):
-    profile: str
+    profile: ResourceProfile
     advisory_max_tor_processes: int
     dynamically_admissible_tor_processes: int
     effective_tor_process_ceiling: int
@@ -124,7 +124,7 @@ def sample_resources(settings: Settings, active_profile: ResourceProfile | None 
         notes.append("Capture volume free disk is at or below the 5 GiB safety floor; live capture disabled.")
 
     admission = AdmissionBudget(
-        profile=profile.value,
+        profile=profile,
         advisory_max_tor_processes=guidance.advisory_max_tor_processes,
         dynamically_admissible_tor_processes=dynamic_tor,
         effective_tor_process_ceiling=effective_tor,

@@ -1,5 +1,17 @@
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
-import { useOnyxStore } from "../stores/onyxStore";
+import {
+  DataTable,
+  LiveTimeSeriesChart,
+  MetricTile,
+  Panel,
+  StatusBadge,
+  type DataTableColumn,
+} from "../components/ui";
+import { useEventStore } from "../stores/eventStore";
+import { useMetricsStore } from "../stores/metricsStore";
+import { useSystemStore } from "../stores/systemStore";
+import { useUiStore } from "../stores/uiStore";
+import type { FeatureCapability, ToolProbe } from "../types/api";
 
 function formatBytes(bytes: number): string {
   const gib = bytes / 1024 ** 3;
@@ -9,152 +21,219 @@ function formatBytes(bytes: number): string {
 }
 
 export function OverviewPage() {
-  const health = useOnyxStore((s) => s.health);
-  const resources = useOnyxStore((s) => s.resources);
-  const capabilities = useOnyxStore((s) => s.capabilities);
-  const diagnostics = useOnyxStore((s) => s.diagnostics);
-  const events = useOnyxStore((s) => s.events);
-  const cpuSeries = useOnyxStore((s) => s.cpuSeries);
-  const setActiveSection = useOnyxStore((s) => s.setActiveSection);
+  const health = useSystemStore((s) => s.health);
+  const resources = useSystemStore((s) => s.resources);
+  const capabilities = useSystemStore((s) => s.capabilities);
+  const diagnostics = useSystemStore((s) => s.diagnostics);
 
+  const events = useEventStore((s) => s.events);
+  const cpuSeries = useMetricsStore((s) => s.cpuSeries);
+  const ramAvailableMibSeries = useMetricsStore((s) => s.ramAvailableMibSeries);
+
+  const wsStatus = useUiStore((s) => s.wsStatus);
+  const setActiveSection = useUiStore((s) => s.setActiveSection);
+  const selectInspection = useUiStore((s) => s.selectInspection);
+  const selectedInspection = useUiStore((s) => s.selectedInspection);
+
+  const isDisconnected = wsStatus === "disconnected" || wsStatus === "reconnecting";
   const recentEvents = events.slice(-8).reverse();
+  const featureRows = capabilities ? Object.values(capabilities.features) : [];
+  const toolRows = capabilities ? Object.values(capabilities.tools) : [];
+
+  const featureColumns: DataTableColumn<FeatureCapability>[] = [
+    {
+      key: "capability",
+      header: "Capability",
+      sortValue: (f) => f.capability,
+      render: (f) => (
+        <div>
+          <div className="font-mono font-medium text-slate-200">{f.capability}</div>
+          <div className="mt-0.5 text-[11px] text-slate-400">{f.reason}</div>
+          {f.remedy && <div className="mt-0.5 font-mono text-[10px] text-cyan-300/90">{f.remedy}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "mode",
+      header: "Mode",
+      align: "center",
+      sortValue: (f) => f.mode_scope,
+      render: (f) => <ProvenanceBadge mode={f.mode_scope} />,
+    },
+    {
+      key: "available",
+      header: "Status",
+      align: "right",
+      sortValue: (f) => f.available,
+      render: (f) => (
+        <StatusBadge
+          variant={f.available ? "available" : "unavailable"}
+          label={f.available ? "AVAILABLE" : "UNAVAILABLE"}
+        />
+      ),
+    },
+  ];
+
+  const toolColumns: DataTableColumn<ToolProbe>[] = [
+    {
+      key: "name",
+      header: "Tool",
+      sortValue: (t) => t.name,
+      render: (t) => (
+        <div>
+          <div className="font-mono font-medium text-slate-200">{t.name}</div>
+          {t.path && <div className="font-mono text-[10px] text-slate-500">{t.path}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "version",
+      header: "Version",
+      render: (t) => (
+        <span className="block max-w-[200px] truncate font-mono text-[11px] text-slate-400">
+          {t.version ?? "—"}
+        </span>
+      ),
+    },
+    {
+      key: "found",
+      header: "State",
+      align: "right",
+      sortValue: (t) => t.found,
+      render: (t) => (
+        <StatusBadge variant={t.found ? "found" : "missing"} label={t.found ? "FOUND" : "MISSING"} />
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Primary live telemetry cards */}
+      {/* Primary live telemetry cards bound directly to /api/v1/system/* */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Control Plane &amp; DB
-            </span>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-slate-100">
-            {health ? health.status.toUpperCase() : "—"}
-          </div>
-          <div className="mt-1 font-mono text-xs text-slate-400">
-            {health
+        <MetricTile
+          label="Control Plane & DB"
+          value={health ? health.status.toUpperCase() : null}
+          subtitle={
+            health
               ? `${health.database.dialect} (${health.database.journal_mode ?? "native"}) · ${health.database.latency_ms} ms`
-              : "Awaiting backend"}
-          </div>
-        </div>
+              : "Awaiting backend"
+          }
+          source="api:/system/health"
+          mode="real"
+          accent={health?.status === "ok" ? "emerald" : "amber"}
+        />
 
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Host CPU Utilization
-            </span>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-cyan-300">
-            {resources ? `${resources.cpu_percent.toFixed(1)}%` : "—"}
-          </div>
-          <div className="mt-1 font-mono text-xs text-slate-400">
-            {resources
+        <MetricTile
+          label="Host CPU Utilization"
+          value={resources ? `${resources.cpu_percent.toFixed(1)}%` : null}
+          subtitle={
+            resources
               ? `${resources.cpu_logical_cores} logical threads · load1m ${resources.load_avg_1m ?? "n/a"}`
-              : "monitor:psutil"}
-          </div>
-        </div>
+              : "monitor:psutil"
+          }
+          source={resources?.source ?? "monitor:psutil"}
+          mode={resources?.mode ?? "real"}
+          accent="cyan"
+        />
 
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Host Available RAM
-            </span>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-slate-100">
-            {resources ? formatBytes(resources.ram_available_bytes) : "—"}
-          </div>
-          <div className="mt-1 font-mono text-xs text-slate-400">
-            {resources
+        <MetricTile
+          label="Host Available RAM"
+          value={resources ? formatBytes(resources.ram_available_bytes) : null}
+          subtitle={
+            resources
               ? `of ${formatBytes(resources.ram_total_bytes)} (${resources.ram_percent.toFixed(1)}% used)`
-              : "monitor:psutil"}
-          </div>
-        </div>
+              : "monitor:psutil"
+          }
+          source={resources?.source ?? "monitor:psutil"}
+          mode={resources?.mode ?? "real"}
+        />
 
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Dynamic Tor Budget
-            </span>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-emerald-300">
-            {resources ? `${resources.admission.effective_tor_process_ceiling} daemons` : "—"}
-          </div>
-          <div className="mt-1 font-mono text-xs text-slate-400">
-            {resources
-              ? `Profile: ${resources.admission.profile} (reserve ${formatBytes(resources.admission.min_free_ram_reserve_bytes)})`
-              : "Admission calculator"}
-          </div>
-        </div>
+        <MetricTile
+          label="Dynamic Tor Budget"
+          value={resources ? `${resources.admission.effective_tor_process_ceiling} daemons` : null}
+          subtitle={
+            resources
+              ? `Profile: ${resources.admission.profile} · reserve ${formatBytes(resources.admission.min_free_ram_reserve_bytes)}`
+              : "monitor:admission"
+          }
+          source="monitor:admission"
+          mode="real"
+          accent="emerald"
+        />
       </div>
 
-      {/* Honest Phase-gated infrastructure status row (zero fake numbers) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Honest Phase-gated infrastructure & network metrics row (zero invented values) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         {[
-          { label: "Topology Nodes", phase: "Phase 4" },
-          { label: "Running Tor Processes", phase: "Phase 6" },
-          { label: "Active Tor Circuits", phase: "Phase 6" },
-          { label: "Live Captures", phase: "Phase 8" },
+          { label: "Topology Nodes", phase: "Phase 4", source: "api:/topologies" },
+          { label: "Tor Processes", phase: "Phase 6", source: "tor.control:status" },
+          { label: "Active Circuits", phase: "Phase 6", source: "tor.control:CIRC" },
+          { label: "RTT / Loss", phase: "Phase 7", source: "probe:tcp_rtt" },
+          { label: "Live Captures", phase: "Phase 8", source: "labd.cap:dumpcap" },
+          { label: "Attack / Defence", phase: "Phase 9–10", source: "experiments:phase" },
         ].map((item) => (
-          <div
+          <MetricTile
             key={item.label}
-            className="rounded border border-slate-800/90 bg-onyx-panel/60 px-3.5 py-2.5"
-          >
-            <div className="text-[11px] uppercase tracking-wider text-slate-500">{item.label}</div>
-            <div className="mt-1 font-mono text-xs text-slate-400">— ({item.phase})</div>
-          </div>
+            label={item.label}
+            value={null}
+            subtitle={item.source}
+            source={item.source}
+            gatedPhase={item.phase}
+          />
         ))}
       </div>
 
-      {/* Live CPU telemetry strip + Filesystem & Storage card */}
+      {/* Live Recharts telemetry panels fed by 2 s WebSocket psutil metrics */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Live Host CPU Stream (WebSocket metrics)
-            </h3>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-4 flex h-24 items-end gap-1 rounded border border-slate-800 bg-onyx-bg p-2">
-            {cpuSeries.length === 0 ? (
-              <span className="m-auto font-mono text-xs text-slate-500">
-                Waiting for 2 s psutil metric frames…
-              </span>
-            ) : (
-              cpuSeries.slice(-40).map(([ts, val], idx) => (
-                <div
-                  key={`${ts}-${idx}`}
-                  title={`${ts}: ${val.toFixed(1)}%`}
-                  style={{ height: `${Math.max(6, Math.min(100, val))}%` }}
-                  className="flex-1 rounded-t bg-cyan-500/70 transition-all"
-                />
-              ))
-            )}
-          </div>
-          {resources && resources.admission.notes.length > 0 && (
-            <div className="mt-3 space-y-1">
-              {resources.admission.notes.map((note) => (
-                <p key={note} className="font-mono text-xs text-amber-300">
-                  • {note}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
+        <LiveTimeSeriesChart
+          title="Host CPU Utilization"
+          source={resources?.source ?? "monitor:psutil"}
+          unit="%"
+          mode={resources?.mode ?? "real"}
+          points={cpuSeries}
+          strokeColor="#22d3ee"
+          yDomain={[0, 100]}
+          formatValue={(v) => `${v.toFixed(1)}%`}
+          disconnected={isDisconnected}
+        />
 
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Filesystem Isolation &amp; Storage Quotas
-            </h3>
-            <ProvenanceBadge mode="real" />
-          </div>
-          <div className="mt-3 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-3 py-2">
+        <LiveTimeSeriesChart
+          title="Host Available RAM"
+          source={resources?.source ?? "monitor:psutil"}
+          unit="MiB"
+          mode={resources?.mode ?? "real"}
+          points={ramAvailableMibSeries}
+          strokeColor="#34d399"
+          formatValue={(v) => `${(v / 1024).toFixed(2)} GiB`}
+          disconnected={isDisconnected}
+        />
+      </div>
+
+      {resources && resources.admission.notes.length > 0 && (
+        <Panel
+          title="Dynamic Admission Advisories"
+          mode="real"
+          source="monitor:admission"
+          className="border-amber-800/60"
+        >
+          <ul className="space-y-1 font-mono text-xs text-amber-300">
+            {resources.admission.notes.map((note) => (
+              <li key={note}>• {note}</li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {/* Filesystem Isolation & Storage Quotas + Recent Ordered Events */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel
+          title="Filesystem Isolation & Storage Quotas"
+          subtitle="ADR-010 POSIX runtime validation and capture disk reserve"
+          mode="real"
+          source="api:/system/capabilities + api:/system/resources"
+        >
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-onyx-bg px-3 py-2">
               <span className="text-slate-300">Runtime Socket/Tor Dir</span>
               <span className="font-mono text-emerald-300">
                 {capabilities
@@ -162,13 +241,13 @@ export function OverviewPage() {
                   : "—"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-3 py-2">
+            <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-onyx-bg px-3 py-2">
               <span className="text-slate-300">Database Storage</span>
-              <span className="font-mono text-slate-200">
+              <span className="truncate font-mono text-slate-200">
                 {capabilities ? `${capabilities.data_fstype} · ${capabilities.data_dir}` : "—"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-3 py-2">
+            <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-onyx-bg px-3 py-2">
               <span className="text-slate-300">Dynamic Capture Disk Ceiling</span>
               <span className="font-mono text-cyan-300">
                 {resources
@@ -176,7 +255,15 @@ export function OverviewPage() {
                   : "—"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-3 py-2">
+            <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-onyx-bg px-3 py-2">
+              <span className="text-slate-300">Backend Footprint</span>
+              <span className="font-mono text-slate-200">
+                {resources
+                  ? `${formatBytes(resources.backend_rss_bytes)} RSS · ${resources.backend_open_fds} open FDs`
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-onyx-bg px-3 py-2">
               <span className="text-slate-300">Event Store / Avg DB Write</span>
               <span className="font-mono text-slate-200">
                 {diagnostics
@@ -185,96 +272,96 @@ export function OverviewPage() {
               </span>
             </div>
           </div>
-        </div>
-      </div>
+        </Panel>
 
-      {/* Host Feature & Binary Capability Matrix */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-          <h3 className="text-sm font-semibold text-slate-100">Subsystem Capability Readiness</h3>
-          <div className="mt-3 divide-y divide-slate-800/80 text-xs">
-            {capabilities ? (
-              Object.values(capabilities.features).map((feat) => (
-                <div key={feat.capability} className="py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-medium text-slate-200">{feat.capability}</span>
-                    <div className="flex items-center gap-2">
-                      <ProvenanceBadge mode={feat.mode_scope} />
-                      <span
-                        className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                          feat.available
-                            ? "bg-emerald-950 text-emerald-300"
-                            : "bg-slate-800 text-amber-300"
-                        }`}
-                      >
-                        {feat.available ? "AVAILABLE" : "UNAVAILABLE"}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="mt-1 text-slate-400">{feat.reason}</p>
-                  {feat.remedy && (
-                    <p className="mt-0.5 font-mono text-[11px] text-cyan-300/90">{feat.remedy}</p>
-                  )}
-                </div>
-              ))
+        <Panel
+          title="Recent Ordered Events"
+          subtitle="Click any event to inspect its envelope in the shared Inspector"
+          mode="real"
+          source="ws:/ws (events topic)"
+          actions={
+            <button
+              type="button"
+              onClick={() => setActiveSection("event-timeline")}
+              className="font-mono text-xs text-cyan-300 hover:underline"
+            >
+              Open Timeline →
+            </button>
+          }
+        >
+          <div className="divide-y divide-slate-800/80 text-xs">
+            {recentEvents.length === 0 ? (
+              <p className="py-4 text-center font-mono text-slate-500">No events recorded yet.</p>
             ) : (
-              <p className="py-4 text-slate-500">Loading capability report…</p>
+              recentEvents.map((ev) => (
+                <button
+                  key={ev.seq}
+                  type="button"
+                  onClick={() => selectInspection({ kind: "event", event: ev })}
+                  className="flex w-full items-center justify-between gap-2 px-1 py-2 text-left transition hover:bg-onyx-surface/60"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="font-mono text-slate-500">#{ev.seq}</span>
+                    <span className="truncate font-mono text-slate-200">{ev.event_type}</span>
+                  </div>
+                  <ProvenanceBadge mode={ev.mode} />
+                </button>
+              ))
             )}
           </div>
-        </div>
+        </Panel>
+      </div>
 
-        <div className="space-y-4">
-          <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-            <h3 className="text-sm font-semibold text-slate-100">Detected Host Binaries</h3>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {capabilities &&
-                Object.values(capabilities.tools).map((tool) => (
-                  <div
-                    key={tool.name}
-                    className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-2.5 py-1.5 text-xs"
-                  >
-                    <span className="font-mono text-slate-200">{tool.name}</span>
-                    <span
-                      title={tool.version ?? tool.path ?? undefined}
-                      className={`font-mono text-[11px] ${
-                        tool.found ? "text-emerald-300" : "text-slate-500"
-                      }`}
-                    >
-                      {tool.found ? "FOUND" : "MISSING"}
-                    </span>
-                  </div>
-                ))}
-            </div>
-          </div>
+      {/* Host Feature & Binary Capability Tables */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Panel
+          title="Subsystem Capability Readiness"
+          subtitle="Click a row to inspect readiness criteria and remedy"
+          source="api:/system/capabilities"
+        >
+          <DataTable
+            rows={featureRows}
+            columns={featureColumns}
+            rowKey={(f) => f.capability}
+            selectedKey={
+              selectedInspection?.kind === "capability"
+                ? selectedInspection.feature.capability
+                : null
+            }
+            onRowClick={(feature) => selectInspection({ kind: "capability", feature })}
+            searchPlaceholder="Filter capabilities…"
+            searchFilter={(f, q) =>
+              f.capability.toLowerCase().includes(q) || f.reason.toLowerCase().includes(q)
+            }
+            emptyMessage={
+              capabilities ? "No capabilities match filter." : "Loading capability report…"
+            }
+            defaultSortKey="capability"
+          />
+        </Panel>
 
-          <div className="rounded-lg border border-onyx-border bg-onyx-panel p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">Recent Ordered Events</h3>
-              <button
-                type="button"
-                onClick={() => setActiveSection("event-timeline")}
-                className="font-mono text-xs text-cyan-300 hover:underline"
-              >
-                Open Timeline →
-              </button>
-            </div>
-            <div className="mt-3 divide-y divide-slate-800/80 text-xs">
-              {recentEvents.length === 0 ? (
-                <p className="py-3 text-slate-500">No events recorded yet.</p>
-              ) : (
-                recentEvents.map((ev) => (
-                  <div key={ev.seq} className="flex items-center justify-between gap-2 py-2">
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="font-mono text-slate-500">#{ev.seq}</span>
-                      <span className="truncate font-mono text-slate-200">{ev.event_type}</span>
-                    </div>
-                    <ProvenanceBadge mode={ev.mode} />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        <Panel
+          title="Detected Host Binaries"
+          subtitle="Click a binary to view resolved host path and probed version"
+          mode="real"
+          source="api:/system/capabilities"
+        >
+          <DataTable
+            rows={toolRows}
+            columns={toolColumns}
+            rowKey={(t) => t.name}
+            selectedKey={selectedInspection?.kind === "tool" ? selectedInspection.tool.name : null}
+            onRowClick={(tool) => selectInspection({ kind: "tool", tool })}
+            searchPlaceholder="Filter host binaries…"
+            searchFilter={(t, q) =>
+              t.name.toLowerCase().includes(q) ||
+              (t.path ?? "").toLowerCase().includes(q) ||
+              (t.version ?? "").toLowerCase().includes(q)
+            }
+            emptyMessage={capabilities ? "No binaries match filter." : "Loading tool probes…"}
+            defaultSortKey="name"
+          />
+        </Panel>
       </div>
     </div>
   );

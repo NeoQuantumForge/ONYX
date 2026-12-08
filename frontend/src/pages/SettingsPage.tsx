@@ -1,46 +1,60 @@
 import { useState } from "react";
-import { useOnyxStore } from "../stores/onyxStore";
+import { Panel, StatusBadge } from "../components/ui";
+import { useSystemStore } from "../stores/systemStore";
+import { useUiStore } from "../stores/uiStore";
 import type { ResourceProfile } from "../types/api";
 
+const PROFILE_DESCRIPTIONS: Record<ResourceProfile, string> = {
+  lightweight: "Conservative RAM reserve, compact header snaplen, ML analytics disabled.",
+  research: "Balanced RAM reserve, extended TLS header snaplen, full statistical & ML workloads.",
+  advanced: "High-ceiling dynamic admission for concurrent deployments and full analytics.",
+};
+
 export function SettingsPage() {
-  const auth = useOnyxStore((s) => s.auth);
-  const health = useOnyxStore((s) => s.health);
-  const environment = useOnyxStore((s) => s.environment);
-  const diagnostics = useOnyxStore((s) => s.diagnostics);
-  const switchProfile = useOnyxStore((s) => s.switchProfile);
-  const setAuthModalOpen = useOnyxStore((s) => s.setAuthModalOpen);
-  const logoutSession = useOnyxStore((s) => s.logoutSession);
+  const auth = useSystemStore((s) => s.auth);
+  const health = useSystemStore((s) => s.health);
+  const capabilities = useSystemStore((s) => s.capabilities);
+  const resources = useSystemStore((s) => s.resources);
+  const environment = useSystemStore((s) => s.environment);
+  const diagnostics = useSystemStore((s) => s.diagnostics);
+  const switchProfile = useSystemStore((s) => s.switchProfile);
+  const logoutSession = useSystemStore((s) => s.logoutSession);
+  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [updatingProfile, setUpdatingProfile] = useState(false);
 
   const handleProfileChange = async (profile: ResourceProfile) => {
     setStatusMessage(null);
+    setUpdatingProfile(true);
     try {
       await switchProfile(profile);
       setStatusMessage(`Active resource profile updated to '${profile}'.`);
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : "Profile update failed");
+    } finally {
+      setUpdatingProfile(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="rounded-lg border border-onyx-border bg-onyx-panel p-5">
-        <h2 className="text-base font-semibold text-slate-100">Operator Session Authentication</h2>
-        <p className="mt-1 text-xs text-slate-400">
-          State-changing endpoints and Emergency Stop require an HttpOnly SameSite=Strict session
-          cookie + CSRF token exchanged from the local 0600 bootstrap token.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-onyx-bg p-3 text-xs">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <Panel
+        title="Operator Session Authentication"
+        subtitle="State-changing endpoints and Emergency Stop require an HttpOnly SameSite=Strict session cookie + CSRF token."
+        source="api:/auth/status"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-onyx-bg p-3 text-xs">
           <div>
-            <div className="font-mono text-slate-200">
-              Status:{" "}
-              <span className={auth?.authenticated ? "text-emerald-300" : "text-amber-300"}>
-                {auth?.authenticated ? `AUTHENTICATED (${auth.actor})` : "READ-ONLY OBSERVER"}
-              </span>
+            <div className="flex items-center gap-2 font-mono text-slate-200">
+              <span>Status:</span>
+              <StatusBadge
+                variant={auth?.authenticated ? "ok" : "warning"}
+                label={auth?.authenticated ? `AUTHENTICATED (${auth.actor})` : "READ-ONLY OBSERVER"}
+              />
             </div>
             {auth?.token_file_hint && (
-              <div className="mt-1 font-mono text-[11px] text-slate-400">
+              <div className="mt-1.5 font-mono text-[11px] text-slate-400">
                 Bootstrap token file: {auth.token_file_hint} (`python -m app.cli token`)
               </div>
             )}
@@ -63,57 +77,123 @@ export function SettingsPage() {
             </button>
           )}
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-lg border border-onyx-border bg-onyx-panel p-5">
-        <h2 className="text-base font-semibold text-slate-100">Operating Resource Profile</h2>
-        <p className="mt-1 text-xs text-slate-400">
-          Controls dynamic RAM reserve thresholds, capture quotas, default encrypted snaplen, and
-          optional ML workloads on your hardware.
-        </p>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <Panel
+        title="Operating Resource Profile"
+        subtitle="Controls dynamic RAM reserve thresholds, capture quotas, default encrypted snaplen, and optional ML workloads."
+        mode="real"
+        source="api:/system/profile"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {(["lightweight", "research", "advanced"] as ResourceProfile[]).map((prof) => {
             const active = health?.active_profile === prof;
             return (
               <button
                 key={prof}
                 type="button"
+                disabled={updatingProfile}
                 onClick={() => void handleProfileChange(prof)}
-                className={`rounded border p-3 text-left text-xs transition ${
+                className={`rounded border p-3 text-left text-xs transition disabled:opacity-60 ${
                   active
                     ? "border-cyan-500 bg-cyan-950/40 text-cyan-100"
                     : "border-slate-800 bg-onyx-bg text-slate-300 hover:border-slate-700"
                 }`}
               >
-                <div className="font-mono font-semibold uppercase">{prof}</div>
-                <div className="mt-1 text-[11px] text-slate-400">
-                  {prof === "lightweight" && "2.5 GiB RAM reserve · snaplen 128 B · ML disabled"}
-                  {prof === "research" && "2.0 GiB RAM reserve · snaplen 256 B · stats + ML"}
-                  {prof === "advanced" && "1.5 GiB RAM reserve · dynamic ceiling · full analytics"}
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-semibold uppercase">{prof}</span>
+                  {active && <StatusBadge variant="info" label="ACTIVE" />}
+                </div>
+                <div className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                  {PROFILE_DESCRIPTIONS[prof]}
                 </div>
               </button>
             );
           })}
         </div>
+
+        {resources && (
+          <div className="mt-4 grid grid-cols-1 gap-2 rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] sm:grid-cols-3">
+            <div>
+              <span className="text-slate-500">Effective Tor ceiling: </span>
+              <span className="text-cyan-300">
+                {resources.admission.effective_tor_process_ceiling} daemons
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">ML workloads: </span>
+              <span className="text-slate-200">
+                {resources.admission.allow_ml_workloads ? "Enabled" : "Disabled"}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">Timing safe: </span>
+              <span
+                className={
+                  resources.admission.timing_experiment_safe ? "text-emerald-300" : "text-amber-300"
+                }
+              >
+                {resources.admission.timing_experiment_safe ? "Yes" : "Contended"}
+              </span>
+            </div>
+          </div>
+        )}
+
         {statusMessage && (
           <p className="mt-3 font-mono text-xs text-cyan-300">{statusMessage}</p>
         )}
-      </div>
+      </Panel>
+
+      <Panel
+        title="Lab Daemon & Kernel Networking Prerequisites"
+        mode="real"
+        source="api:/system/capabilities"
+      >
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+          <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">onyx-labd socket</span>
+              <StatusBadge
+                variant={capabilities?.labd_reachable ? "connected" : "unavailable"}
+                label={capabilities?.labd_reachable ? "REACHABLE" : "NOT RUNNING"}
+              />
+            </div>
+            <div className="mt-1.5 break-all text-[11px] text-slate-300">
+              {capabilities?.labd_socket ?? "—"}
+            </div>
+          </div>
+
+          <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">
+            <div className="text-slate-400">Kernel Modules</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {capabilities ? (
+                Object.entries(capabilities.kernel_modules_present).map(([mod, present]) => (
+                  <StatusBadge
+                    key={mod}
+                    variant={present ? "found" : "missing"}
+                    label={mod}
+                  />
+                ))
+              ) : (
+                <span className="text-slate-500">—</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </Panel>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-5">
-          <h3 className="text-sm font-semibold text-slate-100">Host Reproducibility Snapshot</h3>
-          <pre className="mt-3 overflow-auto rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] text-slate-300">
+        <Panel title="Host Reproducibility Snapshot" source="api:/system/environment">
+          <pre className="max-h-80 overflow-auto rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] text-slate-300">
             {JSON.stringify(environment, null, 2)}
           </pre>
-        </div>
+        </Panel>
 
-        <div className="rounded-lg border border-onyx-border bg-onyx-panel p-5">
-          <h3 className="text-sm font-semibold text-slate-100">Internal Platform Diagnostics</h3>
-          <pre className="mt-3 overflow-auto rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] text-slate-300">
+        <Panel title="Internal Platform Diagnostics" source="api:/system/diagnostics">
+          <pre className="max-h-80 overflow-auto rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px] text-slate-300">
             {JSON.stringify(diagnostics, null, 2)}
           </pre>
-        </div>
+        </Panel>
       </div>
     </div>
   );

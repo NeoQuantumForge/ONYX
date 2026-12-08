@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from app.api.schemas import LogoutResponse, TokenExchangeResponse
 from app.core.config import Settings
 from app.core.errors import AuthenticationError
 from app.core.permissions import require_operator
@@ -42,12 +41,12 @@ async def get_auth_status(request: Request) -> AuthStatusResponse:
     )
 
 
-@router.post("/exchange")
+@router.post("/exchange", response_model=TokenExchangeResponse)
 async def exchange_bootstrap_token(
     body: TokenExchangeRequest,
     request: Request,
     response: Response,
-) -> dict[str, Any]:
+) -> TokenExchangeResponse:
     """Exchange the local bootstrap token for an HttpOnly, SameSite=Strict cookie and CSRF token."""
     manager: TokenManager = request.app.state.token_manager
     db: DatabaseManager = request.app.state.db
@@ -88,19 +87,19 @@ async def exchange_bootstrap_token(
             target="session",
             outcome="ok",
         )
-    return {
-        "authenticated": True,
-        "actor": claims.actor,
-        "csrf_token": claims.csrf_token,
-    }
+    return TokenExchangeResponse(
+        authenticated=True,
+        actor=claims.actor,
+        csrf_token=claims.csrf_token,
+    )
 
 
-@router.post("/logout")
+@router.post("/logout", response_model=LogoutResponse)
 async def logout_session(
     request: Request,
     response: Response,
     actor: str = Depends(require_operator),
-) -> dict[str, Any]:
+) -> LogoutResponse:
     db: DatabaseManager = request.app.state.db
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     async with db.write_session() as session:
@@ -111,4 +110,4 @@ async def logout_session(
             target="session",
             outcome="ok",
         )
-    return {"authenticated": False}
+    return LogoutResponse(authenticated=False)

@@ -5,16 +5,36 @@ import type {
   EnvironmentSnapshot,
   EventsListResponse,
   HealthResponse,
+  LogoutResponse,
+  PanicResponse,
+  ProfileUpdateResponse,
   ResourceProfile,
   ResourceSnapshot,
+  TokenExchangeResponse,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
 
 let csrfTokenCache: string | null = null;
 
-export function setCsrfToken(token: string | null): void {
-  csrfTokenCache = token;
+export function setCsrfToken(token: string | null | undefined): void {
+  csrfTokenCache = token ?? null;
+}
+
+export function getCsrfToken(): string | null {
+  return csrfTokenCache;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(message: string, status: number, code: string | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
 }
 
 async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -35,17 +55,25 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
   if (!response.ok) {
     let detail = `${response.status} ${response.statusText}`;
+    let code: string | null = null;
     try {
-      const errBody = (await response.json()) as { detail?: string; title?: string };
+      const errBody = (await response.json()) as {
+        detail?: string;
+        title?: string;
+        code?: string;
+      };
       if (errBody.detail) {
         detail = errBody.detail;
       } else if (errBody.title) {
         detail = errBody.title;
       }
+      if (typeof errBody.code === "string") {
+        code = errBody.code;
+      }
     } catch {
-      // keep fallback HTTP status text
+      // preserve HTTP status text when error body is non-JSON
     }
-    throw new Error(detail);
+    throw new ApiError(detail, response.status, code);
   }
   return (await response.json()) as T;
 }
@@ -57,19 +85,17 @@ export const onyxApi = {
     return status;
   },
   exchangeToken: async (token: string): Promise<AuthStatusResponse> => {
-    const res = await requestJson<{ authenticated: boolean; actor: string; csrf_token: string }>(
-      "/auth/exchange",
-      {
-        method: "POST",
-        body: JSON.stringify({ token: token.trim() }),
-      }
-    );
+    const res = await requestJson<TokenExchangeResponse>("/auth/exchange", {
+      method: "POST",
+      body: JSON.stringify({ token: token.trim() }),
+    });
     setCsrfToken(res.csrf_token);
     return onyxApi.getAuthStatus();
   },
-  logout: async (): Promise<void> => {
-    await requestJson<{ authenticated: boolean }>("/auth/logout", { method: "POST" });
+  logout: async (): Promise<LogoutResponse> => {
+    const res = await requestJson<LogoutResponse>("/auth/logout", { method: "POST" });
     setCsrfToken(null);
+    return res;
   },
   getHealth: () => requestJson<HealthResponse>("/system/health"),
   getCapabilities: () => requestJson<CapabilityReport>("/system/capabilities"),
@@ -77,12 +103,12 @@ export const onyxApi = {
   getEnvironment: () => requestJson<EnvironmentSnapshot>("/system/environment"),
   getDiagnostics: () => requestJson<DiagnosticsSnapshot>("/system/diagnostics"),
   updateProfile: (profile: ResourceProfile) =>
-    requestJson<{ profile: ResourceProfile; as_of_seq: number }>("/system/profile", {
+    requestJson<ProfileUpdateResponse>("/system/profile", {
       method: "PUT",
       body: JSON.stringify({ profile }),
     }),
   triggerPanic: (reason = "UI operator emergency stop") =>
-    requestJson<{ status: string; stopped_jobs: number; event_seq: number }>("/system/panic", {
+    requestJson<PanicResponse>("/system/panic", {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
@@ -91,6 +117,7 @@ export const onyxApi = {
     category?: string;
     severity?: string;
     mode?: string;
+    experiment_id?: string;
     limit?: number;
   }) => {
     const qs = new URLSearchParams();
@@ -98,6 +125,7 @@ export const onyxApi = {
     if (params?.category) qs.set("category", params.category);
     if (params?.severity) qs.set("severity", params.severity);
     if (params?.mode) qs.set("mode", params.mode);
+    if (params?.experiment_id) qs.set("experiment_id", params.experiment_id);
     if (params?.limit) qs.set("limit", String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return requestJson<EventsListResponse>(`/events${suffix}`);

@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.core.config import NON_POSIX_FSTYPES, Settings, detect_filesystem_type
+from app.core.provenance import Mode
 
 
 class ToolProbe(BaseModel):
@@ -25,7 +26,7 @@ class ToolProbe(BaseModel):
 class FeatureCapability(BaseModel):
     capability: str
     available: bool
-    mode_scope: str
+    mode_scope: Mode
     reason: str
     remedy: str | None = None
 
@@ -160,19 +161,19 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "topology_architect": FeatureCapability(
             capability="topology_architect",
             available=True,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason="Control-plane topology persistence and validation require only the backend database.",
         ),
         "globe_visualization": FeatureCapability(
             capability="globe_visualization",
             available=True,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason="3D Globe Mode shares backend topology and event streams.",
         ),
         "loopback_tor": FeatureCapability(
             capability="loopback_tor",
             available=tor_ok,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason=(
                 "Tor binary present and runtime directory is POSIX-compliant."
                 if tor_ok
@@ -185,7 +186,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "namespaced_tor": FeatureCapability(
             capability="namespaced_tor",
             available=tor_ok and labd_ok,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason=(
                 "Tor binary and privileged onyx-labd socket are active."
                 if (tor_ok and labd_ok)
@@ -203,7 +204,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "traffic_emulation": FeatureCapability(
             capability="traffic_emulation",
             available=labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason=(
                 "onyx-labd, iproute2 (ip/tc), and nftables are ready."
                 if (labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found)
@@ -220,7 +221,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "live_capture": FeatureCapability(
             capability="live_capture",
             available=labd_ok and capture_bin_ok,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason=(
                 "onyx-labd and dumpcap/tcpdump are available for live namespace capture."
                 if (labd_ok and capture_bin_ok)
@@ -235,7 +236,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "offline_pcap_analysis": FeatureCapability(
             capability="offline_pcap_analysis",
             available=tools["tshark"].found,
-            mode_scope="inferred",
+            mode_scope=Mode.INFERRED,
             reason=(
                 f"TShark available ({tools['tshark'].version or 'found'})."
                 if tools["tshark"].found
@@ -246,7 +247,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "obfs4_bridges": FeatureCapability(
             capability="obfs4_bridges",
             available=tor_ok and pt_obfs4_ok,
-            mode_scope="real",
+            mode_scope=Mode.REAL,
             reason=(
                 "Tor and obfs4 transport binary available."
                 if (tor_ok and pt_obfs4_ok)
@@ -259,7 +260,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "simulation_models": FeatureCapability(
             capability="simulation_models",
             available=True,
-            mode_scope="simulated",
+            mode_scope=Mode.SIMULATED,
             reason="Analytical and Monte-Carlo research models execute without root or external daemons.",
         ),
     }

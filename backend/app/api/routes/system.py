@@ -4,12 +4,25 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app import __version__
+from app.api.schemas import (
+    CapabilityReportResponse,
+    DatabaseDiagnosticsResponse,
+    DatabaseHealthResponse,
+    DiagnosticsSnapshotResponse,
+    EnvironmentSnapshotResponse,
+    EventBusDiagnostics,
+    HealthResponse,
+    JobRunnerDiagnostics,
+    PanicResponse,
+    ProfileUpdateResponse,
+    ResourceSnapshotResponse,
+    SamplerDiagnostics,
+)
 from app.core.config import ResourceProfile, Settings
 from app.core.event_types import EventSeverity
 from app.core.events import EventBus
@@ -33,8 +46,8 @@ class PanicRequest(BaseModel):
     reason: str = Field(default="Operator triggered emergency stop", max_length=256)
 
 
-@router.get("/health")
-async def get_health(request: Request) -> dict[str, Any]:
+@router.get("/health", response_model=HealthResponse)
+async def get_health(request: Request) -> HealthResponse:
     db: DatabaseManager = request.app.state.db
     bus: EventBus = request.app.state.bus
     sampler: ResourceSampler = request.app.state.sampler
@@ -43,55 +56,49 @@ async def get_health(request: Request) -> dict[str, Any]:
 
     db_status = await db.health_check()
     as_of_seq = await bus.latest_seq()
-    return {
-        "status": "ok" if db_status["ok"] else "degraded",
-        "version": __version__,
-        "timestamp": datetime.now(UTC).isoformat(),
-        "uptime_s": round(time.monotonic() - started_mono, 2),
-        "runtime_fstype": runtime_fstype,
-        "active_profile": sampler.active_profile.value,
-        "database": db_status,
-        "as_of_seq": as_of_seq,
-    }
+    return HealthResponse(
+        status="ok" if db_status["ok"] else "degraded",
+        version=__version__,
+        timestamp=datetime.now(UTC),
+        uptime_s=round(time.monotonic() - started_mono, 2),
+        runtime_fstype=runtime_fstype,
+        active_profile=sampler.active_profile,
+        database=DatabaseHealthResponse(**db_status),
+        as_of_seq=as_of_seq,
+    )
 
 
-@router.get("/capabilities")
-async def get_capabilities(request: Request) -> dict[str, Any]:
+@router.get("/capabilities", response_model=CapabilityReportResponse)
+async def get_capabilities(request: Request) -> CapabilityReportResponse:
     settings: Settings = request.app.state.settings
     bus: EventBus = request.app.state.bus
     report = inspect_capabilities(settings)
     as_of_seq = await bus.latest_seq()
-    return {
-        **report.model_dump(mode="json"),
-        "as_of_seq": as_of_seq,
-    }
+    return CapabilityReportResponse(**report.model_dump(), as_of_seq=as_of_seq)
 
 
-@router.get("/resources")
-async def get_resources(request: Request) -> dict[str, Any]:
+@router.get("/resources", response_model=ResourceSnapshotResponse)
+async def get_resources(request: Request) -> ResourceSnapshotResponse:
     sampler: ResourceSampler = request.app.state.sampler
     bus: EventBus = request.app.state.bus
     snap = sampler.snapshot_now()
     as_of_seq = await bus.latest_seq()
-    return {
-        **snap.model_dump(mode="json"),
-        "as_of_seq": as_of_seq,
-    }
+    return ResourceSnapshotResponse(**snap.model_dump(), as_of_seq=as_of_seq)
 
 
-@router.get("/environment")
-async def get_environment(request: Request) -> dict[str, Any]:
+@router.get("/environment", response_model=EnvironmentSnapshotResponse)
+async def get_environment(request: Request) -> EnvironmentSnapshotResponse:
     settings: Settings = request.app.state.settings
     sampler: ResourceSampler = request.app.state.sampler
     bus: EventBus = request.app.state.bus
     env = collect_environment_snapshot(settings)
-    env["profile"] = sampler.active_profile.value
+    env["profile"] = sampler.active_profile
     env["as_of_seq"] = await bus.latest_seq()
-    return env
+    return EnvironmentSnapshotResponse(**env)
 
 
-@router.get("/diagnostics")
-async def get_diagnostics(request: Request) -> dict[str, Any]:
+@router.get("/diagnostics", response_model=DiagnosticsSnapshotResponse)
+async def get_diagnostics(request: Request) -> DiagnosticsSnapshotResponse:
     """Internal self-observability counters so platform bottlenecks are separable from Tor metrics."""
     db: DatabaseManager = request.app.state.db
     bus: EventBus = request.app.state.bus
@@ -101,38 +108,43 @@ async def get_diagnostics(request: Request) -> dict[str, Any]:
         stored_events = await EventRepository.count(session)
         _, max_seq = await EventRepository.bounds(session)
 
-    return {
-        "as_of_seq": max_seq,
-        "event_bus": {
-            "stored_events": stored_events,
-            "published_since_boot": bus.published_count,
-            "active_event_subscribers": bus.active_subscriber_count,
-            "active_metric_subscribers": bus.active_metric_subscriber_count,
-            "overflow_disconnects": bus.overflow_disconnects,
-            "metrics_batches_sent": bus.metrics_batches_sent,
-        },
-        "database": {
-            "dialect": db.diagnostics.dialect,
-            "write_count": db.diagnostics.write_count,
-            "avg_write_ms": db.diagnostics.avg_write_ms,
-            "max_write_ms": db.diagnostics.max_write_ms,
-        },
-        "jobs": {
-            "max_workers": jobs.max_workers,
-            "threads_per_worker": jobs.threads_per_worker,
-            "active_jobs": jobs.active_job_count,
-            "reconciled_orphans_on_boot": jobs.reconciled_orphans,
-        },
-        "sampler": sampler.diagnostics_dict(),
-    }
+    sampler_diag = sampler.diagnostics_dict()
+    return DiagnosticsSnapshotResponse(
+        as_of_seq=max_seq,
+        event_bus=EventBusDiagnostics(
+            stored_events=stored_events,
+            published_since_boot=bus.published_count,
+            active_event_subscribers=bus.active_subscriber_count,
+            active_metric_subscribers=bus.active_metric_subscriber_count,
+            overflow_disconnects=bus.overflow_disconnects,
+            metrics_batches_sent=bus.metrics_batches_sent,
+        ),
+        database=DatabaseDiagnosticsResponse(
+            dialect=db.diagnostics.dialect,
+            write_count=db.diagnostics.write_count,
+            avg_write_ms=db.diagnostics.avg_write_ms,
+            max_write_ms=db.diagnostics.max_write_ms,
+        ),
+        jobs=JobRunnerDiagnostics(
+            max_workers=jobs.max_workers,
+            threads_per_worker=jobs.threads_per_worker,
+            active_jobs=jobs.active_job_count,
+            reconciled_orphans_on_boot=jobs.reconciled_orphans,
+        ),
+        sampler=SamplerDiagnostics(
+            active_profile=sampler.active_profile,
+            interval_s=float(sampler_diag["interval_s"]),
+            running=bool(sampler_diag["running"]),
+        ),
+    )
 
 
-@router.put("/profile")
+@router.put("/profile", response_model=ProfileUpdateResponse)
 async def update_profile(
     body: ProfileUpdateRequest,
     request: Request,
     actor: str = Depends(require_operator),
-) -> dict[str, Any]:
+) -> ProfileUpdateResponse:
     """Atomically persist the new operating profile, audit entry, and event via transactional outbox."""
     db: DatabaseManager = request.app.state.db
     bus: EventBus = request.app.state.bus
@@ -165,19 +177,19 @@ async def update_profile(
     sampler.active_profile = body.profile
     bus.fanout(envelope)
     snap = sampler.snapshot_now()
-    return {
-        "profile": body.profile.value,
-        "admission": snap.admission.model_dump(mode="json"),
-        "as_of_seq": envelope.seq,
-    }
+    return ProfileUpdateResponse(
+        profile=body.profile,
+        admission=snap.admission,
+        as_of_seq=envelope.seq,
+    )
 
 
-@router.post("/panic")
+@router.post("/panic", response_model=PanicResponse)
 async def trigger_emergency_stop(
     request: Request,
     body: PanicRequest | None = None,
     actor: str = Depends(require_operator),
-) -> dict[str, Any]:
+) -> PanicResponse:
     """Emergency stop: cancels active background jobs and (Phase 7+) triggers labd panic cleanup."""
     db: DatabaseManager = request.app.state.db
     bus: EventBus = request.app.state.bus
@@ -204,10 +216,10 @@ async def trigger_emergency_stop(
             severity=EventSeverity.CRITICAL,
         )
     bus.fanout(envelope)
-    return {
-        "status": "halted",
-        "stopped_jobs": stopped_jobs,
-        "labd_notified": False,
-        "event_seq": envelope.seq,
-        "as_of_seq": envelope.seq,
-    }
+    return PanicResponse(
+        status="halted",
+        stopped_jobs=stopped_jobs,
+        labd_notified=False,
+        event_seq=envelope.seq,
+        as_of_seq=envelope.seq,
+    )

@@ -1,10 +1,27 @@
 import { useState, type ReactNode } from "react";
-import { AlertOctagon, KeyRound, Radio, ShieldAlert } from "lucide-react";
+import {
+  AlertOctagon,
+  ChevronDown,
+  ChevronUp,
+  KeyRound,
+  PanelRight,
+  Radio,
+  RefreshCw,
+  ShieldAlert,
+  WifiOff,
+} from "lucide-react";
+import { useEventStore } from "../stores/eventStore";
+import { useExperimentStore } from "../stores/experimentStore";
+import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
+import { useUiStore } from "../stores/uiStore";
+import { InspectorPanel } from "./InspectorPanel";
 import { NAV_SECTIONS } from "./navigation";
-import { useOnyxStore } from "../stores/onyxStore";
+import { ProvenanceBadge } from "./ProvenanceBadge";
 
 interface AppShellProps {
   children: ReactNode;
+  onReconnectNow?: () => void;
 }
 
 const GROUPS = [
@@ -15,26 +32,41 @@ const GROUPS = [
   "Operations",
 ] as const;
 
-export function AppShell({ children }: AppShellProps) {
-  const activeSection = useOnyxStore((s) => s.activeSection);
-  const setActiveSection = useOnyxStore((s) => s.setActiveSection);
-  const wsStatus = useOnyxStore((s) => s.wsStatus);
-  const lastSeq = useOnyxStore((s) => s.lastSeq);
-  const health = useOnyxStore((s) => s.health);
-  const auth = useOnyxStore((s) => s.auth);
-  const events = useOnyxStore((s) => s.events);
-  const errorBanner = useOnyxStore((s) => s.errorBanner);
-  const setErrorBanner = useOnyxStore((s) => s.setErrorBanner);
-  const authModalOpen = useOnyxStore((s) => s.authModalOpen);
-  const setAuthModalOpen = useOnyxStore((s) => s.setAuthModalOpen);
-  const unlockWithToken = useOnyxStore((s) => s.unlockWithToken);
-  const triggerEmergencyStop = useOnyxStore((s) => s.triggerEmergencyStop);
+export function AppShell({ children, onReconnectNow }: AppShellProps) {
+  const activeSection = useUiStore((s) => s.activeSection);
+  const setActiveSection = useUiStore((s) => s.setActiveSection);
+  const wsStatus = useUiStore((s) => s.wsStatus);
+  const wsReconnectAttempt = useUiStore((s) => s.wsReconnectAttempt);
+  const authModalOpen = useUiStore((s) => s.authModalOpen);
+  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
+  const bottomDrawerOpen = useUiStore((s) => s.bottomDrawerOpen);
+  const setBottomDrawerOpen = useUiStore((s) => s.setBottomDrawerOpen);
+  const selectInspection = useUiStore((s) => s.selectInspection);
+  const panicFeedback = useUiStore((s) => s.panicFeedback);
+  const setPanicFeedback = useUiStore((s) => s.setPanicFeedback);
+
+  const events = useEventStore((s) => s.events);
+  const lastSeq = useEventStore((s) => s.lastSeq);
+
+  const health = useSystemStore((s) => s.health);
+  const auth = useSystemStore((s) => s.auth);
+  const errorBanner = useSystemStore((s) => s.errorBanner);
+  const setErrorBanner = useSystemStore((s) => s.setErrorBanner);
+  const unlockWithToken = useSystemStore((s) => s.unlockWithToken);
+  const triggerEmergencyStop = useSystemStore((s) => s.triggerEmergencyStop);
+
+  const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
+  const activeExperimentName = useExperimentStore((s) => s.activeExperimentName);
 
   const [tokenInput, setTokenInput] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [panicPending, setPanicPending] = useState(false);
 
   const latestEvent = events[events.length - 1];
+  const drawerEvents = events.slice(-25).reverse();
+  const isDisconnected = wsStatus === "disconnected" || wsStatus === "reconnecting";
 
   const handlePanic = async () => {
     if (!auth?.authenticated) {
@@ -65,12 +97,12 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex h-screen flex-col bg-onyx-bg text-slate-100">
       {/* Top command header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-onyx-border bg-onyx-panel px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-cyan-500/40 bg-cyan-950/60 font-mono text-sm font-bold text-cyan-300">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-onyx-border bg-onyx-panel px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-cyan-500/40 bg-cyan-950/60 font-mono text-sm font-bold text-cyan-300">
             OX
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
                 ONYX
@@ -79,19 +111,34 @@ export function AppShell({ children }: AppShellProps) {
                 v{health?.version ?? "0.1.0"}
               </span>
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="truncate text-[11px] text-slate-400">
               Onion Network eXperimentation &amp; Analysis
             </div>
           </div>
+
+          <div className="ml-2 hidden items-center gap-2 border-l border-onyx-border pl-3 font-mono text-[11px] text-slate-400 xl:flex">
+            <span>
+              Topology:{" "}
+              <span className="text-slate-200">{activeTopologyName ?? "None loaded"}</span>
+            </span>
+            <span className="text-slate-600">·</span>
+            <span>
+              Experiment:{" "}
+              <span className="text-slate-200">{activeExperimentName ?? "None"}</span>
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden items-center gap-2 rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs sm:flex">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <div
+            data-testid="ws-status-indicator"
+            className="hidden items-center gap-2 rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs sm:flex"
+          >
             <Radio
               className={`h-3.5 w-3.5 ${
                 wsStatus === "connected"
                   ? "text-emerald-400"
-                  : wsStatus === "connecting"
+                  : wsStatus === "connecting" || wsStatus === "reconnecting"
                     ? "text-amber-400"
                     : "text-rose-400"
               }`}
@@ -104,6 +151,20 @@ export function AppShell({ children }: AppShellProps) {
           <div className="hidden rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs uppercase text-slate-300 md:block">
             Profile: <span className="text-cyan-300">{health?.active_profile ?? "—"}</span>
           </div>
+
+          <button
+            type="button"
+            aria-label="Toggle right inspector"
+            onClick={() => setInspectorOpen(!inspectorOpen)}
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs transition ${
+              inspectorOpen
+                ? "border-cyan-700/70 bg-cyan-950/60 text-cyan-200"
+                : "border-onyx-border bg-onyx-bg text-slate-300 hover:bg-onyx-surface"
+            }`}
+          >
+            <PanelRight className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Inspector</span>
+          </button>
 
           <button
             type="button"
@@ -130,6 +191,59 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
+      {/* Live WebSocket disconnected / reconnecting banner */}
+      {isDisconnected && (
+        <div
+          role="alert"
+          data-testid="ws-disconnected-banner"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-700/70 bg-amber-950/75 px-4 py-2 text-xs text-amber-200"
+        >
+          <div className="flex items-center gap-2 font-mono">
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Backend stream{" "}
+              <strong className="uppercase text-amber-100">{wsStatus}</strong>
+              {wsReconnectAttempt > 0 ? ` (attempt #${wsReconnectAttempt})` : ""} — live updates
+              paused; events will resume automatically from seq #{lastSeq} without duplicates.
+            </span>
+          </div>
+          {onReconnectNow && (
+            <button
+              type="button"
+              onClick={onReconnectNow}
+              className="inline-flex items-center gap-1.5 rounded border border-amber-600/70 bg-amber-900/50 px-2.5 py-1 font-mono text-[11px] font-medium text-amber-100 hover:bg-amber-900"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Retry Now
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Emergency Stop confirmation banner */}
+      {panicFeedback && (
+        <div
+          role="status"
+          className="flex items-center justify-between border-b border-rose-700/70 bg-rose-950/80 px-4 py-2 text-xs text-rose-100"
+        >
+          <div className="flex items-center gap-2 font-mono">
+            <AlertOctagon className="h-4 w-4 shrink-0 text-rose-300" />
+            <span>
+              Emergency Stop completed: status={panicFeedback.status}, stopped_jobs=
+              {panicFeedback.stoppedJobs}, event seq #{panicFeedback.eventSeq}.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanicFeedback(null)}
+            className="font-mono text-rose-300 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* General API / control-plane error banner */}
       {errorBanner && (
         <div className="flex items-center justify-between border-b border-rose-800/70 bg-rose-950/70 px-4 py-2 text-xs text-rose-200">
           <div className="flex items-center gap-2 font-mono">
@@ -146,9 +260,12 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       )}
 
-      {/* Main workspace split: 17-section navigation + active view */}
+      {/* Main workspace split: 17-section navigation + active view + collapsible right inspector */}
       <div className="flex min-h-0 flex-1">
-        <aside className="w-60 shrink-0 overflow-y-auto border-r border-onyx-border bg-onyx-panel/90 p-3">
+        <aside
+          aria-label="Primary Navigation"
+          className="w-60 shrink-0 overflow-y-auto border-r border-onyx-border bg-onyx-panel/90 p-3"
+        >
           {GROUPS.map((groupName) => (
             <div key={groupName} className="mb-4">
               <div className="px-2 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">
@@ -169,7 +286,7 @@ export function AppShell({ children }: AppShellProps) {
                       }`}
                     >
                       <span className="truncate">{item.label}</span>
-                      {!item.activeInPhase1 && (
+                      {!item.implemented && (
                         <span className="ml-1 font-mono text-[10px] text-slate-500">
                           P{item.phase}
                         </span>
@@ -183,22 +300,69 @@ export function AppShell({ children }: AppShellProps) {
         </aside>
 
         <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+
+        <InspectorPanel />
       </div>
 
-      {/* Bottom live event stream drawer strip */}
-      <footer className="flex h-8 shrink-0 items-center justify-between border-t border-onyx-border bg-onyx-panel px-4 font-mono text-[11px] text-slate-400">
-        <div className="truncate">
-          {latestEvent ? (
-            <span>
-              Latest event <span className="text-cyan-300">#{latestEvent.seq}</span> ·{" "}
-              <span className="text-slate-200">{latestEvent.event_type}</span> ({latestEvent.mode})
-            </span>
-          ) : (
-            <span>Event bus idle</span>
-          )}
-        </div>
-        <div className="hidden sm:block">Localhost Laboratory Isolation Active</div>
-      </footer>
+      {/* Expandable bottom live event stream drawer */}
+      <div className="shrink-0 border-t border-onyx-border bg-onyx-panel">
+        {bottomDrawerOpen && (
+          <div
+            data-testid="bottom-event-drawer"
+            className="max-h-48 overflow-y-auto border-b border-onyx-border bg-onyx-bg/95 px-4 py-2"
+          >
+            {drawerEvents.length === 0 ? (
+              <div className="py-3 font-mono text-xs text-slate-500">No events recorded yet.</div>
+            ) : (
+              <div className="divide-y divide-slate-800/70">
+                {drawerEvents.map((ev) => (
+                  <button
+                    key={ev.seq}
+                    type="button"
+                    onClick={() => selectInspection({ kind: "event", event: ev })}
+                    className="flex w-full items-center justify-between gap-3 py-1.5 text-left font-mono text-[11px] hover:bg-onyx-surface/60"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="text-slate-500">#{ev.seq}</span>
+                      <span className="uppercase text-cyan-300">{ev.severity}</span>
+                      <span className="truncate text-slate-200">{ev.event_type}</span>
+                      <span className="hidden truncate text-slate-500 md:inline">
+                        ({ev.source})
+                      </span>
+                    </div>
+                    <ProvenanceBadge mode={ev.mode} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <footer className="flex h-8 items-center justify-between px-4 font-mono text-[11px] text-slate-400">
+          <button
+            type="button"
+            onClick={() => setBottomDrawerOpen(!bottomDrawerOpen)}
+            className="flex min-w-0 items-center gap-2 truncate text-left hover:text-cyan-300"
+          >
+            {bottomDrawerOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            )}
+            {latestEvent ? (
+              <span className="truncate">
+                Event Stream ({events.length}) · Latest{" "}
+                <span className="text-cyan-300">#{latestEvent.seq}</span>{" "}
+                <span className="text-slate-200">{latestEvent.event_type}</span> ({latestEvent.mode}
+                )
+              </span>
+            ) : (
+              <span>Event bus idle</span>
+            )}
+          </button>
+          <div className="hidden shrink-0 sm:block">Localhost Laboratory Isolation Active</div>
+        </footer>
+      </div>
 
       {/* Bootstrap token exchange modal */}
       {authModalOpen && (

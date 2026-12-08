@@ -2,13 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --onyx-bg: #090d16;
+  --onyx-panel: #0f1624;
+  --onyx-surface: #151e30;
+  --onyx-elevated: #1b2740;
+  --onyx-border: #22304a;
+  --onyx-accent: #22d3ee;
+  --onyx-blue: #38bdf8;
+  --onyx-text-primary: #e2e8f0;
+  --onyx-text-secondary: #94a3b8;
+
+  /* Shared topology & runtime status palette (NETWORK_MODEL §1.2) */
+  --onyx-status-defined: #94a3b8;
+  --onyx-status-starting: #38bdf8;
+  --onyx-status-running: #34d399;
+  --onyx-status-degraded: #fbbf24;
+  --onyx-status-isolated: #c084fc;
+  --onyx-status-failed: #fb7185;
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
-    background-color: #090d16;
-    color: #e2e8f0;
+    background-color: var(--onyx-bg);
+    color: var(--onyx-text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
@@ -18,10 +39,14 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: var(--onyx-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #22304a;
+  background: var(--onyx-border);
   border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #33486e;
 }
