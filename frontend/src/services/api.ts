@@ -1,7 +1,15 @@
 import type {
   AuthStatusResponse,
+  BridgeLineValidationReport,
   CapabilityReport,
+  CircuitDetailResponse,
+  CircuitListResponse,
+  ConsensusResponse,
+  DeploymentDetailResponse,
+  DeploymentListResponse,
+  DeploymentNodesListResponse,
   DiagnosticsSnapshot,
+  DirectedCircuitCreateRequest,
   EnvironmentSnapshot,
   EventsListResponse,
   HealthResponse,
@@ -13,11 +21,16 @@ import type {
   NodeCreateRequest,
   NodeDeleteResponse,
   NodeMutationResponse,
+  NodeRestartResponse,
   NodeUpdateRequest,
   PanicResponse,
   ProfileUpdateResponse,
+  RawCircuitStatusResponse,
   ResourceProfile,
   ResourceSnapshot,
+  SocksProbeRequest,
+  SocksProbeResponse,
+  StreamListResponse,
   TokenExchangeResponse,
   TopologyCreateRequest,
   TopologyDeleteResponse,
@@ -28,6 +41,15 @@ import type {
   TopologyRevisionListResponse,
   TopologyUpdateRequest,
   TopologyValidationResponse,
+  TorInstallationResponse,
+  TorNewnymResponse,
+  TorNodeStatusResponse,
+  TorNodeTorrcResponse,
+  TorOptionAllowlistResponse,
+  TorOptionsValidationReport,
+  TorrcAuditReport,
+  TransportCatalogueResponse,
+  TunnelObservatoryResponse,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
@@ -257,5 +279,111 @@ export const onyxApi = {
     requestJson<TopologyImportResponse>("/topologies/import", {
       method: "POST",
       body: JSON.stringify({ format, content, name: name ?? null }),
+    }),
+
+  // --- Phase 6: Deployments, Tor Infrastructure, Circuit Explorer, Protocol Lab & Tunnels ---
+  listDeployments: () => requestJson<DeploymentListResponse>("/deployments"),
+  createDeployment: (topologyId: string, revision?: number | null) =>
+    requestJson<DeploymentDetailResponse>("/deployments", {
+      method: "POST",
+      body: JSON.stringify({ topology_id: topologyId, revision: revision ?? null }),
+    }),
+  getDeployment: (deploymentId: string) =>
+    requestJson<DeploymentDetailResponse>(`/deployments/${deploymentId}`),
+  stopDeployment: (deploymentId: string) =>
+    requestJson<DeploymentDetailResponse>(`/deployments/${deploymentId}/stop`, {
+      method: "POST",
+    }),
+  listDeploymentNodes: (deploymentId: string) =>
+    requestJson<DeploymentNodesListResponse>(`/deployments/${deploymentId}/nodes`),
+  restartDeploymentNode: (deploymentId: string, nodeId: string) =>
+    requestJson<NodeRestartResponse>(`/deployments/${deploymentId}/nodes/${nodeId}/restart`, {
+      method: "POST",
+    }),
+
+  getTorInstallation: () => requestJson<TorInstallationResponse>("/tor/installation"),
+  createLoopbackPreset: (presetId: "lab-min" | "lab-small") =>
+    requestJson<TopologyResponse>(`/tor/presets/${presetId}`, { method: "POST" }),
+  getTorNodeStatus: (nodeId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<TorNodeStatusResponse>(`/tor/nodes/${nodeId}/status${qs}`);
+  },
+  getTorNodeTorrc: (nodeId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<TorNodeTorrcResponse>(`/tor/nodes/${nodeId}/torrc${qs}`);
+  },
+  getRawCircuitStatus: (nodeId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<RawCircuitStatusResponse>(`/tor/nodes/${nodeId}/raw-circuit-status${qs}`);
+  },
+  sendTorNewnym: (nodeId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<TorNewnymResponse>(`/tor/nodes/${nodeId}/newnym${qs}`, {
+      method: "POST",
+    });
+  },
+  listTorCircuits: (params?: {
+    deployment_id?: string;
+    status?: string;
+    controller_node_id?: string;
+    purpose?: string;
+    relay_node_id?: string;
+    path_selection?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.controller_node_id) qs.set("controller_node_id", params.controller_node_id);
+    if (params?.purpose) qs.set("purpose", params.purpose);
+    if (params?.relay_node_id) qs.set("relay_node_id", params.relay_node_id);
+    if (params?.path_selection) qs.set("path_selection", params.path_selection);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<CircuitListResponse>(`/tor/circuits${suffix}`);
+  },
+  getTorCircuit: (circuitId: string) =>
+    requestJson<CircuitDetailResponse>(`/tor/circuits/${circuitId}`),
+  createDirectedCircuit: (body: DirectedCircuitCreateRequest) =>
+    requestJson<CircuitDetailResponse>("/tor/circuits", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  listTorStreams: (params?: { deployment_id?: string; circuit_id?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.circuit_id) qs.set("circuit_id", params.circuit_id);
+    if (params?.status) qs.set("status", params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<StreamListResponse>(`/tor/streams${suffix}`);
+  },
+  getTorConsensus: (deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<ConsensusResponse>(`/tor/consensus${qs}`);
+  },
+  runSocksProbe: (body: SocksProbeRequest) =>
+    requestJson<SocksProbeResponse>("/tor/probes/socks", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getTunnelObservatory: (deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<TunnelObservatoryResponse>(`/tor/tunnels${qs}`);
+  },
+
+  listTransports: () => requestJson<TransportCatalogueResponse>("/protocols/transports"),
+  listTorOptions: () => requestJson<TorOptionAllowlistResponse>("/protocols/options"),
+  validateTorOptions: (options: Record<string, string>) =>
+    requestJson<TorOptionsValidationReport>("/protocols/validate-options", {
+      method: "POST",
+      body: JSON.stringify({ options }),
+    }),
+  validateBridgeLine: (bridgeLine: string, labCidr?: string) =>
+    requestJson<BridgeLineValidationReport>("/protocols/validate-bridge-line", {
+      method: "POST",
+      body: JSON.stringify({ bridge_line: bridgeLine, lab_cidr: labCidr ?? null }),
+    }),
+  auditTorrc: (torrc: string, labCidr?: string) =>
+    requestJson<TorrcAuditReport>("/protocols/audit-torrc", {
+      method: "POST",
+      body: JSON.stringify({ torrc, lab_cidr: labCidr ?? null }),
     }),
 };

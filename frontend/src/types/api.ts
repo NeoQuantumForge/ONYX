@@ -62,6 +62,51 @@ export type LinkUpdateRequest = Schema["LinkUpdateRequest"];
 export type TopologyCreateRequest = Schema["TopologyCreateRequest"];
 export type TopologyUpdateRequest = Schema["TopologyUpdateRequest"];
 
+// Phase 6: Deployments, Tor Infrastructure, Circuit Explorer, Protocol Lab & Tunnel Observatory
+export type DeploymentCreateRequest = Schema["DeploymentCreateRequest"];
+export type DeploymentNodeRuntimeResponse = Schema["DeploymentNodeRuntimeResponse"];
+export type DeploymentDetailResponse = Schema["DeploymentDetailResponse"];
+export type DeploymentSummaryResponse = Schema["DeploymentSummaryResponse"];
+export type DeploymentListResponse = Schema["DeploymentListResponse"];
+export type DeploymentNodesListResponse = Schema["DeploymentNodesListResponse"];
+export type NodeRestartResponse = Schema["NodeRestartResponse"];
+export type TorLogWarningEntry = Schema["TorLogWarningEntry"];
+export type ChutneyStatus = Schema["ChutneyStatus"];
+export type TorInstallationResponse = Schema["TorInstallationResponse"];
+export type TorNodeStatusResponse = Schema["TorNodeStatusResponse"];
+export type TorrcAuditIssue = Schema["TorrcAuditIssue"];
+export type TorrcDeviation = Schema["TorrcDeviation"];
+export type TorrcAuditReport = Schema["TorrcAuditReport"];
+export type TorNodeTorrcResponse = Schema["TorNodeTorrcResponse"];
+export type CircuitHopResponse = Schema["CircuitHopResponse"];
+export type CircuitStatusHistoryEntry = Schema["CircuitStatusHistoryEntry"];
+export type CircuitStreamSummary = Schema["CircuitStreamSummary"];
+export type CircuitDetailResponse = Schema["CircuitDetailResponse"];
+export type OnionRoleRelaySummary = Schema["OnionRoleRelaySummary"];
+export type InferredRendezvousJoinResponse = Schema["InferredRendezvousJoinResponse"];
+export type CircuitListResponse = Schema["CircuitListResponse"];
+export type DirectedCircuitCreateRequest = Schema["DirectedCircuitCreateRequest"];
+export type StreamItemResponse = Schema["StreamItemResponse"];
+export type StreamListResponse = Schema["StreamListResponse"];
+export type ConsensusRouterResponse = Schema["ConsensusRouterResponse"];
+export type ConsensusResponse = Schema["ConsensusResponse"];
+export type TorNewnymResponse = Schema["TorNewnymResponse"];
+export type SocksProbeRequest = Schema["SocksProbeRequest"];
+export type SocksProbeResponse = Schema["SocksProbeResponse"];
+export type RawCircuitStatusResponse = Schema["RawCircuitStatusResponse"];
+export type TunnelBridgeEntry = Schema["TunnelBridgeEntry"];
+export type TunnelBridgeClientEntry = Schema["TunnelBridgeClientEntry"];
+export type TunnelOrconnEntry = Schema["TunnelOrconnEntry"];
+export type DaemonBandwidthEntry = Schema["DaemonBandwidthEntry"];
+export type TunnelObservatoryResponse = Schema["TunnelObservatoryResponse"];
+export type PluggableTransportSpec = Schema["PluggableTransportSpec"];
+export type TransportCatalogueResponse = Schema["TransportCatalogueResponse"];
+export type TorOptionSpec = Schema["TorOptionSpec"];
+export type TorOptionAllowlistResponse = Schema["TorOptionAllowlistResponse"];
+export type OptionValidationFinding = Schema["OptionValidationFinding"];
+export type TorOptionsValidationReport = Schema["TorOptionsValidationReport"];
+export type BridgeLineValidationReport = Schema["BridgeLineValidationReport"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

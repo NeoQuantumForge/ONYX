@@ -4,4 +4,5 @@ export { useSystemStore } from "./systemStore";
 export { useUiStore, type InspectorTarget, type PanicFeedback, type WsConnectionState } from "./uiStore";
 export { useTopologyStore } from "./topologyStore";
 export { useRuntimeStore } from "./runtimeStore";
+export { useTorStore } from "./torStore";
 export { useExperimentStore } from "./experimentStore";

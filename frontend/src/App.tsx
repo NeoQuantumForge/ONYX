@@ -1,15 +1,20 @@
 import { useEffect } from "react";
 import { AppShell } from "./components/AppShell";
 import { NAV_SECTIONS } from "./components/navigation";
+import { CircuitExplorerPage } from "./pages/CircuitExplorerPage";
 import { EventTimelinePage } from "./pages/EventTimelinePage";
 import { GlobeModePage } from "./pages/GlobeModePage";
 import { NetworkArchitectPage } from "./pages/NetworkArchitectPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PhaseGatePage } from "./pages/PhaseGatePage";
+import { ProtocolLaboratoryPage } from "./pages/ProtocolLaboratoryPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TorInfrastructurePage } from "./pages/TorInfrastructurePage";
+import { TunnelObservatoryPage } from "./pages/TunnelObservatoryPage";
 import { getSharedWsClient } from "./services/ws";
 import { useSystemStore } from "./stores/systemStore";
 import { useTopologyStore } from "./stores/topologyStore";
+import { useTorStore } from "./stores/torStore";
 import { useUiStore } from "./stores/uiStore";
 
 export function App() {
@@ -18,6 +23,7 @@ export function App() {
   const capabilities = useSystemStore((s) => s.capabilities);
   const loadFullSnapshot = useSystemStore((s) => s.loadFullSnapshot);
   const loadTopologyList = useTopologyStore((s) => s.loadTopologyList);
+  const loadDeployments = useTorStore((s) => s.loadDeployments);
 
   useEffect(() => {
     const wsClient = getSharedWsClient();
@@ -25,10 +31,11 @@ export function App() {
       wsClient.start();
     });
     void loadTopologyList(true);
+    void loadDeployments();
     return () => {
       wsClient.stop();
     };
-  }, [loadFullSnapshot, loadTopologyList]);
+  }, [loadFullSnapshot, loadTopologyList, loadDeployments]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -49,6 +56,10 @@ export function App() {
       {activeSection === "overview" && <OverviewPage />}
       {activeSection === "network-architect" && <NetworkArchitectPage />}
       {activeSection === "globe-mode" && <GlobeModePage />}
+      {activeSection === "tor-infrastructure" && <TorInfrastructurePage />}
+      {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
+      {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
+      {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
       {activeSection === "event-timeline" && <EventTimelinePage />}
       {activeSection === "settings" && <SettingsPage />}
       {!currentMeta.implemented && (

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.database.engine import UTCDateTime
@@ -166,3 +166,126 @@ class TopologyRevisionRecord(Base):
     document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class DeploymentRecord(Base):
+    """Running or historical deployment of a topology revision (Phase 6 loopback / Phase 7 namespaced)."""
+
+    __tablename__ = "deployments"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    topology_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("topologies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    tor_backend: Mapped[str] = mapped_column(String(24), nullable=False, default="loopback")
+    isolation_level: Mapped[str] = mapped_column(String(32), nullable=False, default="process_only")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    lab_cidr: Mapped[str] = mapped_column(String(32), nullable=False)
+    runtime_path: Mapped[str] = mapped_column(String(256), nullable=False)
+    consensus_ready: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    bootstrap_progress_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    stopped_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class NodeRuntimeRecord(Base):
+    """Live per-node runtime state for a deployment (never stored inside Topology)."""
+
+    __tablename__ = "node_runtime"
+
+    deployment_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("deployments.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    node_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    node_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    execution: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    netns: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    addresses: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    or_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dir_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    socks_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pt_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    control_socket: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    tor_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tor_flags: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    bootstrap_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    onion_address: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    bridge_line: Mapped[str | None] = mapped_column(Text, nullable=True)
+    simulated_compromise: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_heartbeat: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_node_runtime_deployment", "deployment_id"),)
+
+
+class CircuitRecord(Base):
+    """Normalized Tor circuit record mapped to topology nodes via relay fingerprints."""
+
+    __tablename__ = "circuits"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("deployments.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    controller_node_id: Mapped[str] = mapped_column(String(48), nullable=False)
+    tor_circ_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    purpose: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hs_state: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rend_query: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    path: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    build_flags: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    path_selection: Mapped[str] = mapped_column(String(24), nullable=False, default="default")
+    build_time_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bytes_read: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    bytes_written: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    status_history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    built_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    remote_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        Index("ix_circuits_deployment_status", "deployment_id", "status"),
+        Index("ix_circuits_dep_ctrl_torid", "deployment_id", "controller_node_id", "tor_circ_id"),
+    )
+
+
+class StreamRecord(Base):
+    """Normalized Tor stream attached to a circuit."""
+
+    __tablename__ = "streams"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("deployments.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    controller_node_id: Mapped[str] = mapped_column(String(48), nullable=False)
+    circuit_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    tor_circ_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tor_stream_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    target: Mapped[str] = mapped_column(String(256), nullable=False)
+    purpose: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+    __table_args__ = (Index("ix_streams_deployment_status", "deployment_id", "status"),)

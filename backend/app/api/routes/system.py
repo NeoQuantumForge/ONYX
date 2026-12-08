@@ -197,6 +197,10 @@ async def trigger_emergency_stop(
     reason = body.reason if body is not None else "Operator triggered emergency stop"
 
     stopped_jobs = await jobs.cancel_all()
+    tor_manager = getattr(request.app.state, "tor_manager", None)
+    stopped_deployments = 0
+    if tor_manager is not None:
+        stopped_deployments = await tor_manager.shutdown_all()
 
     async with db.write_session() as session:
         await AuditRepository.record(
@@ -205,12 +209,22 @@ async def trigger_emergency_stop(
             action="system.panic",
             target="laboratory",
             outcome="ok",
-            details={"reason": reason, "stopped_jobs": stopped_jobs, "labd_connected": False},
+            details={
+                "reason": reason,
+                "stopped_jobs": stopped_jobs,
+                "stopped_deployments": stopped_deployments,
+                "labd_connected": False,
+            },
         )
         envelope = await bus.stage_in_tx(
             session,
             event_type="infra.panic",
-            payload={"actor": actor, "reason": reason, "stopped_jobs": stopped_jobs},
+            payload={
+                "actor": actor,
+                "reason": reason,
+                "stopped_jobs": stopped_jobs,
+                "stopped_deployments": stopped_deployments,
+            },
             source="api.system",
             mode=Mode.REAL,
             severity=EventSeverity.CRITICAL,

@@ -136,6 +136,70 @@ class NodeIsolatedPayload(_PayloadBase):
     isolated: bool = True
 
 
+class TorBootstrapProgressPayload(_PayloadBase):
+    deployment_id: str
+    node_id: str
+    node_name: str
+    progress: int = Field(ge=0, le=100)
+    tag: str | None = None
+    summary: str | None = None
+
+
+class TorConsensusReadyPayload(_PayloadBase):
+    deployment_id: str
+    relay_count: int
+    authority_count: int
+    elapsed_s: float
+
+
+class TorCircuitEventPayload(_PayloadBase):
+    deployment_id: str
+    circuit_id: str
+    controller_node_id: str
+    tor_circ_id: str
+    status: str
+    purpose: str | None = None
+    hs_state: str | None = None
+    rend_query: str | None = None
+    path_selection: str = "default"
+    hop_node_ids: list[str] = Field(default_factory=list)
+    path: list[dict[str, Any]] = Field(default_factory=list)
+    build_time_ms: float | None = None
+    reason: str | None = None
+    remote_reason: str | None = None
+
+
+class TorStreamEventPayload(_PayloadBase):
+    deployment_id: str
+    stream_id: str
+    controller_node_id: str
+    circuit_id: str | None = None
+    tor_circ_id: str | None = None
+    tor_stream_id: str
+    status: str
+    target: str
+    purpose: str | None = None
+    reason: str | None = None
+
+
+class TorOrconnEventPayload(_PayloadBase):
+    deployment_id: str
+    node_id: str
+    target: str
+    status: str
+    reason: str | None = None
+    ncircs: int | None = None
+    conn_id: str | None = None
+
+
+class TorLogWarningPayload(_PayloadBase):
+    deployment_id: str
+    node_id: str
+    node_name: str
+    level: str
+    message: str
+
+
 class GenericDomainPayload(_PayloadBase):
     """Schema for registered domain events whose full fields arrive in Phases 4-12."""
 
@@ -186,6 +250,8 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "tor.guard_changed": (EventCategory.TOR, GenericDomainPayload),
     "tor.relay_flags_changed": (EventCategory.TOR, GenericDomainPayload),
     "tor.log_warning": (EventCategory.TOR, GenericDomainPayload),
+    "tor.orconn_changed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_minor": (EventCategory.TOR, GenericDomainPayload),
     "emulation.conditions_applied": (EventCategory.EMULATION, GenericDomainPayload),
     "emulation.conditions_cleared": (EventCategory.EMULATION, GenericDomainPayload),
     "emulation.partition_applied": (EventCategory.EMULATION, GenericDomainPayload),

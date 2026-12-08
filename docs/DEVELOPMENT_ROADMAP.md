@@ -11,7 +11,7 @@
 | Node.js / npm | 22.22.1 | OK |
 | Installed | `tcpdump` 4.99.6, `ip`/`tc` 6.19.0, `nftables` 1.1.6, `ethtool` 6.19, `tor` 0.4.9.11, `tshark` 4.6.4, `obfs4proxy` 0.0.14, `docker.io` 29.1.3, Compose v2.40.3 | Host prerequisites for Phases 1–8 verified without sudo |
 | Optional / future | `webtunnel` 0.0.3, `snowflake-client` 2.10.1 | Stretch pluggable transports |
-| Not packaged | Chutney | Git checkout, pinned commit (Phase 6) |
+| Not packaged | Chutney | Git checkout pinned at `e5a16a9f08643a9d63f1cf557f7f7d3a685b3a66` + ONYX native `TestingTorNetwork` generator (Phase 6) |
 | User namespaces | `kernel.apparmor_restrict_unprivileged_userns = 1` | Rootless lab mode unavailable by default; labd uses explicit capabilities |
 | Git | Repository initialized and Phase 1 committed | Active |
 
@@ -150,7 +150,7 @@ where marked 🐳 once Docker is installed).
 ## 4. Implementation checklist (high level)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
-- [ ] P6 Loopback Tor & Circuit Explorer → [ ] P7 labd, emulation, Namespaced Tor → [ ] P8 capture & analysis
+- [x] P6 Loopback Tor & Circuit Explorer → [ ] P7 labd, emulation, Namespaced Tor → [ ] P8 capture & analysis
 - [ ] P9 Attack Lab → [ ] P10 Defence Lab → [ ] P11 Research → [ ] P12 Experiments & reports → [ ] P13 refinement
 
 ## 5. Technical risk register

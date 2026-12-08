@@ -50,7 +50,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Tor Infrastructure",
     group: "Tor & Protocols",
     phase: 6,
-    implemented: false,
+    implemented: true,
     requiredCapability: "loopback_tor",
     summary:
       "Private TestingTorNetwork deployment, consensus inspection, daemon health, and torrc auditing.",
@@ -60,7 +60,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Circuit Explorer",
     group: "Tor & Protocols",
     phase: 6,
-    implemented: false,
+    implemented: true,
     requiredCapability: "loopback_tor",
     summary:
       "Real Tor circuit lifecycle, hop flag mapping, stream attachment, and v3 onion-service intro/rend roles.",
@@ -70,8 +70,8 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Protocol Laboratory",
     group: "Tor & Protocols",
     phase: 6,
-    implemented: false,
-    requiredCapability: "obfs4_bridges",
+    implemented: true,
+    requiredCapability: "loopback_tor",
     summary:
       "Tor transport and bridge configuration inspection, validation, and transport capability comparison.",
   },
@@ -79,11 +79,11 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     id: "tunnel-observatory",
     label: "Tunnel Observatory",
     group: "Tor & Protocols",
-    phase: 8,
-    implemented: false,
-    requiredCapability: "obfs4_bridges",
+    phase: 6,
+    implemented: true,
+    requiredCapability: "loopback_tor",
     summary:
-      "Transport-layer bridge and pluggable-transport channel observation and metadata signatures.",
+      "Transport-layer bridge and pluggable-transport channel observation, ORCONN state, and live SOCKS probes.",
   },
   {
     id: "attack-laboratory",

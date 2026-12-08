@@ -14,9 +14,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
 from app.api.routes import auth as auth_routes
+from app.api.routes import deployments as deployments_routes
 from app.api.routes import events as events_routes
+from app.api.routes import protocols as protocols_routes
 from app.api.routes import system as system_routes
 from app.api.routes import topologies as topologies_routes
+from app.api.routes import tor as tor_routes
 from app.api.websocket import hub as ws_hub
 from app.core.config import ResourceProfile, Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -28,6 +31,7 @@ from app.core.security import CSRF_HEADER_NAME, TokenManager
 from app.database.engine import DatabaseManager
 from app.database.migrate import apply_migrations
 from app.database.repositories.system import SystemSettingsRepository
+from app.infrastructure.tor.manager import TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
 
 logger = get_logger(__name__)
@@ -72,6 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sampler.active_profile = persisted_profile
         sampler.start()
 
+        tor_manager = TorDeploymentManager(settings=cfg, db=db, bus=bus, sampler=sampler)
+        await tor_manager.startup_reconcile()
+
         application.state.settings = cfg
         application.state.runtime_fstype = runtime_fstype
         application.state.started_monotonic = time.monotonic()
@@ -80,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.bus = bus
         application.state.jobs = jobs
         application.state.sampler = sampler
+        application.state.tor_manager = tor_manager
 
         await bus.publish(
             event_type="system.startup",
@@ -107,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await tor_manager.shutdown_all()
             await sampler.stop()
             await jobs.stop()
             await bus.publish(
@@ -156,6 +165,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(system_routes.router, prefix="/api/v1")
     application.include_router(events_routes.router, prefix="/api/v1")
     application.include_router(topologies_routes.router, prefix="/api/v1")
+    application.include_router(deployments_routes.router, prefix="/api/v1")
+    application.include_router(tor_routes.router, prefix="/api/v1")
+    application.include_router(protocols_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application

@@ -9,8 +9,8 @@ circuits and onion services are represented, and what is (and is not) feasible f
 |---|---|---|---|
 | `tor` | All Tor daemons | apt `tor` (candidate 0.4.9.x) | Version recorded in every run's environment snapshot |
 | `tor-gencert` | Authority key generation (Namespaced backend) | Shipped with Tor packages | |
-| Chutney | Private network configuration/launcher (Loopback backend) and template source | Git checkout of the upstream Tor Project repository, pinned commit | Not packaged; path via `ONYX_CHUTNEY_PATH` |
-| Stem | Control-protocol client library | pip | Maintenance-mode project; Python 3.14 compatibility must be verified (risk R2) |
+| Chutney | Private network configuration/launcher reference and template source | Git checkout of upstream Tor Project Chutney, pinned commit `e5a16a9f08643a9d63f1cf557f7f7d3a685b3a66` (plus ONYX native `TestingTorNetwork` generator in `backend/app/infrastructure/tor/torrc.py`) | Not packaged; optional checkout path via `ONYX_CHUTNEY_PATH`; ONYX native generator works out of the box on both native & Docker |
+| Control client (`onyx-async-control-v1`) | Native async Tor ControlPort/AF_UNIX client (`backend/app/infrastructure/tor/controller.py`) | Built-in (`asyncio`, zero thread-per-daemon) | Resolves R2 (Stem Python 3.14 compatibility); implements `SAFECOOKIE`/`COOKIE` auth, `GETINFO`/`SETCONF`/`SIGNAL`/`SETEVENTS`/`EXTENDCIRCUIT`/`ATTACHSTREAM`/`CLOSECIRCUIT`, and live `650` event normalization |
 | `obfs4proxy` / `lyrebird` | obfs4 transport | apt `obfs4proxy` (0.0.14); lyrebird if available | |
 | `webtunnel` | WebTunnel transport | apt `webtunnel` (0.0.3) | Experimental, see §7 |
 | `snowflake-client` | Snowflake client | apt `snowflake-client` (2.10.x) | Server-side components not packaged; see §7 |
@@ -37,7 +37,11 @@ SafeLogging 1                     # keep addresses scrubbed in logs unless the e
 
 Rationale for `EnforceDistinctSubnets 0` and `ExitPolicyRejectPrivate 0`: without them, Tor would refuse to
 build paths through relays on the same /16 or exit to private addresses — both unavoidable in a lab.
-They are lab-only settings and are listed in reports as deviations from public-network defaults.
+In addition, the Loopback backend adds `ExitPolicyRejectLocalInterfaces 0` on exits, `ClientRejectInternalAddresses 0`
+on clients, and `UseMicrodescriptors 0` on **non-bridge** clients (because microdescriptor exit summaries omit `/32`
+rules like `ExitPolicy accept 127.0.0.1:<port>`). Bridge-using clients retain `UseMicrodescriptors 1` (with `DirCache 1`
+on bridges) because upstream Tor 0.4.9's `router_can_choose_node()` rejects `node->ri != NULL` under `direct_bridge=1`.
+All lab-only settings are audited and recorded in `TorrcAuditReport.deviations`.
 
 The Namespaced backend adds network-level isolation (no route to the host or internet). The Loopback backend
 relies on exit-policy restriction plus the absence of public authorities; it is therefore marked

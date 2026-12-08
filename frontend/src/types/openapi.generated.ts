@@ -63,6 +63,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deployments */
+        get: operations["list_deployments_api_v1_deployments_get"];
+        put?: never;
+        /** Create Deployment */
+        post: operations["create_deployment_api_v1_deployments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Deployment */
+        get: operations["get_deployment_api_v1_deployments__deployment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deployment Nodes */
+        get: operations["list_deployment_nodes_api_v1_deployments__deployment_id__nodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}/nodes/{node_id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart Deployment Node */
+        post: operations["restart_deployment_node_api_v1_deployments__deployment_id__nodes__node_id__restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deployments/{deployment_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Deployment */
+        post: operations["stop_deployment_api_v1_deployments__deployment_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -74,6 +160,91 @@ export interface paths {
         get: operations["list_events_api_v1_events_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/audit-torrc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Audit Torrc Endpoint */
+        post: operations["audit_torrc_endpoint_api_v1_protocols_audit_torrc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tor Options */
+        get: operations["list_tor_options_api_v1_protocols_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/transports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Transports */
+        get: operations["list_transports_api_v1_protocols_transports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/validate-bridge-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Bridge Line Endpoint */
+        post: operations["validate_bridge_line_endpoint_api_v1_protocols_validate_bridge_line_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/validate-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Options Endpoint */
+        post: operations["validate_options_endpoint_api_v1_protocols_validate_options_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -418,6 +589,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tor/circuits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tor Circuits */
+        get: operations["list_tor_circuits_api_v1_tor_circuits_get"];
+        put?: never;
+        /** Create Directed Circuit */
+        post: operations["create_directed_circuit_api_v1_tor_circuits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/circuits/{circuit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tor Circuit */
+        get: operations["get_tor_circuit_api_v1_tor_circuits__circuit_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/consensus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tor Consensus */
+        get: operations["get_tor_consensus_api_v1_tor_consensus_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tor Installation */
+        get: operations["get_tor_installation_api_v1_tor_installation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/nodes/{node_id}/newnym": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Tor Newnym */
+        post: operations["send_tor_newnym_api_v1_tor_nodes__node_id__newnym_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/nodes/{node_id}/raw-circuit-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Raw Circuit Status */
+        get: operations["get_raw_circuit_status_api_v1_tor_nodes__node_id__raw_circuit_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/nodes/{node_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tor Node Status */
+        get: operations["get_tor_node_status_api_v1_tor_nodes__node_id__status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/nodes/{node_id}/torrc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tor Node Torrc */
+        get: operations["get_tor_node_torrc_api_v1_tor_nodes__node_id__torrc_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Loopback Preset */
+        post: operations["create_loopback_preset_api_v1_tor_presets__preset_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/probes/socks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Socks Probe */
+        post: operations["run_socks_probe_api_v1_tor_probes_socks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tor Streams */
+        get: operations["list_tor_streams_api_v1_tor_streams_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tor/tunnels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tunnel Observatory */
+        get: operations["get_tunnel_observatory_api_v1_tor_tunnels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -442,6 +818,13 @@ export interface components {
             /** Timing Experiment Safe */
             timing_experiment_safe: boolean;
         };
+        /** AuditTorrcRequest */
+        AuditTorrcRequest: {
+            /** Lab Cidr */
+            lab_cidr?: string | null;
+            /** Torrc */
+            torrc: string;
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Actor */
@@ -452,6 +835,42 @@ export interface components {
             csrf_token?: string | null;
             /** Token File Hint */
             token_file_hint: string;
+        };
+        /** BridgeLineValidationReport */
+        BridgeLineValidationReport: {
+            /** Address */
+            address?: string | null;
+            /** Errors */
+            errors?: string[];
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /**
+             * Lab Address Safe
+             * @default false
+             */
+            lab_address_safe: boolean;
+            /** Normalized Line */
+            normalized_line?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: string;
+            };
+            /** Port */
+            port?: number | null;
+            /**
+             * Transport
+             * @default none
+             */
+            transport: string;
+            /**
+             * Transport Available
+             * @default false
+             */
+            transport_available: boolean;
+            /** Valid */
+            valid: boolean;
+            /** Warnings */
+            warnings?: string[];
         };
         /** CapabilityReportResponse */
         CapabilityReportResponse: {
@@ -488,6 +907,235 @@ export interface components {
             /** Unprivileged Userns Restricted */
             unprivileged_userns_restricted: boolean | null;
         };
+        /** ChutneyStatus */
+        ChutneyStatus: {
+            /** Commit */
+            commit?: string | null;
+            /** Commit Matches Pinned */
+            commit_matches_pinned?: boolean | null;
+            /** Configured */
+            configured: boolean;
+            /**
+             * Mode
+             * @default onyx_native_generator
+             * @enum {string}
+             */
+            mode: "chutney_cli" | "onyx_native_generator";
+            /** Note */
+            note: string;
+            /** Path */
+            path?: string | null;
+            /**
+             * Pinned Commit
+             * @default e5a16a9f08643a9d63f1cf557f7f7d3a685b3a66
+             */
+            pinned_commit: string;
+            /** Valid */
+            valid: boolean;
+        };
+        /** CircuitDetailResponse */
+        CircuitDetailResponse: {
+            /** Build Flags */
+            build_flags?: string[];
+            /** Build Time Ms */
+            build_time_ms?: number | null;
+            /** Built At */
+            built_at?: string | null;
+            /**
+             * Bytes Read
+             * @default 0
+             */
+            bytes_read: number;
+            /**
+             * Bytes Written
+             * @default 0
+             */
+            bytes_written: number;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Controller Node Id */
+            controller_node_id: string;
+            /** Controller Node Name */
+            controller_node_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Hop Link Conditions */
+            hop_link_conditions?: {
+                [key: string]: unknown;
+            }[];
+            /** Hs State */
+            hs_state?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Path */
+            path?: components["schemas"]["CircuitHopResponse"][];
+            /**
+             * Path Selection
+             * @default default
+             */
+            path_selection: string;
+            /** Purpose */
+            purpose?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Remote Reason */
+            remote_reason?: string | null;
+            /** Rend Query */
+            rend_query?: string | null;
+            /** Status */
+            status: string;
+            /** Status History */
+            status_history?: components["schemas"]["CircuitStatusHistoryEntry"][];
+            /** Streams */
+            streams?: components["schemas"]["CircuitStreamSummary"][];
+            /** Tor Circ Id */
+            tor_circ_id: string;
+            /** Unavailable Fields */
+            unavailable_fields?: string[];
+        };
+        /** CircuitHopResponse */
+        CircuitHopResponse: {
+            /** Configured Role */
+            configured_role?: string | null;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Flags */
+            flags?: string[];
+            /** Kind */
+            kind?: string | null;
+            /** Nickname */
+            nickname?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Name */
+            node_name: string;
+            /**
+             * Unknown Relay
+             * @default false
+             */
+            unknown_relay: boolean;
+        };
+        /** CircuitListResponse */
+        CircuitListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Circuits */
+            circuits?: components["schemas"]["CircuitDetailResponse"][];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Hs Desc Events */
+            hs_desc_events?: {
+                [key: string]: unknown;
+            }[];
+            /** Inferred Rendezvous Joins */
+            inferred_rendezvous_joins?: components["schemas"]["InferredRendezvousJoinResponse"][];
+            /** Intro Relays */
+            intro_relays?: components["schemas"]["OnionRoleRelaySummary"][];
+            /** Rend Relays */
+            rend_relays?: components["schemas"]["OnionRoleRelaySummary"][];
+        };
+        /** CircuitStatusHistoryEntry */
+        CircuitStatusHistoryEntry: {
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Ts */
+            ts: string;
+        };
+        /** CircuitStreamSummary */
+        CircuitStreamSummary: {
+            /** Closed At */
+            closed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Purpose */
+            purpose?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Target */
+            target: string;
+            /** Tor Stream Id */
+            tor_stream_id: string;
+        };
+        /** ConsensusResponse */
+        ConsensusResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Consensus Ready */
+            consensus_ready: boolean;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Relay Count */
+            relay_count: number;
+            /** Routers */
+            routers?: components["schemas"]["ConsensusRouterResponse"][];
+        };
+        /** ConsensusRouterResponse */
+        ConsensusRouterResponse: {
+            /** Address */
+            address: string;
+            /** Bandwidth */
+            bandwidth?: number | null;
+            /** Configured Role */
+            configured_role?: string | null;
+            /** Dir Port */
+            dir_port: number;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Flags */
+            flags?: string[];
+            /** Nickname */
+            nickname: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Name */
+            node_name: string;
+            /** Or Port */
+            or_port: number;
+            /** Published */
+            published: string;
+        };
+        /** DaemonBandwidthEntry */
+        DaemonBandwidthEntry: {
+            /** Bytes Read */
+            bytes_read: number;
+            /** Bytes Written */
+            bytes_written: number;
+            /** Kind */
+            kind: string;
+            /** Last Read Bps */
+            last_read_bps: number;
+            /** Last Written Bps */
+            last_written_bps: number;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+        };
         /** DatabaseDiagnosticsResponse */
         DatabaseDiagnosticsResponse: {
             /** Avg Write Ms */
@@ -510,6 +1158,202 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** DeploymentCreateRequest */
+        DeploymentCreateRequest: {
+            /** Revision */
+            revision?: number | null;
+            /** Topology Id */
+            topology_id: string;
+        };
+        /** DeploymentDetailResponse */
+        DeploymentDetailResponse: {
+            /**
+             * Active Circuit Count
+             * @default 0
+             */
+            active_circuit_count: number;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Bootstrap Progress Pct */
+            bootstrap_progress_pct: number;
+            /** Consensus Ready */
+            consensus_ready: boolean;
+            /** Consensus Ready Elapsed S */
+            consensus_ready_elapsed_s?: number | null;
+            /** Error */
+            error?: string | null;
+            /** Id */
+            id: string;
+            /** Isolation Level */
+            isolation_level: string;
+            /** Lab Cidr */
+            lab_cidr: string;
+            /** Nodes */
+            nodes?: components["schemas"]["DeploymentNodeRuntimeResponse"][];
+            /** Recent Warnings */
+            recent_warnings?: components["schemas"]["TorLogWarningEntry"][];
+            /** Revision */
+            revision: number;
+            /** Server Ports */
+            server_ports?: {
+                [key: string]: number;
+            };
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Stopped At */
+            stopped_at?: string | null;
+            /** Topology Id */
+            topology_id: string;
+            /** Topology Name */
+            topology_name: string;
+            /** Tor Backend */
+            tor_backend: string;
+            /**
+             * Total Circuit Count
+             * @default 0
+             */
+            total_circuit_count: number;
+            /**
+             * Warnings Count
+             * @default 0
+             */
+            warnings_count: number;
+        };
+        /** DeploymentListResponse */
+        DeploymentListResponse: {
+            /** Active Deployment Id */
+            active_deployment_id?: string | null;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Deployments */
+            deployments: components["schemas"]["DeploymentSummaryResponse"][];
+        };
+        /** DeploymentNodeRuntimeResponse */
+        DeploymentNodeRuntimeResponse: {
+            /** Addresses */
+            addresses?: string[];
+            /** Alive */
+            alive: boolean;
+            /**
+             * Bootstrap Pct
+             * @default 0
+             */
+            bootstrap_pct: number;
+            /** Bridge Line Redacted */
+            bridge_line_redacted?: string | null;
+            /**
+             * Bytes Read
+             * @default 0
+             */
+            bytes_read: number;
+            /**
+             * Bytes Written
+             * @default 0
+             */
+            bytes_written: number;
+            /**
+             * Control Connected
+             * @default false
+             */
+            control_connected: boolean;
+            /** Cpu Percent */
+            cpu_percent?: number | null;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Dir Port */
+            dir_port?: number | null;
+            /** Execution */
+            execution: string;
+            /** Http Port */
+            http_port?: number | null;
+            /**
+             * Intro Role
+             * @default false
+             */
+            intro_role: boolean;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Onion Address */
+            onion_address?: string | null;
+            /** Or Port */
+            or_port?: number | null;
+            /** Pid */
+            pid?: number | null;
+            /** Pt Port */
+            pt_port?: number | null;
+            /**
+             * Rend Role
+             * @default false
+             */
+            rend_role: boolean;
+            /** Rss Mb */
+            rss_mb?: number | null;
+            /**
+             * Simulated Compromise
+             * @default false
+             */
+            simulated_compromise: boolean;
+            /** Socks Port */
+            socks_port?: number | null;
+            /** Status */
+            status: string;
+            /** Tor Fingerprint */
+            tor_fingerprint?: string | null;
+            /** Tor Flags */
+            tor_flags?: string[];
+        };
+        /** DeploymentNodesListResponse */
+        DeploymentNodesListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Nodes */
+            nodes: components["schemas"]["DeploymentNodeRuntimeResponse"][];
+        };
+        /** DeploymentSummaryResponse */
+        DeploymentSummaryResponse: {
+            /** Bootstrap Progress Pct */
+            bootstrap_progress_pct: number;
+            /** Consensus Ready */
+            consensus_ready: boolean;
+            /** Error */
+            error?: string | null;
+            /** Id */
+            id: string;
+            /** Isolation Level */
+            isolation_level: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Stopped At */
+            stopped_at?: string | null;
+            /** Topology Id */
+            topology_id: string;
+            /** Topology Name */
+            topology_name: string;
+            /** Tor Backend */
+            tor_backend: string;
+        };
         /** DiagnosticsSnapshotResponse */
         DiagnosticsSnapshotResponse: {
             /** As Of Seq */
@@ -518,6 +1362,21 @@ export interface components {
             event_bus: components["schemas"]["EventBusDiagnostics"];
             jobs: components["schemas"]["JobRunnerDiagnostics"];
             sampler: components["schemas"]["SamplerDiagnostics"];
+        };
+        /** DirectedCircuitCreateRequest */
+        DirectedCircuitCreateRequest: {
+            /** Controller Node Id */
+            controller_node_id: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Hop Node Ids */
+            hop_node_ids: string[];
+            /**
+             * Purpose
+             * @default general
+             * @enum {string}
+             */
+            purpose: "general" | "controller";
         };
         /** DiskUsageSnapshot */
         DiskUsageSnapshot: {
@@ -692,6 +1551,39 @@ export interface components {
             uptime_s: number;
             /** Version */
             version: string;
+        };
+        /** InferredRendezvousJoinResponse */
+        InferredRendezvousJoinResponse: {
+            /** Client Circuit Id */
+            client_circuit_id: string;
+            /** Client Node Id */
+            client_node_id: string;
+            /** Client Node Name */
+            client_node_name: string;
+            /** Method */
+            method: string;
+            /**
+             * Mode
+             * @default inferred
+             * @constant
+             */
+            mode: "inferred";
+            /** Onion Query */
+            onion_query?: string | null;
+            /** Rendezvous Fingerprint */
+            rendezvous_fingerprint: string;
+            /** Rendezvous Node Id */
+            rendezvous_node_id?: string | null;
+            /** Rendezvous Node Name */
+            rendezvous_node_name: string;
+            /** Service Circuit Id */
+            service_circuit_id: string;
+            /** Service Node Id */
+            service_node_id: string;
+            /** Service Node Name */
+            service_node_name: string;
+            /** Timestamp Delta Ms */
+            timestamp_delta_ms: number;
         };
         /** InitialNodeInput */
         InitialNodeInput: {
@@ -919,6 +1811,17 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** NodeRestartResponse */
+        NodeRestartResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Node Id */
+            node_id: string;
+            /** Pid */
+            pid: number;
+            /** Restarted */
+            restarted: boolean;
+        };
         /** NodeUpdateRequest */
         NodeUpdateRequest: {
             /** Adversary Profile Id */
@@ -934,6 +1837,34 @@ export interface components {
             name?: string | null;
             /** Tags */
             tags?: string[] | null;
+        };
+        /** OnionRoleRelaySummary */
+        OnionRoleRelaySummary: {
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+        };
+        /** OptionValidationFinding */
+        OptionValidationFinding: {
+            /** Message */
+            message: string;
+            /** Option */
+            option: string;
+            /**
+             * Public Network Deviation
+             * @default false
+             */
+            public_network_deviation: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "valid" | "warning" | "rejected";
+            /** Value */
+            value: string;
         };
         /** PanicRequest */
         PanicRequest: {
@@ -959,6 +1890,49 @@ export interface components {
             /** Stopped Jobs */
             stopped_jobs: number;
         };
+        /**
+         * PluggableTransportSpec
+         * @description Canonical description and live host availability of a Tor pluggable transport.
+         */
+        PluggableTransportSpec: {
+            /** Available */
+            available: boolean;
+            /** Binary Name */
+            binary_name?: string | null;
+            /** Binary Path */
+            binary_path?: string | null;
+            /** Binary Version */
+            binary_version?: string | null;
+            /** Client Requirements */
+            client_requirements?: string[];
+            /** Deployable In Lab */
+            deployable_in_lab: boolean;
+            /** External Requirements Public */
+            external_requirements_public?: string[];
+            /**
+             * Feasibility
+             * @enum {string}
+             */
+            feasibility: "full" | "experimental" | "not_planned";
+            /**
+             * Honesty Notice
+             * @default Pluggable transports alter observable wire-level handshake and packet-size/timing features; they do not make traffic invisible, eliminate side-channel correlation, or guarantee anonymity.
+             */
+            honesty_notice: string;
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "none" | "obfs4" | "webtunnel" | "snowflake" | "meek";
+            /** Limitations */
+            limitations?: string[];
+            /** Name */
+            name: string;
+            /** Server Requirements */
+            server_requirements?: string[];
+            /** Wire Protocol */
+            wire_protocol: string;
+        };
         /** ProfileUpdateRequest */
         ProfileUpdateRequest: {
             profile: components["schemas"]["ResourceProfile"];
@@ -969,6 +1943,21 @@ export interface components {
             /** As Of Seq */
             as_of_seq: number;
             profile: components["schemas"]["ResourceProfile"];
+        };
+        /** RawCircuitStatusResponse */
+        RawCircuitStatusResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Parsed */
+            parsed?: {
+                [key: string]: unknown;
+            }[];
+            /** Raw Lines */
+            raw_lines?: string[];
         };
         /**
          * ResourceProfile
@@ -1026,6 +2015,122 @@ export interface components {
             interval_s: number;
             /** Running */
             running: boolean;
+        };
+        /** SocksProbeRequest */
+        SocksProbeRequest: {
+            /** Client Node Id */
+            client_node_id: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Path
+             * @default /
+             */
+            path: string;
+            /**
+             * Target Kind
+             * @default exit_http
+             * @enum {string}
+             */
+            target_kind: "exit_http" | "onion_service";
+            /** Target Node Id */
+            target_node_id?: string | null;
+        };
+        /** SocksProbeResponse */
+        SocksProbeResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Body Preview */
+            body_preview: string;
+            /** Bytes Received */
+            bytes_received: number;
+            /** Client Node Id */
+            client_node_id: string;
+            /** Client Node Name */
+            client_node_name: string;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Error */
+            error?: string | null;
+            /** Http Status */
+            http_status?: number | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Ok */
+            ok: boolean;
+            /** Path */
+            path: string;
+            /** Server Header */
+            server_header?: string | null;
+            /** Source */
+            source: string;
+            /** Target Host */
+            target_host: string;
+            /** Target Kind */
+            target_kind: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Target Port */
+            target_port: number;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** StreamItemResponse */
+        StreamItemResponse: {
+            /** Circuit Id */
+            circuit_id?: string | null;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Controller Node Id */
+            controller_node_id: string;
+            /** Controller Node Name */
+            controller_node_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Id */
+            id: string;
+            /** Purpose */
+            purpose?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Target */
+            target: string;
+            /** Tor Circ Id */
+            tor_circ_id?: string | null;
+            /** Tor Stream Id */
+            tor_stream_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StreamListResponse */
+        StreamListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Streams */
+            streams?: components["schemas"]["StreamItemResponse"][];
         };
         /** SubjectRef */
         SubjectRef: {
@@ -1341,6 +2446,361 @@ export interface components {
             /** Warning Count */
             warning_count: number;
         };
+        /** TorInstallationResponse */
+        TorInstallationResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            chutney: components["schemas"]["ChutneyStatus"];
+            /** Control Client */
+            control_client: string;
+            lyrebird: components["schemas"]["ToolProbe"];
+            obfs4proxy: components["schemas"]["ToolProbe"];
+            /** Runtime Posix Ok */
+            runtime_posix_ok: boolean;
+            snowflake_client: components["schemas"]["ToolProbe"];
+            /** Stem Installed */
+            stem_installed: boolean;
+            /** Stem Version */
+            stem_version?: string | null;
+            tor: components["schemas"]["ToolProbe"];
+            tor_gencert: components["schemas"]["ToolProbe"];
+            webtunnel: components["schemas"]["ToolProbe"];
+        };
+        /** TorLogWarningEntry */
+        TorLogWarningEntry: {
+            /** Level */
+            level: string;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** TorNewnymResponse */
+        TorNewnymResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /** TorNodeStatusResponse */
+        TorNodeStatusResponse: {
+            /** Alive */
+            alive: boolean;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Bootstrap Pct */
+            bootstrap_pct: number;
+            /** Bootstrap Summary */
+            bootstrap_summary: string;
+            /** Bridge Line Redacted */
+            bridge_line_redacted?: string | null;
+            /**
+             * Bytes Read
+             * @default 0
+             */
+            bytes_read: number;
+            /**
+             * Bytes Written
+             * @default 0
+             */
+            bytes_written: number;
+            /** Consensus Flags */
+            consensus_flags?: string[];
+            /** Control Connected */
+            control_connected: boolean;
+            /** Cpu Percent */
+            cpu_percent?: number | null;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Dir Port */
+            dir_port?: number | null;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /**
+             * Intro Role
+             * @default false
+             */
+            intro_role: boolean;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Onion Address */
+            onion_address?: string | null;
+            /** Or Port */
+            or_port?: number | null;
+            /** Pid */
+            pid?: number | null;
+            /** Pt Port */
+            pt_port?: number | null;
+            /** Recent Warnings */
+            recent_warnings?: string[];
+            /**
+             * Rend Role
+             * @default false
+             */
+            rend_role: boolean;
+            /** Rss Mb */
+            rss_mb?: number | null;
+            /** Socks Port */
+            socks_port?: number | null;
+            /** Status */
+            status: string;
+        };
+        /** TorNodeTorrcResponse */
+        TorNodeTorrcResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            audit: components["schemas"]["TorrcAuditReport"];
+            /** Deployment Id */
+            deployment_id: string;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Torrc Redacted */
+            torrc_redacted: string;
+        };
+        /** TorOptionAllowlistResponse */
+        TorOptionAllowlistResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Options */
+            options: components["schemas"]["TorOptionSpec"][];
+        };
+        /**
+         * TorOptionSpec
+         * @description Curated allow-listed Tor configuration option (SECURITY_MODEL.md §5).
+         */
+        TorOptionSpec: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /** Default Value */
+            default_value: string;
+            /** Description */
+            description: string;
+            /** Max Value */
+            max_value?: number | null;
+            /** Min Value */
+            min_value?: number | null;
+            /** Option */
+            option: string;
+            /**
+             * Public Network Deviation
+             * @default false
+             */
+            public_network_deviation: boolean;
+            /** Safety Note */
+            safety_note?: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "all" | "authority" | "relay" | "exit" | "bridge" | "client" | "onion_service";
+            /**
+             * Value Type
+             * @enum {string}
+             */
+            value_type: "bool" | "int" | "string" | "duration_s" | "rate_kbit" | "enum";
+        };
+        /** TorOptionsValidationReport */
+        TorOptionsValidationReport: {
+            /** Deviations */
+            deviations?: string[];
+            /** Findings */
+            findings?: components["schemas"]["OptionValidationFinding"][];
+            /** Valid */
+            valid: boolean;
+        };
+        /** TorrcAuditIssue */
+        TorrcAuditIssue: {
+            /** Directive */
+            directive: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "error" | "warning";
+            /** Line No */
+            line_no?: number | null;
+            /** Message */
+            message: string;
+            /** Rule Id */
+            rule_id: string;
+        };
+        /** TorrcAuditReport */
+        TorrcAuditReport: {
+            /** Deviations */
+            deviations?: components["schemas"]["TorrcDeviation"][];
+            /** Errors */
+            errors?: components["schemas"]["TorrcAuditIssue"][];
+            /**
+             * Isolation Level
+             * @default process_only
+             * @enum {string}
+             */
+            isolation_level: "process_only" | "namespaced";
+            /** Passed */
+            passed: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["TorrcAuditIssue"][];
+        };
+        /** TorrcDeviation */
+        TorrcDeviation: {
+            /** Directive */
+            directive: string;
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: string;
+        };
+        /** TransportCatalogueResponse */
+        TransportCatalogueResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Honesty Notice */
+            honesty_notice: string;
+            /** Transports */
+            transports: components["schemas"]["PluggableTransportSpec"][];
+        };
+        /** TunnelBridgeClientEntry */
+        TunnelBridgeClientEntry: {
+            /** Bootstrap Pct */
+            bootstrap_pct: number;
+            /** Bridge Transport */
+            bridge_transport: string;
+            /**
+             * Bytes Read
+             * @default 0
+             */
+            bytes_read: number;
+            /**
+             * Bytes Written
+             * @default 0
+             */
+            bytes_written: number;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Socks Port */
+            socks_port?: number | null;
+            /** Status */
+            status: string;
+        };
+        /** TunnelBridgeEntry */
+        TunnelBridgeEntry: {
+            /** Bridge Line Redacted */
+            bridge_line_redacted?: string | null;
+            /**
+             * Bytes Read
+             * @default 0
+             */
+            bytes_read: number;
+            /**
+             * Bytes Written
+             * @default 0
+             */
+            bytes_written: number;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /** Iat Mode */
+            iat_mode?: string | null;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Or Port */
+            or_port?: number | null;
+            /** Pt Port */
+            pt_port?: number | null;
+            /** Status */
+            status: string;
+            /** Transport */
+            transport: string;
+        };
+        /** TunnelObservatoryResponse */
+        TunnelObservatoryResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Bridge Clients */
+            bridge_clients?: components["schemas"]["TunnelBridgeClientEntry"][];
+            /** Bridges */
+            bridges?: components["schemas"]["TunnelBridgeEntry"][];
+            /** Daemon Bandwidth */
+            daemon_bandwidth?: components["schemas"]["DaemonBandwidthEntry"][];
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Honesty Notice */
+            honesty_notice: string;
+            /** Orconn Channels */
+            orconn_channels?: components["schemas"]["TunnelOrconnEntry"][];
+            /**
+             * Packet Capture Available
+             * @default false
+             */
+            packet_capture_available: boolean;
+            /** Packet Capture Note */
+            packet_capture_note: string;
+            /** Recent Probes */
+            recent_probes?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** TunnelOrconnEntry */
+        TunnelOrconnEntry: {
+            /** Ncircs */
+            ncircs?: number | null;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Peer Fingerprint */
+            peer_fingerprint?: string | null;
+            /** Peer Node Id */
+            peer_node_id?: string | null;
+            /** Peer Node Name */
+            peer_node_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Target */
+            target: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ValidateBridgeLineRequest */
+        ValidateBridgeLineRequest: {
+            /** Bridge Line */
+            bridge_line: string;
+            /** Lab Cidr */
+            lab_cidr?: string | null;
+        };
+        /** ValidateTorOptionsRequest */
+        ValidateTorOptionsRequest: {
+            /** Options */
+            options: {
+                [key: string]: string;
+            };
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1452,6 +2912,184 @@ export interface operations {
             };
         };
     };
+    list_deployments_api_v1_deployments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentListResponse"];
+                };
+            };
+        };
+    };
+    create_deployment_api_v1_deployments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeploymentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_deployment_api_v1_deployments__deployment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deployment_nodes_api_v1_deployments__deployment_id__nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentNodesListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_deployment_node_api_v1_deployments__deployment_id__nodes__node_id__restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeRestartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_deployment_api_v1_deployments__deployment_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_events_api_v1_events_get: {
         parameters: {
             query?: {
@@ -1475,6 +3113,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_torrc_endpoint_api_v1_protocols_audit_torrc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuditTorrcRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorrcAuditReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tor_options_api_v1_protocols_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorOptionAllowlistResponse"];
+                };
+            };
+        };
+    };
+    list_transports_api_v1_protocols_transports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransportCatalogueResponse"];
+                };
+            };
+        };
+    };
+    validate_bridge_line_endpoint_api_v1_protocols_validate_bridge_line_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateBridgeLineRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeLineValidationReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_options_endpoint_api_v1_protocols_validate_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateTorOptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorOptionsValidationReport"];
                 };
             };
             /** @description Validation Error */
@@ -2245,6 +4022,417 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopologyValidationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tor_circuits_api_v1_tor_circuits_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                status?: string | null;
+                controller_node_id?: string | null;
+                purpose?: string | null;
+                relay_node_id?: string | null;
+                path_selection?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircuitListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_directed_circuit_api_v1_tor_circuits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectedCircuitCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircuitDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tor_circuit_api_v1_tor_circuits__circuit_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circuit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircuitDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tor_consensus_api_v1_tor_consensus_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsensusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tor_installation_api_v1_tor_installation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorInstallationResponse"];
+                };
+            };
+        };
+    };
+    send_tor_newnym_api_v1_tor_nodes__node_id__newnym_post: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorNewnymResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_raw_circuit_status_api_v1_tor_nodes__node_id__raw_circuit_status_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawCircuitStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tor_node_status_api_v1_tor_nodes__node_id__status_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorNodeStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tor_node_torrc_api_v1_tor_nodes__node_id__torrc_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorNodeTorrcResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_loopback_preset_api_v1_tor_presets__preset_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: "lab-min" | "lab-small";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_socks_probe_api_v1_tor_probes_socks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocksProbeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocksProbeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tor_streams_api_v1_tor_streams_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                circuit_id?: string | null;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tunnel_observatory_api_v1_tor_tunnels_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TunnelObservatoryResponse"];
                 };
             };
             /** @description Validation Error */

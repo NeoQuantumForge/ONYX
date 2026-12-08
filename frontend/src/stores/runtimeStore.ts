@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { isValidNodeRuntimeStatus } from "../network-visualization/visualEncoding";
-import type { EventEnvelope, MetricWireSeries, NodeRuntimeStatus } from "../types/api";
+import type {
+  CircuitDetailResponse,
+  DeploymentDetailResponse,
+  EventEnvelope,
+  MetricWireSeries,
+  NodeRuntimeStatus,
+} from "../types/api";
 
 /**
  * Live deployment, emulation, Tor circuit, and link-throughput runtime projection store.
@@ -127,6 +133,10 @@ export interface RuntimeStoreState {
 
   applyRuntimeEvent: (event: EventEnvelope) => void;
   ingestRuntimeMetrics: (series: MetricWireSeries[]) => void;
+  syncFromDeployment: (
+    deployment: DeploymentDetailResponse | null,
+    circuits?: CircuitDetailResponse[]
+  ) => void;
   reset: () => void;
 }
 
@@ -463,6 +473,65 @@ export const useRuntimeStore = create<RuntimeStoreState>((set) => ({
         }
       }
       return changed ? { linkThroughputBps: nextThroughput } : {};
+    });
+  },
+
+  syncFromDeployment: (deployment, circuits) => {
+    set((state) => {
+      if (!deployment) {
+        return {
+          activeDeploymentId: null,
+          activeCircuitCount: null,
+        };
+      }
+      const nextNodes: Record<string, NodeRuntimeRecord> = { ...state.nodeRuntime };
+      for (const node of deployment.nodes ?? []) {
+        const statusVal: NodeRuntimeStatus = isValidNodeRuntimeStatus(node.status)
+          ? node.status
+          : "defined";
+        const existing = nextNodes[node.node_id] ?? defaultNodeRecord(node.node_id);
+        nextNodes[node.node_id] = {
+          ...existing,
+          status: statusVal,
+          pid: node.pid ?? null,
+          torFingerprint: node.tor_fingerprint ?? existing.torFingerprint,
+          torFlags: Array.isArray(node.tor_flags) ? node.tor_flags : existing.torFlags,
+          introRole: Boolean(node.intro_role),
+          rendRole: Boolean(node.rend_role),
+          simulatedCompromise: Boolean(node.simulated_compromise),
+          lastUpdatedSeq: Math.max(existing.lastUpdatedSeq, deployment.as_of_seq),
+        };
+      }
+      const nextCircuits: Record<string, RuntimeCircuitRecord> = { ...state.circuits };
+      if (circuits) {
+        for (const circ of circuits) {
+          const st = circ.status.toLowerCase();
+          if (st === "closed" || st === "failed") {
+            delete nextCircuits[circ.id];
+          } else if (st === "launched" || st === "extended" || st === "built") {
+            nextCircuits[circ.id] = {
+              circuitId: circ.id,
+              controllerNodeId: circ.controller_node_id,
+              status: st,
+              purpose: circ.purpose ?? null,
+              hsState: circ.hs_state ?? null,
+              hopNodeIds: (circ.path ?? [])
+                .map((h) => h.node_id)
+                .filter((id): id is string => typeof id === "string" && id.length > 0),
+              lastUpdatedSeq: deployment.as_of_seq,
+            };
+          }
+        }
+      }
+      return {
+        activeDeploymentId:
+          deployment.status === "stopped" || deployment.status === "failed" ? null : deployment.id,
+        nodeRuntime: nextNodes,
+        circuits: nextCircuits,
+        activeCircuitCount:
+          deployment.active_circuit_count ?? recomputeActiveCircuits(nextCircuits),
+        lastRuntimeSeq: Math.max(state.lastRuntimeSeq, deployment.as_of_seq),
+      };
     });
   },
 

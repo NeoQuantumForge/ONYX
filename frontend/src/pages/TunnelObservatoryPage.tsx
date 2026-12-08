@@ -1,0 +1,388 @@
+import { useEffect, useMemo, useState } from "react";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { useSystemStore } from "../stores/systemStore";
+import { useTorStore } from "../stores/torStore";
+import { useUiStore } from "../stores/uiStore";
+
+function orconnVariant(status: string): StatusVariant {
+  switch (status.toUpperCase()) {
+    case "CONNECTED":
+      return "connected";
+    case "LAUNCHED":
+    case "NEW":
+      return "connecting";
+    case "FAILED":
+      return "failed";
+    default:
+      return "stopped";
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+export function TunnelObservatoryPage() {
+  const auth = useSystemStore((s) => s.auth);
+  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
+
+  const activeDeployment = useTorStore((s) => s.activeDeployment);
+  const tunnels = useTorStore((s) => s.tunnels);
+  const busyAction = useTorStore((s) => s.busyAction);
+  const error = useTorStore((s) => s.error);
+  const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
+  const runSocksProbe = useTorStore((s) => s.runSocksProbe);
+  const clearError = useTorStore((s) => s.clearError);
+
+  const [probeClientId, setProbeClientId] = useState("");
+  const [probeTargetKind, setProbeTargetKind] = useState<"exit_http" | "onion_service">("exit_http");
+
+  useEffect(() => {
+    void refreshLiveTorState();
+  }, [refreshLiveTorState]);
+
+  useEffect(() => {
+    if (!activeDeployment || activeDeployment.status === "stopped" || activeDeployment.status === "failed") {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void refreshLiveTorState();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [activeDeployment, refreshLiveTorState]);
+
+  const clients = useMemo(
+    () => (activeDeployment?.nodes ?? []).filter((n) => n.kind === "tor_client" && n.socks_port),
+    [activeDeployment]
+  );
+
+  const effectiveProbeClientId = probeClientId || clients[0]?.node_id || "";
+
+  const connectedOrconns = useMemo(
+    () => (tunnels?.orconn_channels ?? []).filter((c) => c.status.toUpperCase() === "CONNECTED").length,
+    [tunnels]
+  );
+
+  const handleRunProbe = async () => {
+    if (!auth?.authenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!activeDeployment || !effectiveProbeClientId) return;
+    clearError();
+    try {
+      await runSocksProbe({
+        deployment_id: activeDeployment.id,
+        client_node_id: effectiveProbeClientId,
+        target_kind: probeTargetKind,
+        path: "/payload",
+      });
+    } catch {
+      // handled in store
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-100">Tunnel Observatory</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Transport-layer visibility into private Tor bridges, pluggable-transport channels (obfs4),
+            multiplexed ORCONN TLS links, per-daemon Tor bandwidth, and live SOCKS5h probe latency.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshLiveTorState()}
+          className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500"
+        >
+          Refresh
+        </button>
+      </div>
+
+      {tunnels?.honesty_notice && (
+        <div className="rounded-md border border-amber-700/60 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-200">
+          <strong className="uppercase tracking-wider text-amber-300">
+            Observability & Obfuscation Notice:{" "}
+          </strong>
+          {tunnels.honesty_notice}
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center justify-between rounded-md border border-rose-700/70 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
+          <span>{error}</span>
+          <button type="button" onClick={clearError} className="underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MetricTile
+          label="Active Bridges"
+          value={String((tunnels?.bridges ?? []).length)}
+          subtitle="BridgeRelay 1 daemons"
+          mode="real"
+          source="/api/v1/tor/tunnels"
+        />
+        <MetricTile
+          label="Bridge-Using Clients"
+          value={String((tunnels?.bridge_clients ?? []).length)}
+          subtitle="UseBridges 1 clients"
+          mode="real"
+          source="/api/v1/tor/tunnels"
+        />
+        <MetricTile
+          label="Connected ORCONN Channels"
+          value={`${connectedOrconns} / ${(tunnels?.orconn_channels ?? []).length}`}
+          subtitle="Multiplexed TLS relay links"
+          mode="real"
+          source="tor.control:ORCONN"
+        />
+        <MetricTile
+          label="Recorded SOCKS Probes"
+          value={String((tunnels?.recent_probes ?? []).length)}
+          subtitle="Real HTTP over SOCKS5h"
+          mode="real"
+          source="probe:socks5h_http"
+        />
+      </div>
+
+      {/* Bridges & Bridge Clients */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Panel
+          title="Deployed Bridges & Pluggable Transport Listeners"
+          subtitle="Real bridge daemons and obfs4proxy PT listeners (certs redacted)."
+          mode="real"
+          source="/api/v1/tor/tunnels"
+        >
+          {!tunnels || (tunnels.bridges ?? []).length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No bridge nodes deployed. Use the{" "}
+              <span className="font-mono text-slate-200">lab-small (loopback)</span> preset (which
+              includes an <span className="font-mono">obfs4</span> bridge and bridge-using client)
+              to observe live pluggable-transport tunnels.
+            </p>
+          ) : (
+            <div className="space-y-2.5 text-xs">
+              {(tunnels.bridges ?? []).map((b) => (
+                <div
+                  key={b.node_id}
+                  className="rounded border border-onyx-border bg-onyx-surface/70 p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedNodeId(b.node_id)}
+                      className="font-semibold text-onyx-accent hover:underline"
+                    >
+                      {b.node_name}
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge variant="info" label={`PT: ${b.transport}`} />
+                      {b.iat_mode && <StatusBadge variant="warning" label={`iat-mode=${b.iat_mode}`} />}
+                      <StatusBadge variant={b.status === "running" ? "running" : "bootstrapping"} label={b.status} />
+                    </div>
+                  </div>
+                  <div className="mt-1.5 font-mono text-[11px] text-slate-300">
+                    ORPort: {b.or_port ?? "—"} · PT Port: {b.pt_port ?? "—"} · RX:{" "}
+                    {formatBytes(b.bytes_read ?? 0)} · TX: {formatBytes(b.bytes_written ?? 0)}
+                  </div>
+                  {b.bridge_line_redacted && (
+                    <pre className="mt-1.5 overflow-x-auto rounded bg-slate-950/80 p-2 font-mono text-[10px] text-slate-300">
+                      {b.bridge_line_redacted}
+                    </pre>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Live SOCKS5h Tunnel Comparison Probe"
+          subtitle="Measure real end-to-end HTTP latency and payload transfer through plain vs obfs4 bridge clients."
+          mode="real"
+          source="POST /api/v1/tor/probes/socks"
+        >
+          <div className="flex flex-wrap items-end gap-2 text-xs">
+            <div className="min-w-[160px] flex-1">
+              <label className="block text-[10px] uppercase tracking-wider text-slate-400">
+                Client Node
+              </label>
+              <select
+                value={effectiveProbeClientId}
+                onChange={(e) => setProbeClientId(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-surface px-2 py-1.5 text-xs text-slate-100"
+              >
+                {clients.length === 0 && <option value="">No active Tor clients</option>}
+                {clients.map((c) => (
+                  <option key={c.node_id} value={c.node_id}>
+                    {c.node_name} (SOCKS:{c.socks_port})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] uppercase tracking-wider text-slate-400">
+                Target Path
+              </label>
+              <select
+                value={probeTargetKind}
+                onChange={(e) =>
+                  setProbeTargetKind(e.target.value as "exit_http" | "onion_service")
+                }
+                className="mt-1 rounded border border-onyx-border bg-onyx-surface px-2 py-1.5 text-xs text-slate-100"
+              >
+                <option value="exit_http">Exit → Lab HTTP (/payload)</option>
+                <option value="onion_service">Rendezvous → .onion (/payload)</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={!activeDeployment || !effectiveProbeClientId || busyAction !== null}
+              onClick={() => void handleRunProbe()}
+              className="rounded bg-onyx-accent px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-40"
+            >
+              {busyAction?.startsWith("probe:") ? "Probing…" : "Run Tunnel Probe"}
+            </button>
+          </div>
+
+          <div className="mt-3 max-h-52 overflow-auto">
+            {!tunnels || (tunnels.recent_probes ?? []).length === 0 ? (
+              <p className="text-xs text-slate-400">No tunnel probes executed in this deployment yet.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-onyx-border text-[10px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="py-1.5 pr-2">Client</th>
+                    <th className="py-1.5 pr-2">Path</th>
+                    <th className="py-1.5 pr-2">Result</th>
+                    <th className="py-1.5 pr-2">Latency</th>
+                    <th className="py-1.5">Bytes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-onyx-border/40 font-mono text-[11px]">
+                  {(tunnels.recent_probes ?? []).slice().reverse().map((p, idx) => (
+                    <tr key={`${String(p.timestamp)}-${idx}`}>
+                      <td className="py-1.5 pr-2 text-slate-200">{String(p.client_node_name ?? "")}</td>
+                      <td className="py-1.5 pr-2 text-slate-300">{String(p.target_kind ?? "")}</td>
+                      <td className="py-1.5 pr-2">
+                        <StatusBadge
+                          variant={p.ok ? "ok" : "failed"}
+                          label={p.ok ? `HTTP ${String(p.http_status ?? "")}` : "FAIL"}
+                        />
+                      </td>
+                      <td className="py-1.5 pr-2 text-cyan-200">{String(p.latency_ms ?? "—")} ms</td>
+                      <td className="py-1.5 text-slate-300">{String(p.bytes_received ?? 0)} B</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      {/* ORCONN TLS Channels + Daemon Bandwidth */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <Panel
+          title={`Live ORCONN TLS Channels (${(tunnels?.orconn_channels ?? []).length})`}
+          subtitle="Multiple circuits multiplex over one ORCONN TLS channel; packet views link at the channel level, never per-circuit."
+          mode="real"
+          source="tor.control:ORCONN"
+          className="xl:col-span-7"
+        >
+          {!tunnels || (tunnels.orconn_channels ?? []).length === 0 ? (
+            <p className="text-xs text-slate-400">No active ORCONN channels reported.</p>
+          ) : (
+            <div className="max-h-80 overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-onyx-border text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="py-1.5 pr-2">Local Node</th>
+                    <th className="py-1.5 pr-2">Peer Node / Target</th>
+                    <th className="py-1.5 pr-2">Status</th>
+                    <th className="py-1.5">Circuits (NCIRCS)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-onyx-border/40">
+                  {(tunnels.orconn_channels ?? []).map((ch, idx) => (
+                    <tr key={`${ch.node_id}-${ch.target}-${idx}`}>
+                      <td className="py-1.5 pr-2 font-medium text-slate-200">{ch.node_name}</td>
+                      <td className="py-1.5 pr-2 font-mono text-[11px] text-cyan-200">
+                        {ch.peer_node_name ?? ch.target}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <StatusBadge variant={orconnVariant(ch.status)} label={ch.status} />
+                      </td>
+                      <td className="py-1.5 font-mono text-[11px] text-slate-300">
+                        {ch.ncircs ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Per-Daemon Tor BW Counters"
+          subtitle="Cumulative bytes read/written reported by Tor BW control events."
+          mode="real"
+          source="tor.control:BW"
+          className="xl:col-span-5"
+        >
+          {!tunnels || (tunnels.daemon_bandwidth ?? []).length === 0 ? (
+            <p className="text-xs text-slate-400">No active Tor daemons reporting BW events.</p>
+          ) : (
+            <div className="max-h-80 overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-onyx-border text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="py-1.5 pr-2">Daemon</th>
+                    <th className="py-1.5 pr-2">Total RX</th>
+                    <th className="py-1.5">Total TX</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-onyx-border/40 font-mono text-[11px]">
+                  {(tunnels.daemon_bandwidth ?? []).map((bw) => (
+                    <tr key={bw.node_id}>
+                      <td className="py-1.5 pr-2 font-sans text-slate-200">{bw.node_name}</td>
+                      <td className="py-1.5 pr-2 text-emerald-300">{formatBytes(bw.bytes_read)}</td>
+                      <td className="py-1.5 text-sky-300">{formatBytes(bw.bytes_written)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {/* Honest Phase 8 Packet Capture Slot */}
+      <Panel
+        title="Wire-Level Handshake & Size/Timing Signatures"
+        mode="inferred"
+        source="Phase 8 Packet Intelligence"
+        actions={<StatusBadge variant="unavailable" label="PHASE 8 CAPTURE ENGINE" />}
+      >
+        <div className="flex items-start gap-3 text-xs text-slate-300">
+          <ProvenanceBadge mode="inferred" />
+          <p>
+            {tunnels?.packet_capture_note ??
+              "Wire-level IP/TCP/TLS packet-size and inter-arrival timing histograms comparing plain vs obfs4 captures will populate automatically once Phase 8 Packet Intelligence (dumpcap/TShark) is enabled. No synthetic histograms are shown."}
+          </p>
+        </div>
+      </Panel>
+    </div>
+  );
+}
