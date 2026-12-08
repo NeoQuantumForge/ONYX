@@ -1,0 +1,161 @@
+"""FastAPI application factory and lifespan orchestration for the ONYX control plane."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app import __version__
+from app.api.routes import auth as auth_routes
+from app.api.routes import events as events_routes
+from app.api.routes import system as system_routes
+from app.api.websocket import hub as ws_hub
+from app.core.config import ResourceProfile, Settings, get_settings
+from app.core.errors import register_exception_handlers
+from app.core.events import EventBus
+from app.core.jobs import JobRunner
+from app.core.logging import configure_logging, get_logger
+from app.core.provenance import Mode
+from app.core.security import CSRF_HEADER_NAME, TokenManager
+from app.database.engine import DatabaseManager
+from app.database.migrate import apply_migrations
+from app.database.repositories.system import SystemSettingsRepository
+from app.monitoring.resources import ResourceSampler
+
+logger = get_logger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Construct the ONYX FastAPI application. Disk/DB initialization runs inside lifespan."""
+    cfg = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        configure_logging(level=cfg.log_level, log_format=cfg.log_format, log_dir=cfg.log_dir)
+        runtime_fstype = cfg.ensure_directories()
+
+        token_manager = TokenManager(
+            cfg.resolved_api_token_file,
+            cors_origins=cfg.cors_origins,
+            ws_require_auth=cfg.ws_require_auth,
+        )
+        db = DatabaseManager(cfg.resolved_database_url)
+        await apply_migrations(db.engine)
+
+        persisted_profile = cfg.profile
+        async with db.read_session() as session:
+            saved = await SystemSettingsRepository.get_value(session, "active_profile")
+            if saved and isinstance(saved.get("profile"), str):
+                try:
+                    persisted_profile = ResourceProfile(saved["profile"])
+                except ValueError:
+                    persisted_profile = cfg.profile
+
+        bus = EventBus(db)
+        jobs = JobRunner(
+            db,
+            bus,
+            max_workers=cfg.analysis_workers,
+            threads_per_worker=cfg.analysis_threads,
+        )
+        await jobs.start()
+
+        sampler = ResourceSampler(cfg, bus)
+        sampler.active_profile = persisted_profile
+        sampler.start()
+
+        application.state.settings = cfg
+        application.state.runtime_fstype = runtime_fstype
+        application.state.started_monotonic = time.monotonic()
+        application.state.token_manager = token_manager
+        application.state.db = db
+        application.state.bus = bus
+        application.state.jobs = jobs
+        application.state.sampler = sampler
+
+        await bus.publish(
+            event_type="system.startup",
+            payload={
+                "version": __version__,
+                "deployment": cfg.deployment,
+                "profile": persisted_profile.value,
+                "runtime_fstype": runtime_fstype,
+            },
+            source="core.lifespan",
+            mode=Mode.REAL,
+        )
+        logger.info(
+            "onyx_backend_started",
+            version=__version__,
+            host=cfg.host,
+            port=cfg.port,
+            deployment=cfg.deployment,
+            profile=persisted_profile.value,
+            runtime_dir=str(cfg.resolved_runtime_dir),
+            runtime_fstype=runtime_fstype,
+            token_file=str(cfg.resolved_api_token_file),
+        )
+
+        try:
+            yield
+        finally:
+            await sampler.stop()
+            await jobs.stop()
+            await bus.publish(
+                event_type="system.shutdown",
+                payload={"version": __version__},
+                source="core.lifespan",
+                mode=Mode.REAL,
+            )
+            await db.dispose()
+            logger.info("onyx_backend_stopped")
+
+    application = FastAPI(
+        title="ONYX — Onion Network eXperimentation & Analysis",
+        description=(
+            "Control plane API and WebSocket hub for private Tor network experimentation, "
+            "kernel network emulation, packet metadata analysis, and reproducible security research."
+        ),
+        version=__version__,
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", CSRF_HEADER_NAME, "If-Match", "X-Request-ID"],
+    )
+
+    @application.middleware("http")
+    async def bind_request_context(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        req_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(request_id=req_id)
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+
+    register_exception_handlers(application)
+
+    application.include_router(auth_routes.router, prefix="/api/v1")
+    application.include_router(system_routes.router, prefix="/api/v1")
+    application.include_router(events_routes.router, prefix="/api/v1")
+    application.include_router(ws_hub.router)
+
+    return application
+
+
+app = create_app()

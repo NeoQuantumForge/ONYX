@@ -1,0 +1,289 @@
+"""Host and environment capability detection for ONYX."""
+
+from __future__ import annotations
+
+import platform
+import shutil
+import socket
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.core.config import NON_POSIX_FSTYPES, Settings, detect_filesystem_type
+
+
+class ToolProbe(BaseModel):
+    name: str
+    binary: str
+    found: bool
+    path: str | None = None
+    version: str | None = None
+
+
+class FeatureCapability(BaseModel):
+    capability: str
+    available: bool
+    mode_scope: str
+    reason: str
+    remedy: str | None = None
+
+
+class CapabilityReport(BaseModel):
+    deployment: str
+    runtime_dir: str
+    runtime_fstype: str
+    runtime_posix_ok: bool
+    data_dir: str
+    data_fstype: str
+    labd_reachable: bool
+    labd_socket: str
+    unprivileged_userns_restricted: bool | None
+    kernel_modules_present: dict[str, bool]
+    tools: dict[str, ToolProbe]
+    features: dict[str, FeatureCapability]
+
+
+def _probe_version(binary_path: str, flag: str = "--version") -> str | None:
+    try:
+        completed = subprocess.run(
+            [binary_path, flag],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+        raw = (completed.stdout or completed.stderr).strip()
+        if not raw:
+            return None
+        return raw.splitlines()[0].strip()[:140]
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def probe_tool(name: str, binary: str, *, version_flag: str | None = "--version") -> ToolProbe:
+    resolved = shutil.which(binary)
+    if resolved is None:
+        return ToolProbe(name=name, binary=binary, found=False)
+    version = _probe_version(resolved, version_flag) if version_flag is not None else None
+    return ToolProbe(name=name, binary=binary, found=True, path=resolved, version=version)
+
+
+def _check_labd_socket(sock_path: Path) -> bool:
+    if not sock_path.exists():
+        return False
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(0.5)
+    try:
+        sock.connect(str(sock_path))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def _check_userns_restriction() -> bool | None:
+    sysctl_path = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    if not sysctl_path.exists():
+        return None
+    try:
+        return sysctl_path.read_text(encoding="utf-8").strip() == "1"
+    except OSError:
+        return None
+
+
+def _check_kernel_modules() -> dict[str, bool]:
+    """Check whether required networking modules are loaded or present under /lib/modules."""
+    targets = ("sch_netem", "sch_htb", "sch_tbf", "nf_tables", "veth")
+    loaded: set[str] = set()
+    proc_mods = Path("/proc/modules")
+    if proc_mods.exists():
+        for line in proc_mods.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line:
+                loaded.add(line.split()[0])
+
+    mod_dir = Path("/lib/modules") / platform.release()
+    result: dict[str, bool] = {}
+    for mod in targets:
+        if mod in loaded:
+            result[mod] = True
+            continue
+        found_on_disk = mod_dir.exists() and any(mod_dir.rglob(f"{mod}.ko*"))
+        result[mod] = found_on_disk
+    return result
+
+
+def inspect_capabilities(settings: Settings) -> CapabilityReport:
+    """Inspect host binaries, filesystems, kernel modules, and labd reachability."""
+    runtime_fstype = detect_filesystem_type(settings.runtime_dir)
+    data_fstype = detect_filesystem_type(settings.data_dir)
+    runtime_posix_ok = runtime_fstype.lower() not in NON_POSIX_FSTYPES
+
+    tools: dict[str, ToolProbe] = {
+        "tor": probe_tool("tor", settings.tor_binary),
+        "tor_gencert": probe_tool("tor-gencert", "tor-gencert", version_flag=None),
+        "tshark": probe_tool("tshark", settings.tshark_binary),
+        "dumpcap": probe_tool("dumpcap", settings.dumpcap_binary),
+        "tcpdump": probe_tool("tcpdump", settings.tcpdump_binary),
+        "ip": probe_tool("ip", "ip", version_flag="-V"),
+        "tc": probe_tool("tc", "tc", version_flag="-V"),
+        "nft": probe_tool("nft", "nft"),
+        "ethtool": probe_tool("ethtool", "ethtool"),
+        "obfs4proxy": probe_tool("obfs4proxy", settings.pt_obfs4_binary, version_flag="-version"),
+        "lyrebird": probe_tool("lyrebird", "lyrebird", version_flag="-version"),
+        "webtunnel": probe_tool("webtunnel", "webtunnel", version_flag=None),
+        "snowflake_client": probe_tool("snowflake-client", "snowflake-client", version_flag=None),
+        "docker": probe_tool("docker", "docker"),
+    }
+
+    labd_sock = settings.resolved_labd_socket
+    labd_ok = _check_labd_socket(labd_sock)
+    kmods = _check_kernel_modules()
+    tor_ok = tools["tor"].found and runtime_posix_ok
+    pt_obfs4_ok = tools["obfs4proxy"].found or tools["lyrebird"].found
+    capture_bin_ok = tools["dumpcap"].found or tools["tcpdump"].found
+
+    features: dict[str, FeatureCapability] = {
+        "topology_architect": FeatureCapability(
+            capability="topology_architect",
+            available=True,
+            mode_scope="real",
+            reason="Control-plane topology persistence and validation require only the backend database.",
+        ),
+        "globe_visualization": FeatureCapability(
+            capability="globe_visualization",
+            available=True,
+            mode_scope="real",
+            reason="3D Globe Mode shares backend topology and event streams.",
+        ),
+        "loopback_tor": FeatureCapability(
+            capability="loopback_tor",
+            available=tor_ok,
+            mode_scope="real",
+            reason=(
+                "Tor binary present and runtime directory is POSIX-compliant."
+                if tor_ok
+                else "Requires installed 'tor' binary and POSIX ONYX_RUNTIME_DIR."
+            ),
+            remedy=None
+            if tor_ok
+            else "Install Tor (`sudo apt install tor`) and keep ONYX_RUNTIME_DIR on ext4.",
+        ),
+        "namespaced_tor": FeatureCapability(
+            capability="namespaced_tor",
+            available=tor_ok and labd_ok,
+            mode_scope="real",
+            reason=(
+                "Tor binary and privileged onyx-labd socket are active."
+                if (tor_ok and labd_ok)
+                else "Requires 'tor' binary and running 'onyx-labd' daemon (Phase 7)."
+            ),
+            remedy=(
+                None
+                if (tor_ok and labd_ok)
+                else (
+                    "Install Tor and start onyx-labd "
+                    "(`sudo ./scripts/onyx-labd.sh start` or Docker `--profile netlab`)."
+                )
+            ),
+        ),
+        "traffic_emulation": FeatureCapability(
+            capability="traffic_emulation",
+            available=labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found,
+            mode_scope="real",
+            reason=(
+                "onyx-labd, iproute2 (ip/tc), and nftables are ready."
+                if (labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found)
+                else "Requires running onyx-labd plus ip, tc, nft, and sch_netem/sch_htb kernel modules."
+            ),
+            remedy=(
+                None
+                if labd_ok
+                else (
+                    "Start onyx-labd (Phase 7) and ensure iproute2, nftables, and ethtool are installed."
+                )
+            ),
+        ),
+        "live_capture": FeatureCapability(
+            capability="live_capture",
+            available=labd_ok and capture_bin_ok,
+            mode_scope="real",
+            reason=(
+                "onyx-labd and dumpcap/tcpdump are available for live namespace capture."
+                if (labd_ok and capture_bin_ok)
+                else (
+                    "Live capture requires onyx-labd (CAP_NET_RAW) and dumpcap (PCAPNG) or tcpdump."
+                )
+            ),
+            remedy=None
+            if (labd_ok and capture_bin_ok)
+            else "Install tshark/dumpcap (`sudo apt install tshark`) and start onyx-labd.",
+        ),
+        "offline_pcap_analysis": FeatureCapability(
+            capability="offline_pcap_analysis",
+            available=tools["tshark"].found,
+            mode_scope="inferred",
+            reason=(
+                f"TShark available ({tools['tshark'].version or 'found'})."
+                if tools["tshark"].found
+                else "TShark binary not found on PATH."
+            ),
+            remedy=None if tools["tshark"].found else "Install TShark (`sudo apt install tshark`).",
+        ),
+        "obfs4_bridges": FeatureCapability(
+            capability="obfs4_bridges",
+            available=tor_ok and pt_obfs4_ok,
+            mode_scope="real",
+            reason=(
+                "Tor and obfs4 transport binary available."
+                if (tor_ok and pt_obfs4_ok)
+                else "Requires both Tor and obfs4proxy (or lyrebird)."
+            ),
+            remedy=None
+            if (tor_ok and pt_obfs4_ok)
+            else "Install obfs4proxy (`sudo apt install tor obfs4proxy`).",
+        ),
+        "simulation_models": FeatureCapability(
+            capability="simulation_models",
+            available=True,
+            mode_scope="simulated",
+            reason="Analytical and Monte-Carlo research models execute without root or external daemons.",
+        ),
+    }
+
+    return CapabilityReport(
+        deployment=settings.deployment,
+        runtime_dir=str(settings.runtime_dir.expanduser()),
+        runtime_fstype=runtime_fstype,
+        runtime_posix_ok=runtime_posix_ok,
+        data_dir=str(settings.data_dir.expanduser()),
+        data_fstype=data_fstype,
+        labd_reachable=labd_ok,
+        labd_socket=str(labd_sock),
+        unprivileged_userns_restricted=_check_userns_restriction(),
+        kernel_modules_present=kmods,
+        tools=tools,
+        features=features,
+    )
+
+
+def collect_environment_snapshot(settings: Settings) -> dict[str, Any]:
+    """Capture host OS, Python, and path metadata for reproducibility records."""
+    chutney_ok = bool(settings.chutney_path and settings.chutney_path.expanduser().exists())
+    return {
+        "os": platform.system(),
+        "kernel": platform.release(),
+        "platform": platform.platform(),
+        "architecture": platform.machine(),
+        "python_version": platform.python_version(),
+        "deployment": settings.deployment,
+        "env": settings.env,
+        "profile": settings.profile.value,
+        "lab_cidr": settings.lab_cidr,
+        "chutney_configured": chutney_ok,
+        "capture_default_snaplen": settings.capture_snaplen,
+        "analysis_workers": settings.analysis_workers,
+        "analysis_threads": settings.analysis_threads,
+    }

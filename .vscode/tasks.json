@@ -1,0 +1,38 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "frontend: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE",
+          "endsPattern": "ready in"
+        }
+      }
+    },
+    {
+      "label": "backend: test",
+      "type": "shell",
+      "command": "${workspaceFolder}/backend/.venv/bin/pytest -v",
+      "options": { "cwd": "${workspaceFolder}/backend" }
+    },
+    {
+      "label": "frontend: test",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/frontend" }
+    },
+    {
+      "label": "env: check",
+      "type": "shell",
+      "command": "${workspaceFolder}/backend/.venv/bin/python ${workspaceFolder}/scripts/check_env.py"
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+"""Typed event envelope and payload schema registry for ONYX."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.errors import OnyxError
+from app.core.provenance import Mode
+
+
+class EventCategory(StrEnum):
+    TOPOLOGY = "topology"
+    INFRA = "infra"
+    TOR = "tor"
+    EMULATION = "emulation"
+    TRAFFIC = "traffic"
+    CAPTURE = "capture"
+    ATTACK = "attack"
+    DEFENCE = "defence"
+    EXPERIMENT = "experiment"
+    SYSTEM = "system"
+
+
+class EventSeverity(StrEnum):
+    DEBUG = "debug"
+    INFO = "info"
+    NOTICE = "notice"
+    WARNING = "warning"
+    ERROR = "error"
+    CRITICAL = "critical"
+
+
+class SubjectRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_id: str | None = None
+    link_id: str | None = None
+    circuit_id: str | None = None
+    deployment_id: str | None = None
+    job_id: str | None = None
+
+
+class EventEnvelope(BaseModel):
+    """Canonical wire and persistence representation of an ONYX event."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    seq: int = Field(ge=1)
+    event_type: str
+    category: EventCategory
+    mode: Mode
+    severity: EventSeverity
+    timestamp: datetime
+    mono_ns: int
+    topology_id: str | None = None
+    topology_version: int | None = None
+    experiment_id: str | None = None
+    run_id: str | None = None
+    phase: str | None = None
+    subject: SubjectRef = Field(default_factory=SubjectRef)
+    source: str
+    payload: dict[str, Any]
+
+
+# --- Registered payload schemas ---
+
+
+class _PayloadBase(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class SystemStartupPayload(_PayloadBase):
+    version: str
+    deployment: str
+    profile: str
+    runtime_fstype: str
+
+
+class SystemProfileChangedPayload(_PayloadBase):
+    previous_profile: str
+    new_profile: str
+    actor: str
+
+
+class SystemResourceWarningPayload(_PayloadBase):
+    metric: str
+    value: float
+    threshold: float
+    message: str
+
+
+class SystemCapabilityChangedPayload(_PayloadBase):
+    capability: str
+    available: bool
+    reason: str
+
+
+class InfraPanicPayload(_PayloadBase):
+    actor: str
+    reason: str
+    stopped_jobs: int
+
+
+class JobEventPayload(_PayloadBase):
+    job_id: str
+    kind: str
+    status: str
+    detail: str | None = None
+
+
+class GenericDomainPayload(_PayloadBase):
+    """Schema for registered domain events whose full fields arrive in Phases 4-12."""
+
+
+EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
+    # System & Job lifecycle (active in Phase 1)
+    "system.startup": (EventCategory.SYSTEM, SystemStartupPayload),
+    "system.shutdown": (EventCategory.SYSTEM, GenericDomainPayload),
+    "system.profile_changed": (EventCategory.SYSTEM, SystemProfileChangedPayload),
+    "system.resource_warning": (EventCategory.SYSTEM, SystemResourceWarningPayload),
+    "system.resource_limit_breached": (EventCategory.SYSTEM, SystemResourceWarningPayload),
+    "system.capability_changed": (EventCategory.SYSTEM, SystemCapabilityChangedPayload),
+    "system.job_updated": (EventCategory.SYSTEM, JobEventPayload),
+    "infra.panic": (EventCategory.INFRA, InfraPanicPayload),
+    # Registered Phase 4-12 catalogue types
+    "topology.created": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.revision_saved": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.node_created": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.node_updated": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.node_deleted": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.link_created": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.link_updated": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.link_deleted": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "topology.validated": (EventCategory.TOPOLOGY, GenericDomainPayload),
+    "infra.deployment_started": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.namespace_created": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.link_up": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.link_down": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.process_started": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.process_exited": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.node_status_changed": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.cleanup_completed": (EventCategory.INFRA, GenericDomainPayload),
+    "infra.cleanup_failed": (EventCategory.INFRA, GenericDomainPayload),
+    "tor.bootstrap_progress": (EventCategory.TOR, GenericDomainPayload),
+    "tor.consensus_ready": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_launched": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_extended": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_built": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_failed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.circuit_closed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.stream_new": (EventCategory.TOR, GenericDomainPayload),
+    "tor.stream_succeeded": (EventCategory.TOR, GenericDomainPayload),
+    "tor.stream_failed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.hs_desc_published": (EventCategory.TOR, GenericDomainPayload),
+    "tor.hs_desc_fetched": (EventCategory.TOR, GenericDomainPayload),
+    "tor.guard_changed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.relay_flags_changed": (EventCategory.TOR, GenericDomainPayload),
+    "tor.log_warning": (EventCategory.TOR, GenericDomainPayload),
+    "emulation.conditions_applied": (EventCategory.EMULATION, GenericDomainPayload),
+    "emulation.conditions_cleared": (EventCategory.EMULATION, GenericDomainPayload),
+    "emulation.partition_applied": (EventCategory.EMULATION, GenericDomainPayload),
+    "emulation.partition_healed": (EventCategory.EMULATION, GenericDomainPayload),
+    "emulation.node_failure_injected": (EventCategory.EMULATION, GenericDomainPayload),
+    "emulation.node_recovered": (EventCategory.EMULATION, GenericDomainPayload),
+    "traffic.generator_started": (EventCategory.TRAFFIC, GenericDomainPayload),
+    "traffic.generator_stopped": (EventCategory.TRAFFIC, GenericDomainPayload),
+    "traffic.probe_failed": (EventCategory.TRAFFIC, GenericDomainPayload),
+    "capture.started": (EventCategory.CAPTURE, GenericDomainPayload),
+    "capture.rotated": (EventCategory.CAPTURE, GenericDomainPayload),
+    "capture.stopped": (EventCategory.CAPTURE, GenericDomainPayload),
+    "capture.limit_reached": (EventCategory.CAPTURE, GenericDomainPayload),
+    "capture.analysis_completed": (EventCategory.CAPTURE, GenericDomainPayload),
+    "attack.started": (EventCategory.ATTACK, GenericDomainPayload),
+    "attack.node_compromise_simulated": (EventCategory.ATTACK, GenericDomainPayload),
+    "attack.selective_drop_applied": (EventCategory.ATTACK, GenericDomainPayload),
+    "attack.exhaustion_started": (EventCategory.ATTACK, GenericDomainPayload),
+    "attack.stopped": (EventCategory.ATTACK, GenericDomainPayload),
+    "defence.activated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.node_isolated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.padding_enabled": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.shaping_applied": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.anomaly_detected": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.config_drift_detected": (EventCategory.DEFENCE, GenericDomainPayload),
+    "defence.deactivated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "experiment.created": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.validated": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.preflight_passed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.refused": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.run_started": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.phase_started": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.phase_completed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.run_completed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.run_failed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "experiment.stopped": (EventCategory.EXPERIMENT, GenericDomainPayload),
+}
+
+
+def validate_event_payload(event_type: str, payload: dict[str, Any]) -> tuple[EventCategory, dict[str, Any]]:
+    """Validate `event_type` against the registry and normalize its payload."""
+    entry = EVENT_PAYLOAD_REGISTRY.get(event_type)
+    if entry is None:
+        raise OnyxError(
+            "UNREGISTERED_EVENT_TYPE",
+            f"Event type '{event_type}' is not registered in EVENT_PAYLOAD_REGISTRY.",
+            http_status=400,
+        )
+    category, schema = entry
+    validated = schema.model_validate(payload)
+    return category, validated.model_dump(mode="json")

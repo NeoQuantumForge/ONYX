@@ -1,0 +1,39 @@
+[project]
+name = "onyx-backend"
+version = "0.1.0"
+description = "ONYX — Onion Network eXperimentation & Analysis (backend control plane)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["app/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: tests that exercise the API, database and WebSocket together",
+    "tor: tests that need a real tor binary (Phase 6+)",
+    "lab: tests that need onyx-labd with capabilities (Phase 7+)",
+]
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["app/database/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101", "S603", "B008", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/tests/*" = ["S105", "S106", "S108"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["app.core.*"]
+strict = true

@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+backend/.env
+frontend/.env
+frontend/.env.local
+*api-token*
+
+# Persistent runtime & research artefacts
+data/
+captures/
+reports/
+logs/
+*.db
+*.db-wal
+*.db-shm
+*.pcap
+*.pcapng
+*.sock
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
