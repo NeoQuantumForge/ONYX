@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-ResourceKind = Literal["ns", "bridge", "veth", "fw_table", "fw_partition", "proc"]
+ResourceKind = Literal["ns", "bridge", "veth", "fw_table", "fw_partition", "proc", "cap"]
 
 
 @dataclass(frozen=True)
@@ -98,7 +98,7 @@ class ResourceJournal:
             ts = obj.get("timestamp", "")
             meta = obj.get("metadata") or {}
             if (
-                kind in ("ns", "bridge", "veth", "fw_table", "fw_partition", "proc")
+                kind in ("ns", "bridge", "veth", "fw_table", "fw_partition", "proc", "cap")
                 and isinstance(res_id, str)
                 and isinstance(dep_id, str)
                 and action in ("create", "delete")

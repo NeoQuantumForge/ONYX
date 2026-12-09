@@ -81,6 +81,7 @@ services:
       ONYX_RUNTIME_DIR: /run/onyx-lab
       ONYX_LAB_RUNTIME_DIR: /run/onyx-lab
       ONYX_LABD_SOCKET: /run/onyx-lab/labd.sock
+      ONYX_CAPTURE_DIR: /captures
       ONYX_LOG_DIR: /logs
       ONYX_LAB_UID: ${ONYX_UID:-1000}
       ONYX_LAB_GID: ${ONYX_GID:-1000}

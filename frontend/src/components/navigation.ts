@@ -120,7 +120,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Packet Intelligence",
     group: "Packet & Analytics",
     phase: 8,
-    implemented: false,
+    implemented: true,
     requiredCapability: "offline_pcap_analysis",
     summary:
       "dumpcap PCAPNG capture and TShark dissection distinguishing IP packets, TCP segments, and TLS 1.3 records.",

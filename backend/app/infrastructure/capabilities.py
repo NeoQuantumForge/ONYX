@@ -82,17 +82,21 @@ def probe_tool(
     return ToolProbe(name=name, binary=binary, found=True, path=resolved, version=version)
 
 
-def _check_labd_socket(sock_path: Path) -> tuple[bool, bool]:
-    """Return `(labd_reachable, labd_emulation_tools_present)` via live `lab.ping`."""
+def _check_labd_socket(sock_path: Path) -> tuple[bool, bool, bool]:
+    """Return `(labd_reachable, labd_emulation_tools_present, labd_capture_tools_present)` via `lab.ping`."""
     resp = sync_labd_rpc(sock_path, "lab.ping", {}, timeout_s=1.5)
     if not resp or not resp.get("ok"):
-        return False, False
+        return False, False, False
     result = resp.get("result") or {}
     if not result.get("rpc_implemented"):
-        return False, False
+        return False, False, False
     caps = result.get("capabilities") or {}
     ok = bool(caps.get("required_present", False)) and not bool(caps.get("privileged_detected", True))
-    return ok, bool(result.get("emulation_tools_present", False))
+    return (
+        ok,
+        bool(result.get("emulation_tools_present", False)),
+        bool(result.get("capture_tools_present", False)),
+    )
 
 
 def _check_userns_restriction() -> bool | None:
@@ -136,6 +140,7 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "tor": probe_tool("tor", settings.tor_binary),
         "tor_gencert": probe_tool("tor-gencert", "tor-gencert", version_flag=None),
         "tshark": probe_tool("tshark", settings.tshark_binary),
+        "editcap": probe_tool("editcap", "editcap"),
         "dumpcap": probe_tool("dumpcap", settings.dumpcap_binary, allow_restricted_install=True),
         "tcpdump": probe_tool("tcpdump", settings.tcpdump_binary),
         "ip": probe_tool("ip", "ip", version_flag="-V"),
@@ -150,11 +155,11 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
     }
 
     labd_sock = settings.resolved_labd_socket
-    labd_ok, labd_emu_tools_ok = _check_labd_socket(labd_sock)
+    labd_ok, labd_emu_tools_ok, labd_cap_tools_ok = _check_labd_socket(labd_sock)
     kmods = _check_kernel_modules()
     tor_ok = tools["tor"].found and runtime_posix_ok
     pt_obfs4_ok = tools["obfs4proxy"].found or tools["lyrebird"].found
-    capture_bin_ok = tools["dumpcap"].found or tools["tcpdump"].found
+    capture_bin_ok = labd_cap_tools_ok or tools["dumpcap"].found or tools["tcpdump"].found
     emulation_ready = labd_ok and (
         labd_emu_tools_ok or (tools["ip"].found and tools["tc"].found and tools["nft"].found)
     )

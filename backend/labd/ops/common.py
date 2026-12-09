@@ -53,6 +53,30 @@ class ManagedChild:
 
 
 @dataclass
+class ManagedCapture:
+    capture_id: str
+    deployment_id: str
+    ns: str
+    iface: str
+    tool: str
+    file_format: str
+    capture_dir: Path
+    output_base: Path
+    bpf_filter: str
+    snaplen: int
+    max_bytes: int
+    max_seconds: int
+    rotate_bytes: int | None
+    ring_files: int
+    popen: subprocess.Popen[bytes]
+    wall_start: str
+    mono_start: int
+    iface_counters_start: dict[str, Any]
+    stderr_path: Path | None = None
+    stopped_manually: bool = False
+
+
+@dataclass
 class LabRuntimeState:
     """In-memory handles synchronized with the append-only ResourceJournal."""
 
@@ -62,10 +86,12 @@ class LabRuntimeState:
     lab_uid: int
     lab_gid: int
     journal: ResourceJournal
+    capture_dir: Path = field(default_factory=lambda: Path(os.environ.get("ONYX_CAPTURE_DIR", "/captures")))
     binaries: dict[str, dict[str, str | None]] = field(default_factory=resolve_allowlisted_binaries)
     ns_holders: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     ns_deployments: dict[str, str] = field(default_factory=dict)
     children: dict[str, ManagedChild] = field(default_factory=dict)
+    captures: dict[str, ManagedCapture] = field(default_factory=dict)
     can_setuid: bool = field(default_factory=lambda: bool(inspect_lab_capabilities().get("can_setuid")))
 
     def binary_path(self, name: str) -> str:
@@ -99,6 +125,19 @@ class LabRuntimeState:
             raise LabOpError(
                 "PATH_TRAVERSAL_FORBIDDEN",
                 f"Path '{rel_path}' escapes lab runtime directory.",
+            ) from exc
+        return candidate
+
+    def safe_resolve_under_capture(self, rel_path: str) -> Path:
+        root = self.capture_dir.expanduser().resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        candidate = (root / rel_path).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError as exc:
+            raise LabOpError(
+                "PATH_TRAVERSAL_FORBIDDEN",
+                f"Path '{rel_path}' escapes capture directory.",
             ) from exc
         return candidate
 

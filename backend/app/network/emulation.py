@@ -120,6 +120,12 @@ class EmulationService:
             )
         return state
 
+    def has_active_conditions(self, deployment_id: str | None = None) -> bool:
+        state = self.tor_manager.get_active(deployment_id)
+        if state is None:
+            return False
+        return bool(state.active_conditions or state.active_partitions or state.failed_nodes)
+
     async def get_state(self, *, deployment_id: str | None = None) -> dict[str, Any]:
         state = self.tor_manager.get_active(deployment_id)
         seq = await self.bus.latest_seq()

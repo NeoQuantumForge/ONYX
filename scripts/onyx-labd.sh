@@ -20,6 +20,7 @@ RUNTIME_DIR="${ONYX_LAB_RUNTIME_DIR:-${ONYX_RUNTIME_DIR:-${TARGET_HOME}/.local/s
 SOCK_PATH="${ONYX_LABD_SOCKET:-${RUNTIME_DIR}/labd.sock}"
 PID_FILE="${RUNTIME_DIR}/labd.pid"
 LOG_DIR="${ONYX_LOG_DIR:-${REPO_ROOT}/logs}"
+CAPTURE_DIR="${ONYX_CAPTURE_DIR:-${REPO_ROOT}/captures}"
 VENV_PYTHON="${ONYX_VENV:-${REPO_ROOT}/backend/.venv}/bin/python"
 
 if [[ ! -x "${VENV_PYTHON}" ]]; then
@@ -32,7 +33,7 @@ case "${ACTION}" in
       echo "onyx-labd start requires sudo (to acquire CAP_NET_ADMIN, CAP_NET_RAW, CAP_SYS_ADMIN)." >&2
       exit 1
     fi
-    mkdir -p "${RUNTIME_DIR}" "${LOG_DIR}"
+    mkdir -p "${RUNTIME_DIR}" "${LOG_DIR}" "${CAPTURE_DIR}"
     chown "${TARGET_UID}:${TARGET_GID}" "${RUNTIME_DIR}"
     if [[ -f "${PID_FILE}" ]] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
       echo "onyx-labd is already running (pid $(cat "${PID_FILE}"))."
@@ -41,10 +42,11 @@ case "${ACTION}" in
     PYTHONPATH="${REPO_ROOT}/backend" \
     ONYX_LAB_RUNTIME_DIR="${RUNTIME_DIR}" \
     ONYX_LABD_SOCKET="${SOCK_PATH}" \
+    ONYX_CAPTURE_DIR="${CAPTURE_DIR}" \
     ONYX_LOG_DIR="${LOG_DIR}" \
     ONYX_LAB_UID="${TARGET_UID}" \
     ONYX_LAB_GID="${TARGET_GID}" \
-      nohup "${VENV_PYTHON}" -m labd --socket "${SOCK_PATH}" --runtime-dir "${RUNTIME_DIR}" --log-dir "${LOG_DIR}" \
+      nohup "${VENV_PYTHON}" -m labd --socket "${SOCK_PATH}" --runtime-dir "${RUNTIME_DIR}" --log-dir "${LOG_DIR}" --capture-dir "${CAPTURE_DIR}" \
       >>"${LOG_DIR}/labd-stdout.log" 2>&1 &
     LABD_PID=$!
     echo "${LABD_PID}" > "${PID_FILE}"

@@ -70,8 +70,15 @@ def _write_status(target: Path, sock_path: Path) -> dict[str, Any]:
     return status
 
 
-async def _run_daemon(socket_path: Path, runtime_dir: Path, log_dir: Path, lab_cidr: str) -> int:
+async def _run_daemon(
+    socket_path: Path,
+    runtime_dir: Path,
+    log_dir: Path,
+    capture_dir: Path,
+    lab_cidr: str,
+) -> int:
     await asyncio.to_thread(runtime_dir.mkdir, parents=True, exist_ok=True)
+    await asyncio.to_thread(capture_dir.mkdir, parents=True, exist_ok=True)
     journal_path = runtime_dir / "labd-journal.jsonl"
     lab_uid = int(os.environ.get("ONYX_LAB_UID", str(os.getuid())))
     lab_gid = int(os.environ.get("ONYX_LAB_GID", str(os.getgid())))
@@ -79,6 +86,7 @@ async def _run_daemon(socket_path: Path, runtime_dir: Path, log_dir: Path, lab_c
     state = LabRuntimeState(
         runtime_dir=runtime_dir,
         log_dir=log_dir,
+        capture_dir=capture_dir,
         lab_cidr=lab_cidr,
         lab_uid=lab_uid,
         lab_gid=lab_gid,
@@ -143,14 +151,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--socket", default=None, help="Unix domain socket path")
     parser.add_argument("--runtime-dir", default=None, help="Shared POSIX lab runtime directory")
     parser.add_argument("--log-dir", default=None, help="Log directory")
+    parser.add_argument("--capture-dir", default=None, help="Shared packet capture directory")
     parser.add_argument("--lab-cidr", default=os.environ.get("ONYX_LAB_CIDR", DEFAULT_LAB_CIDR))
     args = parser.parse_args(argv)
 
     rt_dir = Path(args.runtime_dir).expanduser() if args.runtime_dir else default_runtime_dir()
     sock_path = Path(args.socket).expanduser() if args.socket else default_socket_path(rt_dir)
     log_dir = Path(args.log_dir or os.environ.get("ONYX_LOG_DIR", "/tmp")).expanduser()  # noqa: S108
+    cap_dir = Path(args.capture_dir or os.environ.get("ONYX_CAPTURE_DIR", "/captures")).expanduser()
 
-    return asyncio.run(_run_daemon(sock_path, rt_dir, log_dir, str(args.lab_cidr)))
+    return asyncio.run(_run_daemon(sock_path, rt_dir, log_dir, cap_dir, str(args.lab_cidr)))
 
 
 if __name__ == "__main__":

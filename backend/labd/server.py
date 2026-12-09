@@ -15,6 +15,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from labd.ops.cap import (
+    op_cap_start,
+    op_cap_status,
+    op_cap_stop,
+    op_cap_validate_filter,
+)
 from labd.ops.common import LabOpError, LabRuntimeState
 from labd.ops.fw import op_fw_egress_lockdown, op_fw_heal_partition, op_fw_partition
 from labd.ops.lab import (
@@ -46,6 +52,10 @@ from labd.ops.tc import op_tc_apply, op_tc_clear, op_tc_show
 from labd.schemas import (
     RPC_PARAM_MODELS,
     BridgeCreateParams,
+    CapStartParams,
+    CapStatusParams,
+    CapStopParams,
+    CapValidateFilterParams,
     FwHealPartitionParams,
     FwLockdownParams,
     FwPartitionParams,
@@ -85,6 +95,8 @@ _READONLY_METHODS = frozenset(
         "proc.status",
         "proc.run_probe",
         "proc.read_tor_artifact",
+        "cap.validate_filter",
+        "cap.status",
     }
 )
 
@@ -238,6 +250,18 @@ def dispatch_rpc_sync(
         if m == "proc.read_tor_artifact":
             assert isinstance(validated, ProcReadTorArtifactParams)
             return op_proc_read_tor_artifact(state, validated)
+        if m == "cap.validate_filter":
+            assert isinstance(validated, CapValidateFilterParams)
+            return op_cap_validate_filter(state, validated)
+        if m == "cap.start":
+            assert isinstance(validated, CapStartParams)
+            return op_cap_start(state, validated)
+        if m == "cap.stop":
+            assert isinstance(validated, CapStopParams)
+            return op_cap_stop(state, validated)
+        if m == "cap.status":
+            assert isinstance(validated, CapStatusParams)
+            return op_cap_status(state, validated)
         raise LabOpError("UNKNOWN_METHOD", f"Unhandled method '{m}'.")
 
     try:

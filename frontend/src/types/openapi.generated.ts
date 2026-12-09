@@ -63,6 +63,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Captures */
+        get: operations["list_captures_api_v1_captures_get"];
+        put?: never;
+        /** Start Capture */
+        post: operations["start_capture_api_v1_captures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Capture */
+        post: operations["import_capture_api_v1_captures_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/validate-filter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Capture Bpf Filter */
+        post: operations["validate_capture_bpf_filter_api_v1_captures_validate_filter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture */
+        get: operations["get_capture_api_v1_captures__capture_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Capture */
+        delete: operations["delete_capture_api_v1_captures__capture_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Capture */
+        get: operations["download_capture_api_v1_captures__capture_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture Flows */
+        get: operations["get_capture_flows_api_v1_captures__capture_id__flows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/packets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture Packets */
+        get: operations["get_capture_packets_api_v1_captures__capture_id__packets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Capture */
+        post: operations["stop_capture_api_v1_captures__capture_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture Summary */
+        get: operations["get_capture_summary_api_v1_captures__capture_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{capture_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture Timeline */
+        get: operations["get_capture_timeline_api_v1_captures__capture_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deployments": {
         parameters: {
             query?: never;
@@ -1082,6 +1254,14 @@ export interface components {
             /** Token File Hint */
             token_file_hint: string;
         };
+        /** Body_import_capture_api_v1_captures_import_post */
+        Body_import_capture_api_v1_captures_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** BridgeLineValidationReport */
         BridgeLineValidationReport: {
             /** Address */
@@ -1152,6 +1332,728 @@ export interface components {
             };
             /** Unprivileged Userns Restricted */
             unprivileged_userns_restricted: boolean | null;
+        };
+        /** CaptureBurstItem */
+        CaptureBurstItem: {
+            /** Bytes */
+            bytes: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** End Epoch */
+            end_epoch: number;
+            /** Packets */
+            packets: number;
+            /** Start Epoch */
+            start_epoch: number;
+        };
+        /** CaptureCellCountEstimate */
+        CaptureCellCountEstimate: {
+            /**
+             * Cell Size Bytes
+             * @default 514
+             */
+            cell_size_bytes: number;
+            /**
+             * Error Discussion
+             * @default
+             */
+            error_discussion: string;
+            /**
+             * Estimated Cells
+             * @default 0
+             */
+            estimated_cells: number;
+            /**
+             * Estimated Cells Floor
+             * @default 0
+             */
+            estimated_cells_floor: number;
+            /**
+             * Mode
+             * @default inferred
+             * @constant
+             */
+            mode: "inferred";
+            /**
+             * Tls App Data Bytes
+             * @default 0
+             */
+            tls_app_data_bytes: number;
+            /**
+             * Tls App Data Records
+             * @default 0
+             */
+            tls_app_data_records: number;
+            /**
+             * Tls Handshake Records
+             * @default 0
+             */
+            tls_handshake_records: number;
+        };
+        /** CaptureCounterComparison */
+        CaptureCounterComparison: {
+            /** Abs Diff Bytes */
+            abs_diff_bytes: number;
+            /** Bpf Filtered */
+            bpf_filtered: boolean;
+            /** Captured Packets */
+            captured_packets: number;
+            /** Captured Wire Bytes */
+            captured_wire_bytes: number;
+            /** Iface Rx Bytes Delta */
+            iface_rx_bytes_delta: number;
+            /** Iface Total Bytes Delta */
+            iface_total_bytes_delta: number;
+            /** Iface Total Packets Delta */
+            iface_total_packets_delta: number;
+            /** Iface Tx Bytes Delta */
+            iface_tx_bytes_delta: number;
+            /** Note */
+            note: string;
+            /** Pct Diff */
+            pct_diff: number;
+            /** Within 2Pct */
+            within_2pct: boolean;
+        };
+        /** CaptureDeleteResponse */
+        CaptureDeleteResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capture Id */
+            capture_id: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /** CaptureFlowItem */
+        CaptureFlowItem: {
+            /** Bytes */
+            bytes: number;
+            /** Direction */
+            direction: string;
+            /** Dst Ip */
+            dst_ip: string;
+            /** Dst Port */
+            dst_port?: number | null;
+            /** Duration S */
+            duration_s: number;
+            /** End Epoch */
+            end_epoch: number;
+            /** Flow Id */
+            flow_id: string;
+            /** Packets */
+            packets: number;
+            /** Protocol */
+            protocol: string;
+            /**
+             * Retransmissions
+             * @default 0
+             */
+            retransmissions: number;
+            /** Src Ip */
+            src_ip: string;
+            /** Src Port */
+            src_port?: number | null;
+            /** Start Epoch */
+            start_epoch: number;
+            /**
+             * Tcp Payload Bytes
+             * @default 0
+             */
+            tcp_payload_bytes: number;
+            /**
+             * Tls App Data Bytes
+             * @default 0
+             */
+            tls_app_data_bytes: number;
+            /**
+             * Tls Record Count
+             * @default 0
+             */
+            tls_record_count: number;
+            tor_channel?: components["schemas"]["TorChannelMatch"] | null;
+            /** Ws Protocols */
+            ws_protocols?: string[];
+        };
+        /** CaptureFlowsResponse */
+        CaptureFlowsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capture Id */
+            capture_id: string;
+            /**
+             * Channel Count
+             * @default 0
+             */
+            channel_count: number;
+            /**
+             * Flow Count
+             * @default 0
+             */
+            flow_count: number;
+            /** Flows */
+            flows?: components["schemas"]["CaptureFlowItem"][];
+            /** Tcp Conversations */
+            tcp_conversations?: components["schemas"]["TsharkTcpConversation"][];
+            /** Tor Channels */
+            tor_channels?: components["schemas"]["TorChannelAggregate"][];
+        };
+        /** CaptureListResponse */
+        CaptureListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Captures */
+            captures?: components["schemas"]["CaptureRecordResponse"][];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Quota Cap Bytes
+             * @default 0
+             */
+            quota_cap_bytes: number;
+            /**
+             * Total Stored Bytes
+             * @default 0
+             */
+            total_stored_bytes: number;
+        };
+        /** CapturePacketRow */
+        CapturePacketRow: {
+            /** Cap Len */
+            cap_len: number;
+            /** Frame Len */
+            frame_len: number;
+            /** Frame Number */
+            frame_number: number;
+            /**
+             * Frame Protocols
+             * @default
+             */
+            frame_protocols: string;
+            /**
+             * Info
+             * @default
+             */
+            info: string;
+            /**
+             * Ip Dst
+             * @default
+             */
+            ip_dst: string;
+            /** Ip Len */
+            ip_len?: number | null;
+            /**
+             * Ip Proto
+             * @default
+             */
+            ip_proto: string;
+            /**
+             * Ip Src
+             * @default
+             */
+            ip_src: string;
+            /**
+             * Protocol
+             * @default
+             */
+            protocol: string;
+            /** Tcp Ack Rtt Ms */
+            tcp_ack_rtt_ms?: number | null;
+            /** Tcp Dstport */
+            tcp_dstport?: number | null;
+            /**
+             * Tcp Duplicate Ack
+             * @default false
+             */
+            tcp_duplicate_ack: boolean;
+            /**
+             * Tcp Flags
+             * @default
+             */
+            tcp_flags: string;
+            /** Tcp Len */
+            tcp_len?: number | null;
+            /**
+             * Tcp Retransmission
+             * @default false
+             */
+            tcp_retransmission: boolean;
+            /** Tcp Srcport */
+            tcp_srcport?: number | null;
+            /**
+             * Tcp Zero Window
+             * @default false
+             */
+            tcp_zero_window: boolean;
+            /** Time Epoch */
+            time_epoch: number;
+            /**
+             * Tls App Data Bytes
+             * @default 0
+             */
+            tls_app_data_bytes: number;
+            /**
+             * Tls Record Count
+             * @default 0
+             */
+            tls_record_count: number;
+            /** Tls Record Lengths */
+            tls_record_lengths?: number[];
+            /** Tls Record Types */
+            tls_record_types?: number[];
+            /** Udp Dstport */
+            udp_dstport?: number | null;
+            /** Udp Srcport */
+            udp_srcport?: number | null;
+        };
+        /** CapturePacketsResponse */
+        CapturePacketsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capture Id */
+            capture_id: string;
+            /**
+             * Display Filter
+             * @default
+             */
+            display_filter: string;
+            /**
+             * Filtered
+             * @default false
+             */
+            filtered: boolean;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Packets */
+            packets?: components["schemas"]["CapturePacketRow"][];
+            /** Source */
+            source: string;
+            /** Total */
+            total: number;
+        };
+        /** CaptureRecordResponse */
+        CaptureRecordResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /**
+             * Bpf Filter
+             * @default
+             */
+            bpf_filter: string;
+            /**
+             * Conditions Emulated
+             * @default false
+             */
+            conditions_emulated: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Format */
+            format: string;
+            /** Id */
+            id: string;
+            /** Interface */
+            interface?: string | null;
+            /** Live Elapsed S */
+            live_elapsed_s?: number | null;
+            /** Max Bytes */
+            max_bytes: number;
+            /** Max Seconds */
+            max_seconds: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "real" | "simulated" | "inferred";
+            /** Mono End */
+            mono_end?: number | null;
+            /** Mono Start */
+            mono_start?: number | null;
+            /** Netns */
+            netns?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Ip */
+            node_ip?: string | null;
+            /** Node Name */
+            node_name?: string | null;
+            /**
+             * Offloads Disabled
+             * @default true
+             */
+            offloads_disabled: boolean;
+            /** Original Filename */
+            original_filename?: string | null;
+            /**
+             * Packets
+             * @default 0
+             */
+            packets: number;
+            /**
+             * Parquet Cached
+             * @default false
+             */
+            parquet_cached: boolean;
+            /** Phase */
+            phase?: string | null;
+            /**
+             * Ring Files
+             * @default 5
+             */
+            ring_files: number;
+            /** Ring Paths */
+            ring_paths?: components["schemas"]["CaptureSegmentInfo"][];
+            /** Rotate Bytes */
+            rotate_bytes?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+            /**
+             * Size Bytes
+             * @default 0
+             */
+            size_bytes: number;
+            /** Snaplen */
+            snaplen: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "live" | "imported";
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Vantage */
+            vantage: string;
+            /** Wall End */
+            wall_end?: string | null;
+            /** Wall Start */
+            wall_start?: string | null;
+            /**
+             * Wire Bytes
+             * @default 0
+             */
+            wire_bytes: number;
+        };
+        /** CaptureSegmentInfo */
+        CaptureSegmentInfo: {
+            /** Filename */
+            filename: string;
+            /** Rel Path */
+            rel_path: string;
+            /** Sha256 */
+            sha256?: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** CaptureStartRequest */
+        CaptureStartRequest: {
+            /**
+             * Bpf Filter
+             * @default
+             */
+            bpf_filter: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Max Bytes */
+            max_bytes?: number | null;
+            /** Max Seconds */
+            max_seconds?: number | null;
+            /** Node Id */
+            node_id: string;
+            /** Phase */
+            phase?: string | null;
+            /**
+             * Ring Files
+             * @default 5
+             */
+            ring_files: number;
+            /** Rotate Bytes */
+            rotate_bytes?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Snaplen
+             * @default 65535
+             */
+            snaplen: number;
+            /**
+             * Vantage
+             * @default client_uplink
+             * @enum {string}
+             */
+            vantage: "client_uplink" | "relay_interfaces" | "server_uplink" | "exit_egress" | "bridge_port" | "link" | "loopback";
+        };
+        /** CaptureSummaryResponse */
+        CaptureSummaryResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capture Id */
+            capture_id: string;
+            cell_count_estimate?: components["schemas"]["CaptureCellCountEstimate"];
+            /**
+             * Conditions Emulated
+             * @default false
+             */
+            conditions_emulated: boolean;
+            counter_comparison?: components["schemas"]["CaptureCounterComparison"] | null;
+            /**
+             * Duration S
+             * @default 0
+             */
+            duration_s: number;
+            /** First Epoch */
+            first_epoch?: number | null;
+            /** Flows */
+            flows?: components["schemas"]["CaptureFlowItem"][];
+            /** Format */
+            format: string;
+            /** Input Hashes */
+            input_hashes?: components["schemas"]["CaptureSegmentInfo"][];
+            /** Last Epoch */
+            last_epoch?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "real" | "simulated" | "inferred";
+            /**
+             * Observability Note
+             * @default
+             */
+            observability_note: string;
+            /**
+             * Offloads Disabled
+             * @default true
+             */
+            offloads_disabled: boolean;
+            /**
+             * Packet Count
+             * @default 0
+             */
+            packet_count: number;
+            /** Parquet Path */
+            parquet_path?: string | null;
+            /**
+             * Parquet Rows
+             * @default 0
+             */
+            parquet_rows: number;
+            /** Pcapng Comments */
+            pcapng_comments?: string[];
+            /** Protocol Hierarchy */
+            protocol_hierarchy?: components["schemas"]["ProtocolHierarchyItem"][];
+            /** Sha256 */
+            sha256?: string | null;
+            /** Size Histograms */
+            size_histograms?: {
+                [key: string]: components["schemas"]["SizeHistogramLayer"];
+            };
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "live" | "imported";
+            /** Status */
+            status: string;
+            /** Tcp Conversations */
+            tcp_conversations?: components["schemas"]["TsharkTcpConversation"][];
+            tcp_stats?: components["schemas"]["CaptureTcpStats"];
+            timing?: components["schemas"]["CaptureTimingStats"];
+            /** Tor Channels */
+            tor_channels?: components["schemas"]["TorChannelAggregate"][];
+            /** Vantage */
+            vantage: string;
+            /**
+             * Volume Bin Width S
+             * @default 1
+             */
+            volume_bin_width_s: number;
+            /** Volume Bins */
+            volume_bins?: components["schemas"]["CaptureVolumeBin"][];
+            /**
+             * Wire Bytes
+             * @default 0
+             */
+            wire_bytes: number;
+        };
+        /** CaptureTcpStats */
+        CaptureTcpStats: {
+            ack_rtt_ms?: components["schemas"]["LatencyDistributionStats"];
+            /**
+             * Duplicate Acks
+             * @default 0
+             */
+            duplicate_acks: number;
+            /**
+             * Retransmissions
+             * @default 0
+             */
+            retransmissions: number;
+            /**
+             * Zero Windows
+             * @default 0
+             */
+            zero_windows: number;
+        };
+        /** CaptureTimelineOverlayEvent */
+        CaptureTimelineOverlayEvent: {
+            /** Category */
+            category: string;
+            /** Event Id */
+            event_id: string;
+            /** Event Type */
+            event_type: string;
+            /** Mode */
+            mode: string;
+            /** Mono Ns */
+            mono_ns: number;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+            /** Seq */
+            seq: number;
+            /** Severity */
+            severity: string;
+            /** Subject */
+            subject?: {
+                [key: string]: unknown;
+            };
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** CaptureTimelineResponse */
+        CaptureTimelineResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Bin Width S */
+            bin_width_s: number;
+            /** Capture Id */
+            capture_id: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Host Clock Synchronized
+             * @default false
+             */
+            host_clock_synchronized: boolean;
+            /** Mono End */
+            mono_end?: number | null;
+            /** Mono Start */
+            mono_start?: number | null;
+            /** Overlay Events */
+            overlay_events?: components["schemas"]["CaptureTimelineOverlayEvent"][];
+            /**
+             * Sync Note
+             * @default
+             */
+            sync_note: string;
+            /** Vantage */
+            vantage: string;
+            /** Volume Bins */
+            volume_bins?: components["schemas"]["CaptureVolumeBin"][];
+            /** Wall End */
+            wall_end?: string | null;
+            /** Wall Start */
+            wall_start?: string | null;
+        };
+        /** CaptureTimingStats */
+        CaptureTimingStats: {
+            /**
+             * Burst Count
+             * @default 0
+             */
+            burst_count: number;
+            /**
+             * Burst Gap Ms
+             * @default 50
+             */
+            burst_gap_ms: number;
+            /** Bursts */
+            bursts?: components["schemas"]["CaptureBurstItem"][];
+            /**
+             * Duration S
+             * @default 0
+             */
+            duration_s: number;
+            iat_ms?: components["schemas"]["LatencyDistributionStats"];
+            /**
+             * Max Burst Bytes
+             * @default 0
+             */
+            max_burst_bytes: number;
+            /**
+             * Mean Burst Bytes
+             * @default 0
+             */
+            mean_burst_bytes: number;
+            /**
+             * Mean Burst Duration Ms
+             * @default 0
+             */
+            mean_burst_duration_ms: number;
+            /**
+             * Mean Burst Packets
+             * @default 0
+             */
+            mean_burst_packets: number;
+        };
+        /** CaptureValidateFilterRequest */
+        CaptureValidateFilterRequest: {
+            /**
+             * Bpf Filter
+             * @default
+             */
+            bpf_filter: string;
+        };
+        /** CaptureValidateFilterResponse */
+        CaptureValidateFilterResponse: {
+            /** Bpf Filter */
+            bpf_filter: string;
+            /**
+             * Instructions
+             * @default 0
+             */
+            instructions: number;
+            /** Valid */
+            valid: boolean;
+        };
+        /** CaptureVolumeBin */
+        CaptureVolumeBin: {
+            /** Bin Index */
+            bin_index: number;
+            /** Bps */
+            bps: number;
+            /** Egress Bytes */
+            egress_bytes: number;
+            /** End Epoch */
+            end_epoch: number;
+            /** Ingress Bytes */
+            ingress_bytes: number;
+            /** Packets */
+            packets: number;
+            /** Start Epoch */
+            start_epoch: number;
+            /** Timestamp */
+            timestamp: string;
+            /** Total Bytes */
+            total_bytes: number;
         };
         /** ChutneyStatus */
         ChutneyStatus: {
@@ -2168,6 +3070,24 @@ export interface components {
             /** Socket */
             socket: string;
         };
+        /** LatencyDistributionStats */
+        LatencyDistributionStats: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Max */
+            max?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Min */
+            min?: number | null;
+            /** P95 */
+            p95?: number | null;
+        };
         /**
          * LinkConditions
          * @description Maps 1:1 to kernel netem/tbf parameters applied on veth pairs in Namespaced mode.
@@ -2608,6 +3528,21 @@ export interface components {
             as_of_seq: number;
             profile: components["schemas"]["ResourceProfile"];
         };
+        /** ProtocolHierarchyItem */
+        ProtocolHierarchyItem: {
+            /** Bytes */
+            bytes: number;
+            /** Depth */
+            depth: number;
+            /** Frames */
+            frames: number;
+            /** Pct Bytes */
+            pct_bytes: number;
+            /** Pct Frames */
+            pct_frames: number;
+            /** Protocol */
+            protocol: string;
+        };
         /** RawCircuitStatusResponse */
         RawCircuitStatusResponse: {
             /** As Of Seq */
@@ -2679,6 +3614,46 @@ export interface components {
             interval_s: number;
             /** Running */
             running: boolean;
+        };
+        /** SizeHistogramBin */
+        SizeHistogramBin: {
+            /** Count */
+            count: number;
+            /** Max Bytes */
+            max_bytes: number;
+            /** Min Bytes */
+            min_bytes: number;
+            /** Range Label */
+            range_label: string;
+        };
+        /** SizeHistogramLayer */
+        SizeHistogramLayer: {
+            /** Bins */
+            bins?: components["schemas"]["SizeHistogramBin"][];
+            /** Count */
+            count: number;
+            /** Layer */
+            layer: string;
+            /**
+             * Layer Note
+             * @default
+             */
+            layer_note: string;
+            /** Max */
+            max?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Median */
+            median?: number | null;
+            /** Min */
+            min?: number | null;
+            /** P95 */
+            p95?: number | null;
+            /**
+             * Total Bytes
+             * @default 0
+             */
+            total_bytes: number;
         };
         /** SocksProbeRequest */
         SocksProbeRequest: {
@@ -3109,6 +4084,68 @@ export interface components {
             valid: boolean;
             /** Warning Count */
             warning_count: number;
+        };
+        /** TorChannelAggregate */
+        TorChannelAggregate: {
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+            /** Label */
+            label: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Node Id */
+            node_id: string;
+            /** Node Kind */
+            node_kind: string;
+            /** Node Name */
+            node_name: string;
+            /**
+             * Packets
+             * @default 0
+             */
+            packets: number;
+            /** Port */
+            port?: number | null;
+            /** Port Role */
+            port_role: string;
+            /**
+             * Tls App Data Bytes
+             * @default 0
+             */
+            tls_app_data_bytes: number;
+            /**
+             * Tls Record Count
+             * @default 0
+             */
+            tls_record_count: number;
+        };
+        /** TorChannelMatch */
+        TorChannelMatch: {
+            /** Label */
+            label: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Node Id */
+            node_id: string;
+            /** Node Kind */
+            node_kind: string;
+            /** Node Name */
+            node_name: string;
+            /** Port */
+            port?: number | null;
+            /** Port Role */
+            port_role: string;
         };
         /** TorInstallationResponse */
         TorInstallationResponse: {
@@ -3560,6 +4597,29 @@ export interface components {
             /** Transports */
             transports: components["schemas"]["PluggableTransportSpec"][];
         };
+        /** TsharkTcpConversation */
+        TsharkTcpConversation: {
+            /** Bytes A To B */
+            bytes_a_to_b: number;
+            /** Bytes B To A */
+            bytes_b_to_a: number;
+            /** Duration S */
+            duration_s: number;
+            /** Endpoint A */
+            endpoint_a: string;
+            /** Endpoint B */
+            endpoint_b: string;
+            /** Frames A To B */
+            frames_a_to_b: number;
+            /** Frames B To A */
+            frames_b_to_a: number;
+            /** Rel Start S */
+            rel_start_s: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Total Frames */
+            total_frames: number;
+        };
         /** TunnelBridgeClientEntry */
         TunnelBridgeClientEntry: {
             /** Bootstrap Pct */
@@ -3791,6 +4851,397 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
+    list_captures_api_v1_captures_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                run_id?: string | null;
+                node_id?: string | null;
+                source?: ("live" | "imported") | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_capture_api_v1_captures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_capture_api_v1_captures_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_capture_api_v1_captures_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_capture_bpf_filter_api_v1_captures_validate_filter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureValidateFilterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureValidateFilterResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_api_v1_captures__capture_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_capture_api_v1_captures__capture_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_capture_api_v1_captures__capture_id__download_get: {
+        parameters: {
+            query?: {
+                format?: "pcap" | "pcapng";
+            };
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_flows_api_v1_captures__capture_id__flows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureFlowsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_packets_api_v1_captures__capture_id__packets_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapturePacketsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_capture_api_v1_captures__capture_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_summary_api_v1_captures__capture_id__summary_get: {
+        parameters: {
+            query?: {
+                burst_gap_ms?: number | null;
+            };
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_timeline_api_v1_captures__capture_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureTimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

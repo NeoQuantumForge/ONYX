@@ -2,6 +2,15 @@ import type {
   AuthStatusResponse,
   BridgeLineValidationReport,
   CapabilityReport,
+  CaptureDeleteResponse,
+  CaptureFlowsResponse,
+  CaptureListResponse,
+  CapturePacketsResponse,
+  CaptureRecordResponse,
+  CaptureStartRequest,
+  CaptureSummaryResponse,
+  CaptureTimelineResponse,
+  CaptureValidateFilterResponse,
   CircuitDetailResponse,
   CircuitListResponse,
   ConsensusResponse,
@@ -486,4 +495,84 @@ export const onyxApi = {
     const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
     return requestJson<InterfaceCountersResponse>(`/traffic/interface-counters${qs}`);
   },
+
+  // --- Phase 8: Packet Intelligence ---
+  validateCaptureBpf: (bpfFilter: string) =>
+    requestJson<CaptureValidateFilterResponse>("/captures/validate-filter", {
+      method: "POST",
+      body: JSON.stringify({ bpf_filter: bpfFilter }),
+    }),
+  startCapture: (body: CaptureStartRequest) =>
+    requestJson<CaptureRecordResponse>("/captures", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  stopCapture: (captureId: string) =>
+    requestJson<CaptureRecordResponse>(`/captures/${captureId}/stop`, {
+      method: "POST",
+    }),
+  deleteCapture: (captureId: string) =>
+    requestJson<CaptureDeleteResponse>(`/captures/${captureId}`, {
+      method: "DELETE",
+    }),
+  listCaptures: (params?: {
+    deployment_id?: string;
+    run_id?: string;
+    node_id?: string;
+    source?: "live" | "imported";
+    status?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.run_id) qs.set("run_id", params.run_id);
+    if (params?.node_id) qs.set("node_id", params.node_id);
+    if (params?.source) qs.set("source", params.source);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<CaptureListResponse>(`/captures${suffix}`);
+  },
+  getCapture: (captureId: string) =>
+    requestJson<CaptureRecordResponse>(`/captures/${captureId}`),
+  importCapture: async (file: File): Promise<CaptureRecordResponse> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    const headers = new Headers();
+    if (csrfTokenCache) {
+      headers.set("X-ONYX-CSRF", csrfTokenCache);
+    }
+    const response = await fetch(`${API_BASE}/captures/import`, {
+      method: "POST",
+      headers,
+      body: form,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+    return (await response.json()) as CaptureRecordResponse;
+  },
+  getCaptureSummary: (captureId: string, burstGapMs?: number) => {
+    const qs =
+      burstGapMs !== undefined ? `?burst_gap_ms=${encodeURIComponent(String(burstGapMs))}` : "";
+    return requestJson<CaptureSummaryResponse>(`/captures/${captureId}/summary${qs}`);
+  },
+  getCaptureFlows: (captureId: string) =>
+    requestJson<CaptureFlowsResponse>(`/captures/${captureId}/flows`),
+  getCapturePackets: (
+    captureId: string,
+    params?: { offset?: number; limit?: number; filter?: string }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.filter) qs.set("filter", params.filter);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<CapturePacketsResponse>(`/captures/${captureId}/packets${suffix}`);
+  },
+  getCaptureTimeline: (captureId: string) =>
+    requestJson<CaptureTimelineResponse>(`/captures/${captureId}/timeline`),
+  getCaptureDownloadUrl: (captureId: string, format: "pcap" | "pcapng") =>
+    `${API_BASE}/captures/${encodeURIComponent(captureId)}/download?format=${format}`,
 };

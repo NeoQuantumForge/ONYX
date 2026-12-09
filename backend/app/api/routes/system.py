@@ -252,6 +252,11 @@ async def trigger_emergency_stop(
     if traffic_svc is not None:
         stopped_generators = await traffic_svc.stop_all_generators()
 
+    capture_svc = getattr(request.app.state, "capture_service", None)
+    stopped_captures = 0
+    if capture_svc is not None:
+        stopped_captures = await capture_svc.stop_all_active(actor=actor)
+
     tor_manager = getattr(request.app.state, "tor_manager", None)
     stopped_deployments = 0
     if tor_manager is not None:
@@ -278,6 +283,7 @@ async def trigger_emergency_stop(
                 "reason": reason,
                 "stopped_jobs": stopped_jobs,
                 "stopped_generators": stopped_generators,
+                "stopped_captures": stopped_captures,
                 "stopped_deployments": stopped_deployments,
                 "labd_connected": labd_notified,
                 "labd_panic": labd_panic_result,

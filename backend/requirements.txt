@@ -10,3 +10,5 @@ alembic>=1.13
 structlog>=24.1
 psutil>=5.9
 PyYAML>=6.0
+python-multipart>=0.0.18
+pyarrow>=18.0

@@ -150,7 +150,7 @@ where marked 🐳 once Docker is installed).
 ## 4. Implementation checklist (high level)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
-- [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [ ] P8 capture & analysis
+- [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [x] P8 capture & analysis
 - [ ] P9 Attack Lab → [ ] P10 Defence Lab → [ ] P11 Research → [ ] P12 Experiments & reports → [ ] P13 refinement
 
 ## 5. Technical risk register

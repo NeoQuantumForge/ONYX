@@ -315,3 +315,55 @@ class MeasurementRecord(Base):
         Index("ix_measurements_run_metric_ts", "run_id", "metric", "ts"),
         Index("ix_measurements_dep_metric_ts", "deployment_id", "metric", "ts"),
     )
+
+
+class CaptureRecord(Base):
+    """Packet capture session or imported PCAP/PCAPNG artefact (TECHNICAL_DESIGN.md §7)."""
+
+    __tablename__ = "captures"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    phase: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    node_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    node_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    node_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    netns: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    interface: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    vantage: Mapped[str] = mapped_column(String(32), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="live")
+    bpf_filter: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    snaplen: Mapped[int] = mapped_column(Integer, nullable=False, default=65535)
+    max_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=268_435_456)
+    max_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=3600)
+    rotate_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    ring_files: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    path: Mapped[str] = mapped_column(String(512), nullable=False)
+    ring_paths: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    parquet_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    format: Mapped[str] = mapped_column(String(16), nullable=False, default="pcapng")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    packets: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    wire_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    wall_start: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    wall_end: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    mono_start: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    mono_end: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="capturing", index=True)
+    conditions_emulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    offloads_disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    iface_counters_start: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    iface_counters_end: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    tor_node_directory: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    analysis_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    original_filename: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_captures_created_at", "created_at"),
+        Index("ix_captures_source_status", "source", "status"),
+    )

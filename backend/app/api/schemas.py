@@ -1003,6 +1003,369 @@ class InterfaceCountersResponse(BaseModel):
     as_of_seq: int
 
 
+# --- Phase 8: Packet Intelligence (Captures, TShark Analysis, Flows, Packets & Timeline) ---
+
+
+class CaptureStartRequest(BaseModel):
+    deployment_id: str | None = None
+    node_id: str
+    vantage: Literal[
+        "client_uplink",
+        "relay_interfaces",
+        "server_uplink",
+        "exit_egress",
+        "bridge_port",
+        "link",
+        "loopback",
+    ] = "client_uplink"
+    run_id: str | None = None
+    phase: str | None = None
+    bpf_filter: str = Field(default="", max_length=512)
+    snaplen: int = Field(default=65535, ge=64, le=262_144)
+    max_bytes: int | None = Field(default=None, ge=65_536, le=4_294_967_296)
+    max_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    rotate_bytes: int | None = Field(default=None, ge=1_048_576, le=1_073_741_824)
+    ring_files: int = Field(default=5, ge=1, le=50)
+
+
+class CaptureValidateFilterRequest(BaseModel):
+    bpf_filter: str = Field(default="", max_length=512)
+
+
+class CaptureValidateFilterResponse(BaseModel):
+    valid: bool
+    bpf_filter: str
+    instructions: int = 0
+
+
+class CaptureSegmentInfo(BaseModel):
+    rel_path: str
+    filename: str
+    size_bytes: int
+    sha256: str | None = None
+
+
+class CaptureRecordResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    run_id: str | None = None
+    phase: str | None = None
+    node_id: str | None = None
+    node_name: str | None = None
+    node_ip: str | None = None
+    netns: str | None = None
+    interface: str | None = None
+    vantage: str
+    source: Literal["live", "imported"]
+    mode: Literal["real", "simulated", "inferred"]
+    bpf_filter: str = ""
+    snaplen: int
+    max_bytes: int
+    max_seconds: int
+    rotate_bytes: int | None = None
+    ring_files: int = 5
+    format: str
+    size_bytes: int = 0
+    packets: int = 0
+    wire_bytes: int = 0
+    sha256: str | None = None
+    ring_paths: list[CaptureSegmentInfo] = Field(default_factory=list)
+    parquet_cached: bool = False
+    wall_start: datetime | None = None
+    wall_end: datetime | None = None
+    mono_start: int | None = None
+    mono_end: int | None = None
+    status: str
+    conditions_emulated: bool = False
+    offloads_disabled: bool = True
+    original_filename: str | None = None
+    live_elapsed_s: float | None = None
+    error: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    as_of_seq: int | None = None
+
+
+class CaptureListResponse(BaseModel):
+    captures: list[CaptureRecordResponse] = Field(default_factory=list)
+    count: int = 0
+    total_stored_bytes: int = 0
+    quota_cap_bytes: int = 0
+    as_of_seq: int
+
+
+class CaptureDeleteResponse(BaseModel):
+    capture_id: str
+    deleted: bool
+    as_of_seq: int
+
+
+class ProtocolHierarchyItem(BaseModel):
+    protocol: str
+    depth: int
+    frames: int
+    bytes: int
+    pct_frames: float
+    pct_bytes: float
+
+
+class SizeHistogramBin(BaseModel):
+    range_label: str
+    min_bytes: int
+    max_bytes: int
+    count: int
+
+
+class SizeHistogramLayer(BaseModel):
+    layer: str
+    count: int
+    min: int | None = None
+    max: int | None = None
+    mean: float | None = None
+    median: float | None = None
+    p95: float | None = None
+    total_bytes: int = 0
+    bins: list[SizeHistogramBin] = Field(default_factory=list)
+    layer_note: str = ""
+
+
+class LatencyDistributionStats(BaseModel):
+    count: int = 0
+    min: float | None = None
+    median: float | None = None
+    mean: float | None = None
+    p95: float | None = None
+    max: float | None = None
+
+
+class CaptureTcpStats(BaseModel):
+    retransmissions: int = 0
+    duplicate_acks: int = 0
+    zero_windows: int = 0
+    ack_rtt_ms: LatencyDistributionStats = Field(default_factory=LatencyDistributionStats)
+
+
+class CaptureVolumeBin(BaseModel):
+    bin_index: int
+    start_epoch: float
+    end_epoch: float
+    timestamp: str
+    total_bytes: int
+    ingress_bytes: int
+    egress_bytes: int
+    packets: int
+    bps: float
+
+
+class CaptureBurstItem(BaseModel):
+    start_epoch: float
+    end_epoch: float
+    duration_ms: float
+    packets: int
+    bytes: int
+
+
+class CaptureTimingStats(BaseModel):
+    duration_s: float = 0.0
+    iat_ms: LatencyDistributionStats = Field(default_factory=LatencyDistributionStats)
+    burst_gap_ms: float = 50.0
+    burst_count: int = 0
+    mean_burst_packets: float = 0.0
+    mean_burst_bytes: float = 0.0
+    mean_burst_duration_ms: float = 0.0
+    max_burst_bytes: int = 0
+    bursts: list[CaptureBurstItem] = Field(default_factory=list)
+
+
+class CaptureCellCountEstimate(BaseModel):
+    mode: Literal["inferred"] = "inferred"
+    cell_size_bytes: int = 514
+    tls_app_data_bytes: int = 0
+    tls_app_data_records: int = 0
+    tls_handshake_records: int = 0
+    estimated_cells: float = 0.0
+    estimated_cells_floor: int = 0
+    error_discussion: str = ""
+
+
+class CaptureCounterComparison(BaseModel):
+    captured_wire_bytes: int
+    captured_packets: int
+    iface_rx_bytes_delta: int
+    iface_tx_bytes_delta: int
+    iface_total_bytes_delta: int
+    iface_total_packets_delta: int
+    abs_diff_bytes: int
+    pct_diff: float
+    within_2pct: bool
+    bpf_filtered: bool
+    note: str
+
+
+class TorChannelMatch(BaseModel):
+    node_id: str
+    node_name: str
+    node_kind: str
+    port: int | None = None
+    port_role: str
+    label: str
+    mode: Literal["real"] = "real"
+
+
+class TorChannelAggregate(TorChannelMatch):
+    packets: int = 0
+    bytes: int = 0
+    tls_record_count: int = 0
+    tls_app_data_bytes: int = 0
+
+
+class CaptureFlowItem(BaseModel):
+    flow_id: str
+    protocol: str
+    src_ip: str
+    src_port: int | None = None
+    dst_ip: str
+    dst_port: int | None = None
+    direction: str
+    packets: int
+    bytes: int
+    tcp_payload_bytes: int = 0
+    tls_record_count: int = 0
+    tls_app_data_bytes: int = 0
+    retransmissions: int = 0
+    start_epoch: float
+    end_epoch: float
+    duration_s: float
+    ws_protocols: list[str] = Field(default_factory=list)
+    tor_channel: TorChannelMatch | None = None
+
+
+class TsharkTcpConversation(BaseModel):
+    endpoint_a: str
+    endpoint_b: str
+    frames_b_to_a: int
+    bytes_b_to_a: int
+    frames_a_to_b: int
+    bytes_a_to_b: int
+    total_frames: int
+    total_bytes: int
+    rel_start_s: float
+    duration_s: float
+
+
+class CaptureSummaryResponse(BaseModel):
+    capture_id: str
+    source: Literal["live", "imported"]
+    vantage: str
+    format: str
+    status: str
+    mode: Literal["real", "simulated", "inferred"]
+    conditions_emulated: bool = False
+    offloads_disabled: bool = True
+    sha256: str | None = None
+    packet_count: int = 0
+    wire_bytes: int = 0
+    first_epoch: float | None = None
+    last_epoch: float | None = None
+    duration_s: float = 0.0
+    parquet_path: str | None = None
+    parquet_rows: int = 0
+    pcapng_comments: list[str] = Field(default_factory=list)
+    input_hashes: list[CaptureSegmentInfo] = Field(default_factory=list)
+    protocol_hierarchy: list[ProtocolHierarchyItem] = Field(default_factory=list)
+    tcp_conversations: list[TsharkTcpConversation] = Field(default_factory=list)
+    flows: list[CaptureFlowItem] = Field(default_factory=list)
+    tor_channels: list[TorChannelAggregate] = Field(default_factory=list)
+    size_histograms: dict[str, SizeHistogramLayer] = Field(default_factory=dict)
+    tcp_stats: CaptureTcpStats = Field(default_factory=CaptureTcpStats)
+    volume_bin_width_s: float = 1.0
+    volume_bins: list[CaptureVolumeBin] = Field(default_factory=list)
+    timing: CaptureTimingStats = Field(default_factory=CaptureTimingStats)
+    cell_count_estimate: CaptureCellCountEstimate = Field(default_factory=CaptureCellCountEstimate)
+    counter_comparison: CaptureCounterComparison | None = None
+    observability_note: str = ""
+    as_of_seq: int
+
+
+class CaptureFlowsResponse(BaseModel):
+    capture_id: str
+    flows: list[CaptureFlowItem] = Field(default_factory=list)
+    tcp_conversations: list[TsharkTcpConversation] = Field(default_factory=list)
+    tor_channels: list[TorChannelAggregate] = Field(default_factory=list)
+    flow_count: int = 0
+    channel_count: int = 0
+    as_of_seq: int
+
+
+class CapturePacketRow(BaseModel):
+    frame_number: int
+    time_epoch: float
+    frame_len: int
+    cap_len: int
+    frame_protocols: str = ""
+    ip_src: str = ""
+    ip_dst: str = ""
+    ip_proto: str = ""
+    ip_len: int | None = None
+    tcp_srcport: int | None = None
+    tcp_dstport: int | None = None
+    udp_srcport: int | None = None
+    udp_dstport: int | None = None
+    tcp_len: int | None = None
+    tcp_flags: str = ""
+    tcp_retransmission: bool = False
+    tcp_duplicate_ack: bool = False
+    tcp_zero_window: bool = False
+    tcp_ack_rtt_ms: float | None = None
+    tls_record_lengths: list[int] = Field(default_factory=list)
+    tls_record_types: list[int] = Field(default_factory=list)
+    tls_record_count: int = 0
+    tls_app_data_bytes: int = 0
+    protocol: str = ""
+    info: str = ""
+
+
+class CapturePacketsResponse(BaseModel):
+    capture_id: str
+    offset: int
+    limit: int
+    total: int
+    filtered: bool = False
+    display_filter: str = ""
+    source: str
+    packets: list[CapturePacketRow] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class CaptureTimelineOverlayEvent(BaseModel):
+    seq: int
+    event_id: str
+    event_type: str
+    category: str
+    severity: str
+    mode: str
+    timestamp: str
+    mono_ns: int
+    subject: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class CaptureTimelineResponse(BaseModel):
+    capture_id: str
+    deployment_id: str | None = None
+    vantage: str
+    bin_width_s: float
+    wall_start: str | None = None
+    wall_end: str | None = None
+    mono_start: int | None = None
+    mono_end: int | None = None
+    host_clock_synchronized: bool = False
+    sync_note: str = ""
+    volume_bins: list[CaptureVolumeBin] = Field(default_factory=list)
+    overlay_events: list[CaptureTimelineOverlayEvent] = Field(default_factory=list)
+    as_of_seq: int
+
+
 __all__ = [
     "AdmissionBudget",
     "AuditTorrcRequest",

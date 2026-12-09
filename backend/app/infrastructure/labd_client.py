@@ -319,3 +319,55 @@ class LabdClient:
             {"node_rel_dir": node_rel_dir, "artifact": artifact},
             timeout_s=5.0,
         )
+
+    async def cap_validate_filter(self, bpf_filter: str) -> dict[str, Any]:
+        return await self.call(
+            "cap.validate_filter",
+            {"bpf_filter": bpf_filter},
+            timeout_s=8.0,
+        )
+
+    async def cap_start(
+        self,
+        *,
+        deployment_id: str,
+        capture_id: str,
+        ns: str,
+        iface: str,
+        rel_dir: str,
+        bpf_filter: str = "",
+        snaplen: int = 256,
+        max_bytes: int = 268_435_456,
+        max_seconds: int = 3600,
+        rotate_bytes: int | None = None,
+        ring_files: int = 5,
+        capture_comment: str = "",
+        prefer_tool: str = "auto",
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "deployment_id": deployment_id,
+            "capture_id": capture_id,
+            "ns": ns,
+            "iface": iface,
+            "rel_dir": rel_dir,
+            "bpf_filter": bpf_filter,
+            "snaplen": snaplen,
+            "max_bytes": max_bytes,
+            "max_seconds": max_seconds,
+            "ring_files": ring_files,
+            "capture_comment": capture_comment,
+            "prefer_tool": prefer_tool,
+        }
+        if rotate_bytes is not None:
+            params["rotate_bytes"] = rotate_bytes
+        return await self.call("cap.start", params, timeout_s=15.0)
+
+    async def cap_stop(self, capture_id: str, timeout_s: float = 5.0) -> dict[str, Any]:
+        return await self.call(
+            "cap.stop",
+            {"capture_id": capture_id, "timeout_s": timeout_s},
+            timeout_s=timeout_s + 10.0,
+        )
+
+    async def cap_status(self, capture_id: str) -> dict[str, Any]:
+        return await self.call("cap.status", {"capture_id": capture_id}, timeout_s=5.0)

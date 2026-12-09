@@ -9,6 +9,7 @@ import sys
 
 PR_CAPBSET_DROP = 24
 PR_SET_NO_NEW_PRIVS = 38
+CAP_NET_RAW = 13
 _LINUX_CAPABILITY_VERSION_3 = 0x20080522
 
 
@@ -24,7 +25,7 @@ class _CapData(ctypes.Structure):
     ]
 
 
-def drop_all_capabilities_and_exec(argv: list[str]) -> None:
+def drop_capabilities_and_exec(argv: list[str], *, keep_net_raw: bool = False) -> None:
     if not argv:
         raise SystemExit("capdrop_exec requires target executable and args")
 
@@ -38,9 +39,16 @@ def drop_all_capabilities_and_exec(argv: list[str]) -> None:
 
     libc = ctypes.CDLL("libc.so.6", use_errno=True)
     for cap in range(64):
+        if keep_net_raw and cap == CAP_NET_RAW:
+            continue
         libc.prctl(PR_CAPBSET_DROP, cap, 0, 0, 0)
     hdr = _CapHeader(_LINUX_CAPABILITY_VERSION_3, 0)
     data = (_CapData * 2)()
+    if keep_net_raw:
+        mask = 1 << CAP_NET_RAW
+        data[0].effective = mask
+        data[0].permitted = mask
+        data[0].inheritable = 0
     rc = libc.capset(ctypes.byref(hdr), ctypes.byref(data))
     if rc != 0:
         raise OSError(ctypes.get_errno(), "capset failed while dropping child capabilities")
@@ -49,5 +57,14 @@ def drop_all_capabilities_and_exec(argv: list[str]) -> None:
     os.execv(argv[0], argv)  # noqa: S606
 
 
+def drop_all_capabilities_and_exec(argv: list[str]) -> None:
+    drop_capabilities_and_exec(argv, keep_net_raw=False)
+
+
 if __name__ == "__main__":
-    drop_all_capabilities_and_exec(sys.argv[1:])
+    args = sys.argv[1:]
+    keep_raw = False
+    if args and args[0] == "--keep-net-raw":
+        keep_raw = True
+        args = args[1:]
+    drop_capabilities_and_exec(args, keep_net_raw=keep_raw)

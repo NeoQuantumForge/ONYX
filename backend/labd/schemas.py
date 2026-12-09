@@ -14,6 +14,7 @@ BRIDGE_NAME_PATTERN = re.compile(r"^oxbr[a-z0-9]{1,11}$")
 DEPLOYMENT_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,48}$")
 PARTITION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 PROC_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_.:-]{2,64}$")
+CAPTURE_ID_PATTERN = re.compile(r"^cap_[a-zA-Z0-9_-]{4,44}$")
 
 DEFAULT_LAB_CIDR = "10.66.0.0/16"
 
@@ -415,6 +416,79 @@ class ProcReadTorArtifactParams(_StrictModel):
         return v
 
 
+def validate_bpf_text(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) > 512:
+        raise ValueError("BPF capture filter must be <= 512 characters.")
+    for ch in cleaned:
+        if ord(ch) < 32 or ord(ch) > 126:
+            raise ValueError("BPF capture filter may contain printable ASCII characters only.")
+    return cleaned
+
+
+class CapValidateFilterParams(_StrictModel):
+    bpf_filter: str = Field(default="", max_length=512)
+
+    @field_validator("bpf_filter")
+    @classmethod
+    def _v_bpf(cls, v: str) -> str:
+        return validate_bpf_text(v)
+
+
+class CapStartParams(_StrictModel):
+    deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
+    capture_id: str = Field(pattern=CAPTURE_ID_PATTERN.pattern)
+    ns: str
+    iface: str
+    rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{2,96}$")
+    bpf_filter: str = Field(default="", max_length=512)
+    snaplen: int = Field(default=256, ge=64, le=262_144)
+    max_bytes: int = Field(default=268_435_456, ge=65_536, le=4_294_967_296)
+    max_seconds: int = Field(default=3600, ge=1, le=86_400)
+    rotate_bytes: int | None = Field(default=None, ge=1_048_576, le=1_073_741_824)
+    ring_files: int = Field(default=5, ge=1, le=50)
+    capture_comment: str = Field(default="", max_length=2048)
+    prefer_tool: Literal["auto", "dumpcap", "tcpdump"] = "auto"
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+    @field_validator("iface")
+    @classmethod
+    def _v_if(cls, v: str) -> str:
+        return validate_iface_name(v)
+
+    @field_validator("rel_dir")
+    @classmethod
+    def _v_rel_dir(cls, v: str) -> str:
+        if ".." in v or v.startswith("/"):
+            raise ValueError("rel_dir must be a safe relative path without '..'.")
+        return v
+
+    @field_validator("bpf_filter")
+    @classmethod
+    def _v_bpf(cls, v: str) -> str:
+        return validate_bpf_text(v)
+
+    @field_validator("capture_comment")
+    @classmethod
+    def _v_comment(cls, v: str) -> str:
+        if "\x00" in v:
+            raise ValueError("capture_comment must not contain NUL bytes.")
+        return v
+
+
+class CapStopParams(_StrictModel):
+    capture_id: str = Field(pattern=CAPTURE_ID_PATTERN.pattern)
+    timeout_s: float = Field(default=5.0, ge=0.5, le=30.0)
+
+
+class CapStatusParams(_StrictModel):
+    capture_id: str = Field(pattern=CAPTURE_ID_PATTERN.pattern)
+
+
 class RpcRequest(_StrictModel):
     id: str = Field(min_length=1, max_length=64)
     method: str = Field(min_length=3, max_length=64)
@@ -461,4 +535,8 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "proc.stop": ProcStopParams,
     "proc.status": ProcStatusParams,
     "proc.read_tor_artifact": ProcReadTorArtifactParams,
+    "cap.validate_filter": CapValidateFilterParams,
+    "cap.start": CapStartParams,
+    "cap.stop": CapStopParams,
+    "cap.status": CapStatusParams,
 }

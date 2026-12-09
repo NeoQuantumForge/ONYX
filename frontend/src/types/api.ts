@@ -136,6 +136,35 @@ export type MeasurementsListResponse = Schema["MeasurementsListResponse"];
 export type InterfaceCounterItem = Schema["InterfaceCounterItem"];
 export type InterfaceCountersResponse = Schema["InterfaceCountersResponse"];
 
+// Phase 8: Packet Intelligence (Captures, TShark Analysis, Flows, Packets & Timeline)
+export type CaptureStartRequest = Schema["CaptureStartRequest"];
+export type CaptureValidateFilterRequest = Schema["CaptureValidateFilterRequest"];
+export type CaptureValidateFilterResponse = Schema["CaptureValidateFilterResponse"];
+export type CaptureSegmentInfo = Schema["CaptureSegmentInfo"];
+export type CaptureRecordResponse = Schema["CaptureRecordResponse"];
+export type CaptureListResponse = Schema["CaptureListResponse"];
+export type CaptureDeleteResponse = Schema["CaptureDeleteResponse"];
+export type ProtocolHierarchyItem = Schema["ProtocolHierarchyItem"];
+export type SizeHistogramBin = Schema["SizeHistogramBin"];
+export type SizeHistogramLayer = Schema["SizeHistogramLayer"];
+export type LatencyDistributionStats = Schema["LatencyDistributionStats"];
+export type CaptureTcpStats = Schema["CaptureTcpStats"];
+export type CaptureVolumeBin = Schema["CaptureVolumeBin"];
+export type CaptureBurstItem = Schema["CaptureBurstItem"];
+export type CaptureTimingStats = Schema["CaptureTimingStats"];
+export type CaptureCellCountEstimate = Schema["CaptureCellCountEstimate"];
+export type CaptureCounterComparison = Schema["CaptureCounterComparison"];
+export type TorChannelMatch = Schema["TorChannelMatch"];
+export type TorChannelAggregate = Schema["TorChannelAggregate"];
+export type CaptureFlowItem = Schema["CaptureFlowItem"];
+export type TsharkTcpConversation = Schema["TsharkTcpConversation"];
+export type CaptureSummaryResponse = Schema["CaptureSummaryResponse"];
+export type CaptureFlowsResponse = Schema["CaptureFlowsResponse"];
+export type CapturePacketRow = Schema["CapturePacketRow"];
+export type CapturePacketsResponse = Schema["CapturePacketsResponse"];
+export type CaptureTimelineOverlayEvent = Schema["CaptureTimelineOverlayEvent"];
+export type CaptureTimelineResponse = Schema["CaptureTimelineResponse"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

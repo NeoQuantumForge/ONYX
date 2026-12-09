@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
 from app.api.routes import auth as auth_routes
+from app.api.routes import captures as captures_routes
 from app.api.routes import deployments as deployments_routes
 from app.api.routes import emulation as emulation_routes
 from app.api.routes import events as events_routes
@@ -23,6 +24,7 @@ from app.api.routes import topologies as topologies_routes
 from app.api.routes import tor as tor_routes
 from app.api.routes import traffic as traffic_routes
 from app.api.websocket import hub as ws_hub
+from app.capture.service import CaptureService
 from app.core.config import ResourceProfile, Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.events import EventBus
@@ -103,6 +105,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tor_manager=tor_manager,
             labd_client=labd_client,
         )
+        capture_service = CaptureService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            sampler=sampler,
+            tor_manager=tor_manager,
+            labd_client=labd_client,
+            emulation_service=emulation_service,
+        )
 
         application.state.settings = cfg
         application.state.runtime_fstype = runtime_fstype
@@ -116,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.tor_manager = tor_manager
         application.state.emulation_service = emulation_service
         application.state.traffic_service = traffic_service
+        application.state.capture_service = capture_service
 
         await bus.publish(
             event_type="system.startup",
@@ -144,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await traffic_service.stop_all_generators()
+            await capture_service.stop_all_active(actor="shutdown")
             await tor_manager.shutdown_all()
             await sampler.stop()
             await jobs.stop()
@@ -173,7 +186,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", CSRF_HEADER_NAME, "If-Match", "X-Request-ID"],
-        expose_headers=["ETag", "X-ONYX-Document-SHA256", "X-Request-ID"],
+        expose_headers=["ETag", "X-ONYX-Document-SHA256", "X-ONYX-Artifact-SHA256", "X-Request-ID"],
     )
 
     @application.middleware("http")
@@ -199,6 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(protocols_routes.router, prefix="/api/v1")
     application.include_router(emulation_routes.router, prefix="/api/v1")
     application.include_router(traffic_routes.router, prefix="/api/v1")
+    application.include_router(captures_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application
