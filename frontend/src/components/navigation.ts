@@ -140,10 +140,10 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Performance Laboratory",
     group: "Packet & Analytics",
     phase: 7,
-    implemented: false,
+    implemented: true,
     requiredCapability: "traffic_emulation",
     summary:
-      "Kernel network emulation (routed namespaces, htb/netem, nftables partitions) and active RTT/goodput probes.",
+      "Kernel network emulation (routed namespaces, htb/netem/tbf, nftables partitions) and active RTT/goodput probes.",
   },
   {
     id: "experiment-builder",

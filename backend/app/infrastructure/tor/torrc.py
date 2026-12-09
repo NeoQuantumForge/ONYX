@@ -247,8 +247,10 @@ def render_torrc(
     lab_server_ports: list[int],
     lab_cidr: str,
     backend: Literal["loopback", "namespaced"] = "loopback",
+    lab_server_endpoints: list[tuple[str, int]] | None = None,
     obfs4_binary_path: str | None = None,
     client_bridge_lines: list[str] | None = None,
+    onion_target_host: str | None = None,
     onion_target_port: int | None = None,
     is_relay_node: bool = False,
 ) -> str:
@@ -263,30 +265,50 @@ def render_torrc(
             http_status=500,
         )
 
+    control_socket_line = (
+        f"ControlSocket {plan.control_socket} GroupWritable"
+        if backend == "namespaced"
+        else f"ControlSocket {plan.control_socket}"
+    )
+    cookie_path = plan.control_socket.parent / "cookie"
+
     lines: list[str] = [
         f"# ONYX Generated Private Tor Configuration — node={node.name} ({node.kind.value})",
         f"# Backend: {backend} | Isolation: {'process_only' if backend == 'loopback' else 'namespaced'}",
         "TestingTorNetwork 1",
         f"DataDirectory {plan.data_dir}",
-        f"ControlSocket {plan.control_socket}",
+        control_socket_line,
         "CookieAuthentication 1",
-        "SafeLogging 1",
-        "RunAsDaemon 0",
-        f"PidFile {plan.pid_file}",
-        f"Log notice file {plan.log_file}",
-        "ShutdownWaitLength 0",
-        "TestingServerDownloadInitialDelay 0",
-        "TestingClientDownloadInitialDelay 0",
-        "TestingServerConsensusDownloadInitialDelay 0",
-        "TestingClientConsensusDownloadInitialDelay 0",
-        "TestingBridgeBootstrapDownloadInitialDelay 0",
-        "TestingClientMaxIntervalWithoutRequest 5",
-        "TestingDirConnectionMaxStall 30",
-        "EnforceDistinctSubnets 0",
-        "UseDefaultFallbackDirs 0",
-        "",
-        "# Private Lab Directory Authorities (ONYX-generated; public authorities forbidden)",
     ]
+    if backend == "namespaced":
+        lines.extend(
+            [
+                "DataDirectoryGroupReadable 1",
+                "ControlSocketsGroupWritable 1",
+                f"CookieAuthFile {cookie_path}",
+                "CookieAuthFileGroupReadable 1",
+            ]
+        )
+    lines.extend(
+        [
+            "SafeLogging 1",
+            "RunAsDaemon 0",
+            f"PidFile {plan.pid_file}",
+            f"Log notice file {plan.log_file}",
+            "ShutdownWaitLength 0",
+            "TestingServerDownloadInitialDelay 0",
+            "TestingClientDownloadInitialDelay 0",
+            "TestingServerConsensusDownloadInitialDelay 0",
+            "TestingClientConsensusDownloadInitialDelay 0",
+            "TestingBridgeBootstrapDownloadInitialDelay 0",
+            "TestingClientMaxIntervalWithoutRequest 5",
+            "TestingDirConnectionMaxStall 30",
+            "EnforceDistinctSubnets 0",
+            "UseDefaultFallbackDirs 0",
+            "",
+            "# Private Lab Directory Authorities (ONYX-generated; public authorities forbidden)",
+        ]
+    )
 
     for auth in authorities:
         lines.append(
@@ -355,8 +377,8 @@ def render_torrc(
         if is_exit:
             lines.append("ExitRelay 1")
             lines.append("ExitPolicyRejectPrivate 0")
+            lines.append("ExitPolicyRejectLocalInterfaces 0")
             if backend == "loopback":
-                lines.append("ExitPolicyRejectLocalInterfaces 0")
                 unique_ports = sorted(set(lab_server_ports))
                 if unique_ports:
                     for port in unique_ports:
@@ -364,6 +386,8 @@ def render_torrc(
                 else:
                     lines.append("ExitPolicy accept 127.0.0.1:8080")
             else:
+                for srv_host, srv_port in sorted(set(lab_server_endpoints or [])):
+                    lines.append(f"ExitPolicy accept {srv_host}/32:{srv_port}")
                 lines.append(f"ExitPolicy accept {lab_cidr}:*")
             lines.append("ExitPolicy reject *:*")
         else:
@@ -454,6 +478,7 @@ def render_torrc(
         if plan.hs_dir is None:
             raise OnyxError("TORRC_ERROR", "Onion service plan is missing HiddenServiceDir.", http_status=500)
         virtual_port = int(cfg.get("virtual_port", 80))
+        target_host = onion_target_host or plan.address
         target_port = onion_target_port or int(cfg.get("target_port", 8080))
         lines.extend(
             [
@@ -462,9 +487,11 @@ def render_torrc(
                 "ClientOnly 1",
                 f"HiddenServiceDir {plan.hs_dir}",
                 "HiddenServiceVersion 3",
-                f"HiddenServicePort {virtual_port} {plan.address}:{target_port}",
+                f"HiddenServicePort {virtual_port} {target_host}:{target_port}",
             ]
         )
+        if backend == "namespaced":
+            lines.append("HiddenServiceDirGroupReadable 1")
         if cfg.get("pow_defense_enabled"):
             lines.append("HiddenServicePoWDefensesEnabled 1")
 

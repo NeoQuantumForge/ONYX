@@ -6,6 +6,7 @@ import { EventTimelinePage } from "./pages/EventTimelinePage";
 import { GlobeModePage } from "./pages/GlobeModePage";
 import { NetworkArchitectPage } from "./pages/NetworkArchitectPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PerformanceLaboratoryPage } from "./pages/PerformanceLaboratoryPage";
 import { PhaseGatePage } from "./pages/PhaseGatePage";
 import { ProtocolLaboratoryPage } from "./pages/ProtocolLaboratoryPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -60,6 +61,7 @@ export function App() {
       {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
       {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
       {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
+      {activeSection === "performance-laboratory" && <PerformanceLaboratoryPage />}
       {activeSection === "event-timeline" && <EventTimelinePage />}
       {activeSection === "settings" && <SettingsPage />}
       {!currentMeta.implemented && (

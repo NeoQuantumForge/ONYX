@@ -40,6 +40,7 @@ function formatBytes(bytes: number): string {
 
 export function TorInfrastructurePage() {
   const auth = useSystemStore((s) => s.auth);
+  const capabilities = useSystemStore((s) => s.capabilities);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
@@ -64,9 +65,14 @@ export function TorInfrastructurePage() {
   const runSocksProbe = useTorStore((s) => s.runSocksProbe);
   const clearError = useTorStore((s) => s.clearError);
 
-  const loopbackTopologies = useMemo(
-    () => topologies.filter((t) => t.tor_backend === "loopback"),
-    [topologies]
+  const deployableTopologies = useMemo(
+    () =>
+      topologies.filter(
+        (t) =>
+          t.tor_backend === "loopback" ||
+          (t.tor_backend === "namespaced" && Boolean(capabilities?.features?.namespaced_tor?.available))
+      ),
+    [topologies, capabilities]
   );
 
   const [selectedTopoId, setSelectedTopoId] = useState<string>("");
@@ -85,9 +91,14 @@ export function TorInfrastructurePage() {
 
   const effectiveSelectedTopoId =
     selectedTopoId ||
-    (activeTopology && activeTopology.tor_backend === "loopback"
+    (activeTopology && deployableTopologies.some((t) => t.id === activeTopology.id)
       ? activeTopology.id
-      : loopbackTopologies[0]?.id ?? "");
+      : deployableTopologies[0]?.id ?? "");
+
+  const selectedTopoMeta = useMemo(
+    () => deployableTopologies.find((t) => t.id === effectiveSelectedTopoId) ?? null,
+    [deployableTopologies, effectiveSelectedTopoId]
+  );
 
   // Live poll while a deployment is active
   useEffect(() => {
@@ -108,7 +119,7 @@ export function TorInfrastructurePage() {
     return true;
   };
 
-  const handleCreatePreset = async (presetId: "lab-min" | "lab-small") => {
+  const handleCreatePreset = async (presetId: "lab-min" | "lab-small" | "lab-min-ns" | "lab-small-ns") => {
     if (!requireAuth()) return;
     setPresetBusy(presetId);
     setLocalBanner(null);
@@ -119,7 +130,7 @@ export function TorInfrastructurePage() {
       await loadTopology(created.topology.id);
       setSelectedTopoId(created.topology.id);
       setLocalBanner(
-        `Created loopback topology '${created.topology.name}' (${(created.topology.nodes ?? []).length} nodes).`
+        `Created ${created.topology.tor_backend} topology '${created.topology.name}' (${(created.topology.nodes ?? []).length} nodes).`
       );
     } catch (err) {
       setLocalBanner(err instanceof Error ? err.message : "Failed to create preset");
@@ -135,7 +146,9 @@ export function TorInfrastructurePage() {
     clearError();
     try {
       const dep = await deployTopology(effectiveSelectedTopoId);
-      setLocalBanner(`Deployment ${dep.id} started (loopback, process-level isolation).`);
+      setLocalBanner(
+        `Deployment ${dep.id} started (${dep.tor_backend}, ${dep.isolation_level} isolation).`
+      );
     } catch {
       // error is surfaced in torStore.error
     }
@@ -223,7 +236,33 @@ export function TorInfrastructurePage() {
             onClick={() => void handleCreatePreset("lab-small")}
             className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-onyx-accent disabled:opacity-50"
           >
-            {presetBusy === "lab-small" ? "Creating…" : "+ Preset: lab-small (Research)"}
+            {presetBusy === "lab-small" ? "Creating…" : "+ Preset: lab-small (Loopback)"}
+          </button>
+          <button
+            type="button"
+            disabled={presetBusy !== null || !capabilities?.features?.namespaced_tor?.available}
+            title={
+              capabilities?.features?.namespaced_tor?.available
+                ? "Create Linux netns lab-min topology"
+                : capabilities?.features?.namespaced_tor?.remedy ?? "Requires onyx-labd"
+            }
+            onClick={() => void handleCreatePreset("lab-min-ns")}
+            className="rounded border border-cyan-700/70 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-200 hover:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {presetBusy === "lab-min-ns" ? "Creating…" : "+ Preset: lab-min (Namespaced)"}
+          </button>
+          <button
+            type="button"
+            disabled={presetBusy !== null || !capabilities?.features?.namespaced_tor?.available}
+            title={
+              capabilities?.features?.namespaced_tor?.available
+                ? "Create Linux netns lab-small topology"
+                : capabilities?.features?.namespaced_tor?.remedy ?? "Requires onyx-labd"
+            }
+            onClick={() => void handleCreatePreset("lab-small-ns")}
+            className="rounded border border-cyan-700/70 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-200 hover:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {presetBusy === "lab-small-ns" ? "Creating…" : "+ Preset: lab-small (Namespaced)"}
           </button>
           <button
             type="button"
@@ -259,8 +298,8 @@ export function TorInfrastructurePage() {
 
       {/* Deployment Controls + Active Summary */}
       <Panel
-        title="Loopback Deployment Control"
-        subtitle="Phase 6 executes real Tor daemons on 127.0.0.1 with strict lab-only DirAuthority and ExitPolicy isolation."
+        title="Tor Network Deployment Control"
+        subtitle="Deploy private TestingTorNetwork topologies on loopback (process-only) or Linux namespaces via onyx-labd (full tc/netem & egress lockdown)."
         mode="real"
         source="/api/v1/deployments"
         actions={
@@ -276,7 +315,7 @@ export function TorInfrastructurePage() {
               htmlFor="tor-deploy-topo-select"
               className="block text-[11px] font-medium text-slate-400"
             >
-              Loopback Topology
+              Target Topology ({capabilities?.labd_reachable ? "Loopback & Namespaced" : "Loopback — start onyx-labd for Namespaced"})
             </label>
             <select
               id="tor-deploy-topo-select"
@@ -284,12 +323,12 @@ export function TorInfrastructurePage() {
               onChange={(e) => setSelectedTopoId(e.target.value)}
               className="mt-1 w-full rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs text-slate-100"
             >
-              {loopbackTopologies.length === 0 && (
-                <option value="">No loopback topologies — create a preset above</option>
+              {deployableTopologies.length === 0 && (
+                <option value="">No deployable topologies — create a preset above</option>
               )}
-              {loopbackTopologies.map((topo) => (
+              {deployableTopologies.map((topo) => (
                 <option key={topo.id} value={topo.id}>
-                  {topo.name} (v{topo.version} · {topo.node_count} nodes · {topo.lab_cidr})
+                  [{topo.tor_backend.toUpperCase()}] {topo.name} (v{topo.version} · {topo.node_count} nodes · {topo.lab_cidr})
                 </option>
               ))}
             </select>
@@ -301,7 +340,11 @@ export function TorInfrastructurePage() {
             onClick={() => void handleDeploy()}
             className="rounded bg-onyx-accent px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-40"
           >
-            {busyAction === "deploy" ? "Deploying…" : "Deploy Loopback Tor"}
+            {busyAction === "deploy"
+              ? "Deploying…"
+              : selectedTopoMeta?.tor_backend === "namespaced"
+                ? "Deploy Namespaced Tor"
+                : "Deploy Loopback Tor"}
           </button>
 
           {activeDeployment &&
@@ -324,7 +367,11 @@ export function TorInfrastructurePage() {
               <MetricTile
                 label="Deployment Status"
                 value={activeDeployment.status.toUpperCase()}
-                subtitle={`Isolation: ${activeDeployment.isolation_level} (process-level)`}
+                subtitle={
+                  activeDeployment.isolation_level === "namespaced"
+                    ? "Isolation: namespaced (netns + nftables)"
+                    : `Isolation: ${activeDeployment.isolation_level} (process-level)`
+                }
                 mode="real"
                 source="/api/v1/deployments/{id}"
               />
@@ -365,7 +412,11 @@ export function TorInfrastructurePage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-onyx-border/70 bg-onyx-surface/70 px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge variant="warning" label="PROCESS-LEVEL ISOLATION ONLY (LOOPBACK)" />
+                {activeDeployment.isolation_level === "namespaced" ? (
+                  <StatusBadge variant="ok" label="LINUX NETNS ISOLATION (NFTABLES LOCKED)" />
+                ) : (
+                  <StatusBadge variant="warning" label="PROCESS-LEVEL ISOLATION ONLY (LOOPBACK)" />
+                )}
                 {activeOnionNodes.map((hs) => (
                   <span key={hs.node_id} className="font-mono text-[11px] text-purple-300">
                     {hs.node_name}: {hs.onion_address ?? "generating .onion…"}

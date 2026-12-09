@@ -18,6 +18,8 @@ from app.api.schemas import (
     EventBusDiagnostics,
     HealthResponse,
     JobRunnerDiagnostics,
+    LabdSelfTestResponse,
+    LabdStatusResponse,
     PanicResponse,
     ProfileUpdateResponse,
     ResourceSnapshotResponse,
@@ -184,23 +186,86 @@ async def update_profile(
     )
 
 
+@router.get("/labd", response_model=LabdStatusResponse)
+async def get_labd_status(request: Request) -> LabdStatusResponse:
+    """Inspect live onyx-labd RPC reachability, capabilities, binary hashes, and resource inventory."""
+    settings: Settings = request.app.state.settings
+    bus: EventBus = request.app.state.bus
+    labd_client = getattr(request.app.state, "labd_client", None)
+    seq = await bus.latest_seq()
+    sock = str(settings.resolved_labd_socket)
+    if labd_client is None or not labd_client.is_socket_present():
+        return LabdStatusResponse(
+            reachable=False,
+            socket=sock,
+            error="onyx-labd socket not present",
+            as_of_seq=seq,
+        )
+    try:
+        info = await labd_client.info()
+        inv = await labd_client.inventory()
+        return LabdStatusResponse(
+            reachable=True,
+            socket=sock,
+            info=info,
+            inventory=inv,
+            as_of_seq=seq,
+        )
+    except Exception as exc:
+        return LabdStatusResponse(
+            reachable=False,
+            socket=sock,
+            error=str(exc),
+            as_of_seq=seq,
+        )
+
+
+@router.post("/labd/self-test", response_model=LabdSelfTestResponse)
+async def run_labd_self_test(
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> LabdSelfTestResponse:
+    """Run onyx-labd Preflight Check #4 (ephemeral ns, bridge/veth, tc netem read-back, nftables)."""
+    _ = actor
+    labd_client = request.app.state.labd_client
+    bus: EventBus = request.app.state.bus
+    res = await labd_client.self_test()
+    seq = await bus.latest_seq()
+    return LabdSelfTestResponse(**res, as_of_seq=seq)
+
+
 @router.post("/panic", response_model=PanicResponse)
 async def trigger_emergency_stop(
     request: Request,
     body: PanicRequest | None = None,
     actor: str = Depends(require_operator),
 ) -> PanicResponse:
-    """Emergency stop: cancels active background jobs and (Phase 7+) triggers labd panic cleanup."""
+    """Emergency stop: cancels active jobs, stops traffic generators & deployments, and invokes labd panic."""
     db: DatabaseManager = request.app.state.db
     bus: EventBus = request.app.state.bus
     jobs: JobRunner = request.app.state.jobs
     reason = body.reason if body is not None else "Operator triggered emergency stop"
 
     stopped_jobs = await jobs.cancel_all()
+    traffic_svc = getattr(request.app.state, "traffic_service", None)
+    stopped_generators = 0
+    if traffic_svc is not None:
+        stopped_generators = await traffic_svc.stop_all_generators()
+
     tor_manager = getattr(request.app.state, "tor_manager", None)
     stopped_deployments = 0
     if tor_manager is not None:
         stopped_deployments = await tor_manager.shutdown_all()
+
+    labd_client = getattr(request.app.state, "labd_client", None)
+    labd_notified = False
+    labd_panic_result: dict[str, object] | None = None
+    if labd_client is not None and labd_client.is_socket_present():
+        try:
+            labd_panic_result = await labd_client.panic(reason)
+            labd_notified = True
+        except Exception:
+            labd_notified = False
 
     async with db.write_session() as session:
         await AuditRepository.record(
@@ -212,8 +277,10 @@ async def trigger_emergency_stop(
             details={
                 "reason": reason,
                 "stopped_jobs": stopped_jobs,
+                "stopped_generators": stopped_generators,
                 "stopped_deployments": stopped_deployments,
-                "labd_connected": False,
+                "labd_connected": labd_notified,
+                "labd_panic": labd_panic_result,
             },
         )
         envelope = await bus.stage_in_tx(
@@ -223,7 +290,9 @@ async def trigger_emergency_stop(
                 "actor": actor,
                 "reason": reason,
                 "stopped_jobs": stopped_jobs,
+                "stopped_generators": stopped_generators,
                 "stopped_deployments": stopped_deployments,
+                "labd_notified": labd_notified,
             },
             source="api.system",
             mode=Mode.REAL,
@@ -233,7 +302,7 @@ async def trigger_emergency_stop(
     return PanicResponse(
         status="halted",
         stopped_jobs=stopped_jobs,
-        labd_notified=False,
+        labd_notified=labd_notified,
         event_seq=envelope.seq,
         as_of_seq=envelope.seq,
     )

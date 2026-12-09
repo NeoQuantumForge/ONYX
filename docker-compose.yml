@@ -15,6 +15,8 @@ services:
       ONYX_PORT: 8000
       ONYX_ALLOW_REMOTE: "true"
       ONYX_RUNTIME_DIR: /run/onyx
+      ONYX_LAB_RUNTIME_DIR: /run/onyx-lab
+      ONYX_LABD_SOCKET: /run/onyx-lab/labd.sock
       ONYX_DATA_DIR: /data
       ONYX_CAPTURE_DIR: /captures
       ONYX_REPORT_DIR: /reports
@@ -27,6 +29,7 @@ services:
     volumes:
       - onyx-db:/data
       - onyx-run:/run/onyx
+      - onyx-lab:/run/onyx-lab
       - ./captures:/captures
       - ./reports:/reports
       - ./logs:/logs
@@ -73,13 +76,16 @@ services:
       args:
         ONYX_UID: ${ONYX_UID:-1000}
         ONYX_GID: ${ONYX_GID:-1000}
+    user: "0:${ONYX_GID:-1000}"
     environment:
-      ONYX_RUNTIME_DIR: /run/onyx
+      ONYX_RUNTIME_DIR: /run/onyx-lab
+      ONYX_LAB_RUNTIME_DIR: /run/onyx-lab
+      ONYX_LABD_SOCKET: /run/onyx-lab/labd.sock
       ONYX_LOG_DIR: /logs
       ONYX_LAB_UID: ${ONYX_UID:-1000}
       ONYX_LAB_GID: ${ONYX_GID:-1000}
     volumes:
-      - onyx-run:/run/onyx
+      - onyx-lab:/run/onyx-lab
       - ./captures:/captures
       - ./logs:/logs
     network_mode: none
@@ -94,12 +100,13 @@ services:
     tmpfs:
       - /tmp:size=128m,mode=1777
     stop_grace_period: 30s
-    mem_limit: 512m
+    mem_limit: 1536m
     restart: unless-stopped
 
 volumes:
   onyx-db:
   onyx-run:
+  onyx-lab:
 
 networks:
   onyx-control:

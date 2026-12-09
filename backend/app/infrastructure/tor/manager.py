@@ -1,9 +1,10 @@
-"""Tor Deployment Manager — orchestrates Phase 6 Loopback private Tor networks end to end."""
+"""Tor Deployment Manager — orchestrates Phase 6 Loopback and Phase 7 Namespaced private Tor networks."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import os
 import re
 import shutil
@@ -11,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from app.core.config import PROFILE_GUIDANCE, Settings
 from app.core.errors import CapabilityUnavailableError, NotFoundError, OnyxError
@@ -23,10 +24,17 @@ from app.database.engine import DatabaseManager
 from app.database.repositories.deployments import DeploymentRepository
 from app.database.repositories.system import AuditRepository
 from app.database.repositories.topologies import TopologyRepository
+from app.experiments.preflight import run_post_deploy_containment_check, run_preflight_checks
 from app.infrastructure.capabilities import inspect_capabilities
 from app.infrastructure.chutney.adapter import detect_chutney_installation
+from app.infrastructure.labd_client import LabdClient
+from app.infrastructure.namespaces.planner import (
+    NamespacedDeploymentPlan,
+    plan_namespaced_deployment,
+)
 from app.infrastructure.tor.circuits import CircuitStreamRegistry, TrackedCircuit
 from app.infrastructure.tor.controller import (
+    ParsedStream,
     TorControlClient,
     parse_bootstrap_status,
     parse_bw_line,
@@ -60,6 +68,7 @@ from app.network.nodes import NodeModel
 from app.network.topology import TopologyExportDocument, TopologyModel
 from app.network.validation import validate_topology
 from app.protocols.registry import Execution, NodeKind
+from labd.schemas import NetemSpec
 
 logger = get_logger(__name__)
 
@@ -100,6 +109,20 @@ class LiveDeploymentState:
     node_bridge_line: dict[str, str] = field(default_factory=dict)
     node_bridge_iat_mode: dict[str, str] = field(default_factory=dict)
     server_ports: dict[str, int] = field(default_factory=dict)
+    server_hosts: dict[str, str] = field(default_factory=dict)
+    server_tcp_echo_ports: dict[str, int] = field(default_factory=dict)
+    server_udp_echo_ports: dict[str, int] = field(default_factory=dict)
+    tor_backend: Literal["loopback", "namespaced"] = "loopback"
+    isolation_level: Literal["process_only", "namespaced"] = "process_only"
+    ns_plan: NamespacedDeploymentPlan | None = None
+    node_proc_ids: dict[str, str] = field(default_factory=dict)
+    node_pids: dict[str, int] = field(default_factory=dict)
+    node_alive: dict[str, bool] = field(default_factory=dict)
+    preflight_report: dict[str, Any] | None = None
+    containment_check: dict[str, Any] | None = None
+    active_conditions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    active_partitions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    failed_nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
     authority_fps: set[str] = field(default_factory=set)
     consensus_ready: bool = False
     consensus_ready_elapsed_s: float | None = None
@@ -108,11 +131,12 @@ class LiveDeploymentState:
     recent_warnings: list[dict[str, Any]] = field(default_factory=list)
     recent_probes: list[dict[str, Any]] = field(default_factory=list)
     monitor_task: asyncio.Task[None] | None = None
+    stream_tasks: set[asyncio.Task[None]] = field(default_factory=set)
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class TorDeploymentManager:
-    """Manages active private Tor loopback deployments, controllers, and live registries."""
+    """Manages active private Tor deployments (loopback and namespaced), controllers, and registries."""
 
     def __init__(
         self,
@@ -121,11 +145,13 @@ class TorDeploymentManager:
         db: DatabaseManager,
         bus: EventBus,
         sampler: ResourceSampler,
+        labd_client: LabdClient | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.bus = bus
         self.sampler = sampler
+        self.labd_client = labd_client
         self._active: dict[str, LiveDeploymentState] = {}
         self._lock = asyncio.Lock()
 
@@ -175,6 +201,55 @@ class TorDeploymentManager:
             return caps.tools["obfs4proxy"].path
         return None
 
+    async def run_preflight(
+        self,
+        *,
+        topology_id: str,
+        revision: int | None = None,
+        run_self_test: bool = True,
+    ) -> dict[str, Any]:
+        """Run SECURITY_MODEL.md §4 preflight checks 1-7 (check 7 marked pending pre-deploy)."""
+        topo, _ = await self._load_topology_for_deploy(topology_id, revision)
+        report = await run_preflight_checks(
+            topology=topo,
+            settings=self.settings,
+            profile=self.sampler.active_profile,
+            labd_client=self.labd_client,
+            run_labd_self_test=run_self_test,
+        )
+        as_of_seq = await self.bus.latest_seq()
+        return {**report.model_dump(mode="json"), "as_of_seq": as_of_seq}
+
+    async def _load_topology_for_deploy(
+        self,
+        topology_id: str,
+        revision: int | None,
+    ) -> tuple[TopologyModel, int]:
+        async with self.db.read_session() as session:
+            topo = await TopologyRepository.get_full(session, topology_id)
+            if topo is None:
+                raise NotFoundError("topology", topology_id)
+            resolved_rev = topo.version
+            if revision is not None:
+                rev_row = await TopologyRepository.get_revision(session, topology_id, revision)
+                if rev_row is None:
+                    raise NotFoundError("topology_revision", f"{topology_id}@{revision}")
+                doc = TopologyExportDocument.model_validate(rev_row.document)
+                topo = TopologyModel(
+                    id=topo.id,
+                    name=doc.topology.name,
+                    description=doc.topology.description,
+                    version=revision,
+                    tor_backend=doc.topology.tor_backend,
+                    lab_cidr=doc.topology.lab_cidr,
+                    nodes=doc.topology.nodes,
+                    links=doc.topology.links,
+                    created_at=topo.created_at,
+                    updated_at=topo.updated_at,
+                )
+                resolved_rev = revision
+        return topo, resolved_rev
+
     async def deploy_topology(
         self,
         *,
@@ -182,15 +257,9 @@ class TorDeploymentManager:
         revision: int | None = None,
         actor: str = "operator",
     ) -> dict[str, Any]:
-        """Validate, generate audited torrcs, launch Tor daemons, and start live monitoring."""
+        """Validate, generate audited torrcs, launch Tor daemons (loopback or namespaced), and monitor."""
         async with self._lock:
-            caps = inspect_capabilities(self.settings)
-            if not caps.features["loopback_tor"].available:
-                raise CapabilityUnavailableError(
-                    "loopback_tor",
-                    caps.features["loopback_tor"].reason,
-                    caps.features["loopback_tor"].remedy or "Install Tor (`sudo apt install tor`).",
-                )
+            topo, resolved_rev = await self._load_topology_for_deploy(topology_id, revision)
 
             max_concurrent = 3 if self.sampler.active_profile.value == "advanced" else 1
             if len(self._active) >= max_concurrent:
@@ -203,36 +272,19 @@ class TorDeploymentManager:
                     http_status=409,
                 )
 
-            async with self.db.read_session() as session:
-                topo = await TopologyRepository.get_full(session, topology_id)
-                if topo is None:
-                    raise NotFoundError("topology", topology_id)
-                resolved_rev = topo.version
-                if revision is not None:
-                    rev_row = await TopologyRepository.get_revision(session, topology_id, revision)
-                    if rev_row is None:
-                        raise NotFoundError("topology_revision", f"{topology_id}@{revision}")
-                    doc = TopologyExportDocument.model_validate(rev_row.document)
-                    topo = TopologyModel(
-                        id=topo.id,
-                        name=doc.topology.name,
-                        description=doc.topology.description,
-                        version=revision,
-                        tor_backend=doc.topology.tor_backend,
-                        lab_cidr=doc.topology.lab_cidr,
-                        nodes=doc.topology.nodes,
-                        links=doc.topology.links,
-                        created_at=topo.created_at,
-                        updated_at=topo.updated_at,
-                    )
-                    resolved_rev = revision
+            if topo.tor_backend == "namespaced":
+                return await self._deploy_namespaced_locked(
+                    topo=topo,
+                    resolved_rev=resolved_rev,
+                    actor=actor,
+                )
 
-            if topo.tor_backend != "loopback":
+            caps = inspect_capabilities(self.settings)
+            if not caps.features["loopback_tor"].available:
                 raise CapabilityUnavailableError(
-                    "namespaced_tor",
-                    "Topology uses 'namespaced' backend, which requires Phase 7 onyx-labd.",
-                    "Switch topology tor_backend to 'loopback' for Phase 6 deployment, "
-                    "or wait for Phase 7 labd.",
+                    "loopback_tor",
+                    caps.features["loopback_tor"].reason,
+                    caps.features["loopback_tor"].remedy or "Install Tor (`sudo apt install tor`).",
                 )
 
             profile = self.sampler.active_profile
@@ -678,18 +730,634 @@ class TorDeploymentManager:
 
             return await self.serialize_deployment(dep_id, as_of_seq=dep_env.seq)
 
+    async def _deploy_namespaced_locked(
+        self,
+        *,
+        topo: TopologyModel,
+        resolved_rev: int,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Deploy a topology using Linux network namespaces via onyx-labd (Phase 7)."""
+        caps = inspect_capabilities(self.settings)
+        if not caps.features["namespaced_tor"].available or self.labd_client is None:
+            raise CapabilityUnavailableError(
+                "namespaced_tor",
+                caps.features["namespaced_tor"].reason,
+                caps.features["namespaced_tor"].remedy
+                or (
+                    "Start onyx-labd (`sudo ./scripts/onyx-labd.sh start` "
+                    "or `docker compose --profile netlab up -d`)."
+                ),
+            )
+
+        profile = self.sampler.active_profile
+        preflight = await run_preflight_checks(
+            topology=topo,
+            settings=self.settings,
+            profile=profile,
+            labd_client=self.labd_client,
+            run_labd_self_test=True,
+        )
+        if not preflight.passed:
+            failed_msgs = [
+                f"#{c.check_number} {c.name}: {c.summary}"
+                for c in preflight.checks
+                if c.status == "fail"
+            ]
+            await self.bus.publish(
+                event_type="experiment.refused",
+                payload={
+                    "topology_id": topo.id,
+                    "tor_backend": "namespaced",
+                    "failed_checks": failed_msgs,
+                    "preflight": preflight.model_dump(mode="json"),
+                },
+                source="experiments.preflight",
+                mode=Mode.REAL,
+                severity=EventSeverity.ERROR,
+                topology_id=topo.id,
+                topology_version=resolved_rev,
+            )
+            raise OnyxError(
+                "PREFLIGHT_FAILED",
+                f"Preflight refused namespaced deployment: {'; '.join(failed_msgs[:3])}",
+                http_status=422,
+                extra={"preflight": preflight.model_dump(mode="json")},
+            )
+
+        tor_nodes = [n for n in topo.nodes if n.execution == Execution.TOR_PROCESS]
+        obfs4_bin = self._resolve_obfs4_binary()
+        tor_bin = caps.tools["tor"].path or self.settings.tor_binary
+
+        dep_id = generate_prefixed_id("dep")
+        ns_plan = plan_namespaced_deployment(dep_id, topo)
+        short_tag = ns_plan.dep_tag
+
+        lab_rt_base = self.settings.resolved_lab_runtime_dir
+        t_parent = lab_rt_base / "t"
+        t_parent.mkdir(parents=True, exist_ok=True, mode=0o770)
+        with contextlib.suppress(OSError):
+            os.chmod(t_parent, 0o770)  # noqa: S103
+        runtime_root = t_parent / short_tag
+        runtime_root.mkdir(parents=True, exist_ok=True, mode=0o770)
+        with contextlib.suppress(OSError):
+            os.chmod(runtime_root, 0o770)  # noqa: S103
+
+        log_root = runtime_root / "logs"
+        log_root.mkdir(parents=True, exist_ok=True, mode=0o770)
+        with contextlib.suppress(OSError):
+            os.chmod(log_root, 0o770)  # noqa: S103
+
+        supervisor = TorProcessSupervisor(tor_bin, runtime_root / "pids.json")
+        nodes_by_id = {n.id: n for n in topo.nodes}
+        registry = CircuitStreamRegistry(deployment_id=dep_id, nodes_by_id=nodes_by_id, links=topo.links)
+        state = LiveDeploymentState(
+            deployment_id=dep_id,
+            topology=topo,
+            revision=resolved_rev,
+            runtime_root=runtime_root,
+            started_mono=time.monotonic(),
+            supervisor=supervisor,
+            registry=registry,
+            tor_backend="namespaced",
+            isolation_level="namespaced",
+            ns_plan=ns_plan,
+            preflight_report=preflight.model_dump(mode="json"),
+        )
+
+        labd = self.labd_client
+        try:
+            # 1. Create core bridge namespace + L2 bridge
+            await labd.ns_create(dep_id, ns_plan.core_ns)
+            await labd.link_create_bridge(dep_id, ns_plan.core_ns, ns_plan.bridge_name)
+
+            # 2. Create per-node namespaces, veth pairs to core bridge, and egress lockdown
+            for np in ns_plan.nodes.values():
+                await labd.ns_create(dep_id, np.ns_name)
+                await labd.link_create_veth(
+                    deployment_id=dep_id,
+                    ns_a=ns_plan.core_ns,
+                    ns_b=np.ns_name,
+                    if_a=np.veth_core,
+                    if_b=np.veth_node,
+                    addr_b=np.ipv4_cidr,
+                    bridge_a=ns_plan.bridge_name,
+                    disable_offloads=True,
+                )
+                await labd.fw_egress_lockdown(dep_id, np.ns_name, topo.lab_cidr)
+                await self.bus.publish(
+                    event_type="infra.namespace_created",
+                    payload={
+                        "deployment_id": dep_id,
+                        "node_id": np.node_id,
+                        "node_name": np.node_name,
+                        "netns": np.ns_name,
+                        "address": np.ipv4_cidr,
+                        "veth_core": np.veth_core,
+                    },
+                    source="infrastructure.labd",
+                    mode=Mode.REAL,
+                    topology_id=topo.id,
+                    topology_version=resolved_rev,
+                    subject=SubjectRef(deployment_id=dep_id, node_id=np.node_id),
+                )
+
+            # 3. Launch onyx-httpd (HTTP + TCP echo + UDP echo) in every lab_host server namespace
+            server_nodes = [
+                n for n in topo.nodes if n.kind == NodeKind.SERVER and n.execution == Execution.LAB_HOST
+            ]
+            for srv_node in server_nodes:
+                np = ns_plan.nodes[srv_node.id]
+                http_port = int(srv_node.config.get("listen_port") or 8080)
+                tcp_echo = http_port + 1
+                udp_echo = http_port + 2
+                proc_id = f"{dep_id}:{srv_node.id}"
+                spawned = await labd.proc_spawn(
+                    {
+                        "deployment_id": dep_id,
+                        "proc_id": proc_id,
+                        "kind": "onyx-httpd",
+                        "ns": np.ns_name,
+                        "listen_host": np.ipv4_address,
+                        "http_port": http_port,
+                        "tcp_echo_port": tcp_echo,
+                        "udp_echo_port": udp_echo,
+                        "log_rel_path": f"t/{short_tag}/logs/{srv_node.name}.log",
+                    }
+                )
+                state.server_hosts[srv_node.id] = np.ipv4_address
+                state.server_ports[srv_node.id] = http_port
+                state.server_tcp_echo_ports[srv_node.id] = tcp_echo
+                state.server_udp_echo_ports[srv_node.id] = udp_echo
+                state.node_proc_ids[srv_node.id] = proc_id
+                state.node_pids[srv_node.id] = int(spawned["pid"])
+                state.node_alive[srv_node.id] = True
+                state.node_status[srv_node.id] = "running"
+
+            all_server_ports = sorted(set(state.server_ports.values()))
+
+            # 4. Plan Tor nodes and generate authority/relay/bridge keys via labd (matching child UID)
+            authorities: list[AuthorityDescriptor] = []
+            guard_fps: list[str] = []
+            exit_fps: list[str] = []
+            hsdir_fps: list[str] = []
+            nickname_seen: set[str] = set()
+
+            for idx, node in enumerate(tor_nodes):
+                np = ns_plan.nodes[node.id]
+                rel_node_dir = f"t/{short_tag}/n{idx:02d}"
+                ndir = runtime_root / f"n{idx:02d}"
+                ndir.mkdir(parents=True, exist_ok=True, mode=0o770)
+                with contextlib.suppress(OSError):
+                    os.chmod(ndir, 0o770)  # noqa: S103
+
+                raw_nick = str(node.config.get("nickname") or node.name)
+                nick = sanitize_tor_nickname(raw_nick, fallback=f"OnyxN{idx:02d}")
+                if nick.lower() in nickname_seen:
+                    nick = sanitize_tor_nickname(f"{nick[:15]}{idx:02d}")
+                nickname_seen.add(nick.lower())
+
+                or_port: int | None = None
+                dir_port: int | None = None
+                socks_port: int | None = None
+                pt_port: int | None = None
+                hs_dir: Path | None = (ndir / "hs") if node.kind == NodeKind.ONION_SERVICE else None
+
+                if node.kind == NodeKind.DIR_AUTH:
+                    or_port = int(node.config.get("or_port") or 9001)
+                    dir_port = int(node.config.get("dir_port") or 9030)
+                elif node.kind in (NodeKind.GUARD, NodeKind.MIDDLE, NodeKind.EXIT):
+                    or_port = int(node.config.get("or_port") or 9001)
+                    dir_port = int(node.config.get("dir_port") or 9030)
+                elif node.kind == NodeKind.BRIDGE:
+                    or_port = int(node.config.get("or_port") or 9001)
+                    if str(node.config.get("transport", "none")) == "obfs4":
+                        pt_port = int(node.config.get("pt_port") or 9443)
+                elif node.kind == NodeKind.TOR_CLIENT:
+                    socks_port = int(node.config.get("socks_port") or 9050)
+
+                fp: str | None = None
+                v3ident: str | None = None
+                if node.kind == NodeKind.DIR_AUTH:
+                    assert dir_port is not None and or_port is not None
+                    kg = await labd.proc_tor_keygen(
+                        deployment_id=dep_id,
+                        node_rel_dir=rel_node_dir,
+                        is_authority=True,
+                        address=np.ipv4_address,
+                        dir_port=dir_port,
+                    )
+                    fp = str(kg["fingerprint"])
+                    v3ident = str(kg["v3ident"])
+                    authorities.append(
+                        AuthorityDescriptor(
+                            node_id=node.id,
+                            node_name=node.name,
+                            nickname=nick,
+                            address=np.ipv4_address,
+                            or_port=or_port,
+                            dir_port=dir_port,
+                            fingerprint=fp,
+                            v3ident=v3ident,
+                        )
+                    )
+                    state.authority_fps.add(fp)
+                    registry.register_fingerprint(fp, node.id)
+                elif node.kind in (NodeKind.GUARD, NodeKind.MIDDLE, NodeKind.EXIT, NodeKind.BRIDGE):
+                    kg = await labd.proc_tor_keygen(
+                        deployment_id=dep_id,
+                        node_rel_dir=rel_node_dir,
+                        is_authority=False,
+                    )
+                    fp = str(kg["fingerprint"])
+                    registry.register_fingerprint(fp, node.id)
+                    req_role = str(node.config.get("requested_role") or "")
+                    if node.kind == NodeKind.GUARD or req_role == "guard":
+                        guard_fps.append(fp)
+                    if (
+                        node.kind == NodeKind.EXIT or req_role == "exit"
+                    ) and str(node.config.get("exit_policy", "lab_only")) != "reject_all":
+                        exit_fps.append(fp)
+                    if node.kind != NodeKind.BRIDGE and bool(node.config.get("hsdir", False)):
+                        hsdir_fps.append(fp)
+
+                plan = PlannedTorNode(
+                    node=node,
+                    index=idx,
+                    nickname=nick,
+                    data_dir=ndir / "d",
+                    control_socket=ndir / "d" / "c.sock",
+                    pid_file=ndir / "d" / "tor.pid",
+                    log_file=log_root / f"{node.name}.log",
+                    torrc_path=ndir / "torrc",
+                    hs_dir=hs_dir,
+                    address=np.ipv4_address,
+                    or_port=or_port,
+                    dir_port=dir_port,
+                    socks_port=socks_port,
+                    pt_port=pt_port,
+                    fingerprint=fp,
+                    v3ident=v3ident,
+                )
+                state.plans[node.id] = plan
+                state.node_status[node.id] = "deploying"
+                state.node_bootstrap_pct[node.id] = 0
+
+            if any(n.kind == NodeKind.ONION_SERVICE for n in tor_nodes) and len(hsdir_fps) < 3:
+                for plan in state.plans.values():
+                    if (
+                        plan.node.kind in (NodeKind.GUARD, NodeKind.MIDDLE, NodeKind.EXIT)
+                        and plan.fingerprint
+                        and plan.fingerprint not in hsdir_fps
+                    ):
+                        hsdir_fps.append(plan.fingerprint)
+
+            def _resolve_onion_target(onion_node: NodeModel) -> tuple[str, int]:
+                target_name = onion_node.config.get("target_server_node")
+                if isinstance(target_name, str) and target_name:
+                    for srv in server_nodes:
+                        if srv.name == target_name or srv.id == target_name:
+                            return state.server_hosts[srv.id], state.server_ports[srv.id]
+                if state.server_hosts:
+                    first_id = next(iter(state.server_hosts.keys()))
+                    return state.server_hosts[first_id], state.server_ports[first_id]
+                return "127.0.0.1", 8080
+
+            # 5. Render, strictly audit, and launch Tor daemons inside their namespaces
+            bridge_clients = [
+                p
+                for p in state.plans.values()
+                if p.node.kind == NodeKind.TOR_CLIENT and bool(p.node.config.get("use_bridges", False))
+            ]
+            non_bridge_clients = [p for p in state.plans.values() if p not in bridge_clients]
+
+            all_server_endpoints = [
+                (state.server_hosts[srv_id], srv_port)
+                for srv_id, srv_port in state.server_ports.items()
+                if srv_id in state.server_hosts
+            ]
+            for plan in non_bridge_clients:
+                target_h: str | None = None
+                target_p: int | None = None
+                if plan.node.kind == NodeKind.ONION_SERVICE:
+                    target_h, target_p = _resolve_onion_target(plan.node)
+                torrc_text = render_torrc(
+                    plan,
+                    authorities=authorities,
+                    guard_fps=guard_fps,
+                    exit_fps=exit_fps,
+                    hsdir_fps=hsdir_fps,
+                    lab_server_ports=all_server_ports,
+                    lab_cidr=topo.lab_cidr,
+                    backend="namespaced",
+                    lab_server_endpoints=all_server_endpoints,
+                    obfs4_binary_path=obfs4_bin,
+                    onion_target_host=target_h,
+                    onion_target_port=target_p,
+                )
+                audit = audit_torrc(
+                    torrc_text,
+                    allowed_authority_fps=state.authority_fps,
+                    lab_cidr=topo.lab_cidr,
+                    isolation_level="namespaced",
+                )
+                if not audit.passed:
+                    raise OnyxError(
+                        "TORRC_AUDIT_FAILED",
+                        f"Generated torrc for '{plan.node.name}' failed security audit: "
+                        f"{'; '.join(e.message for e in audit.errors)}",
+                        http_status=500,
+                    )
+                plan.torrc_path.write_text(torrc_text, encoding="utf-8")
+                os.chmod(plan.torrc_path, 0o640)
+                state.torrc_texts[plan.node.id] = torrc_text
+                state.torrc_audits[plan.node.id] = audit
+
+            ordered_phase1 = (
+                [p for p in non_bridge_clients if p.node.kind == NodeKind.DIR_AUTH]
+                + [
+                    p
+                    for p in non_bridge_clients
+                    if p.node.kind in (NodeKind.GUARD, NodeKind.MIDDLE, NodeKind.EXIT, NodeKind.BRIDGE)
+                ]
+                + [
+                    p
+                    for p in non_bridge_clients
+                    if p.node.kind in (NodeKind.TOR_CLIENT, NodeKind.ONION_SERVICE)
+                ]
+            )
+            for plan in ordered_phase1:
+                np = ns_plan.nodes[plan.node.id]
+                proc_id = f"{dep_id}:{plan.node.id}"
+                rel_torrc = f"t/{short_tag}/n{plan.index:02d}/torrc"
+                spawned = await labd.proc_spawn(
+                    {
+                        "deployment_id": dep_id,
+                        "proc_id": proc_id,
+                        "kind": "tor",
+                        "ns": np.ns_name,
+                        "torrc_rel_path": rel_torrc,
+                        "log_rel_path": f"t/{short_tag}/logs/{plan.node.name}.log",
+                    }
+                )
+                state.node_proc_ids[plan.node.id] = proc_id
+                state.node_pids[plan.node.id] = int(spawned["pid"])
+                state.node_alive[plan.node.id] = True
+                state.node_status[plan.node.id] = "starting"
+
+            # 6. Collect bridge lines & launch bridge clients
+            bridge_plans = [p for p in state.plans.values() if p.node.kind == NodeKind.BRIDGE]
+            obfs4_bridge_lines: list[str] = []
+            plain_bridge_lines: list[str] = []
+            for bplan in bridge_plans:
+                transport = str(bplan.node.config.get("transport", "none"))
+                if transport == "obfs4" and bplan.pt_port and bplan.fingerprint:
+                    bline, iat_mode = await self._wait_for_obfs4_bridgeline(
+                        bplan,
+                        timeout_s=12.0,
+                        labd_node_rel_dir=f"t/{short_tag}/n{bplan.index:02d}",
+                    )
+                    if bline:
+                        state.node_bridge_line[bplan.node.id] = bline
+                        state.node_bridge_iat_mode[bplan.node.id] = iat_mode
+                        obfs4_bridge_lines.append(bline)
+                elif bplan.or_port and bplan.fingerprint:
+                    bline = f"{bplan.address}:{bplan.or_port} {bplan.fingerprint}"
+                    state.node_bridge_line[bplan.node.id] = bline
+                    plain_bridge_lines.append(bline)
+
+            for cplan in bridge_clients:
+                req_transport = str(cplan.node.config.get("bridge_transport", "none"))
+                lines_for_client = obfs4_bridge_lines if req_transport == "obfs4" else plain_bridge_lines
+                torrc_text = render_torrc(
+                    cplan,
+                    authorities=authorities,
+                    guard_fps=guard_fps,
+                    exit_fps=exit_fps,
+                    hsdir_fps=hsdir_fps,
+                    lab_server_ports=all_server_ports,
+                    lab_cidr=topo.lab_cidr,
+                    backend="namespaced",
+                    obfs4_binary_path=obfs4_bin,
+                    client_bridge_lines=lines_for_client,
+                )
+                audit = audit_torrc(
+                    torrc_text,
+                    allowed_authority_fps=state.authority_fps,
+                    lab_cidr=topo.lab_cidr,
+                    isolation_level="namespaced",
+                )
+                if not audit.passed:
+                    raise OnyxError(
+                        "TORRC_AUDIT_FAILED",
+                        f"Generated bridge-client torrc for '{cplan.node.name}' failed audit: "
+                        f"{'; '.join(e.message for e in audit.errors)}",
+                        http_status=500,
+                    )
+                cplan.torrc_path.write_text(torrc_text, encoding="utf-8")
+                os.chmod(cplan.torrc_path, 0o640)
+                state.torrc_texts[cplan.node.id] = torrc_text
+                state.torrc_audits[cplan.node.id] = audit
+                np = ns_plan.nodes[cplan.node.id]
+                proc_id = f"{dep_id}:{cplan.node.id}"
+                spawned = await labd.proc_spawn(
+                    {
+                        "deployment_id": dep_id,
+                        "proc_id": proc_id,
+                        "kind": "tor",
+                        "ns": np.ns_name,
+                        "torrc_rel_path": f"t/{short_tag}/n{cplan.index:02d}/torrc",
+                        "log_rel_path": f"t/{short_tag}/logs/{cplan.node.name}.log",
+                    }
+                )
+                state.node_proc_ids[cplan.node.id] = proc_id
+                state.node_pids[cplan.node.id] = int(spawned["pid"])
+                state.node_alive[cplan.node.id] = True
+                state.node_status[cplan.node.id] = "starting"
+
+            # 7. Preflight Check #7 — Post-deploy containment probe inside a client namespace
+            probe_ns: str | None = None
+            for node in topo.nodes:
+                if node.kind == NodeKind.TOR_CLIENT and node.id in ns_plan.nodes:
+                    probe_ns = ns_plan.nodes[node.id].ns_name
+                    break
+            if probe_ns is None and ns_plan.nodes:
+                probe_ns = next(iter(ns_plan.nodes.values())).ns_name
+            if probe_ns is not None:
+                c7 = await run_post_deploy_containment_check(labd, probe_ns)
+                state.containment_check = c7.model_dump(mode="json")
+                if state.preflight_report and isinstance(state.preflight_report.get("checks"), list):
+                    state.preflight_report["checks"] = [
+                        c7.model_dump(mode="json") if c.get("check_number") == 7 else c
+                        for c in state.preflight_report["checks"]
+                    ]
+                if c7.status != "pass":
+                    raise OnyxError(
+                        "ISOLATION_NOT_VERIFIED",
+                        c7.summary,
+                        http_status=500,
+                        extra={"containment": state.containment_check},
+                    )
+
+            # 8. Apply any initial link conditions defined on topology links
+            for link in topo.links:
+                if link.kind == "logical" or not link.conditions.has_active_conditions():
+                    continue
+                np_a = ns_plan.nodes.get(link.a)
+                np_b = ns_plan.nodes.get(link.b)
+                if np_a is None or np_b is None:
+                    continue
+                base_spec = NetemSpec(
+                    delay_ms=link.conditions.delay_ms,
+                    jitter_ms=link.conditions.jitter_ms,
+                    jitter_distribution=link.conditions.jitter_distribution,
+                    loss_pct=link.conditions.loss_pct,
+                    loss_correlation_pct=link.conditions.loss_correlation_pct,
+                    duplicate_pct=link.conditions.duplicate_pct,
+                    reorder_pct=link.conditions.reorder_pct,
+                    corrupt_pct=link.conditions.corrupt_pct,
+                    rate_kbit=link.conditions.rate_kbit,
+                )
+                readbacks: dict[str, Any] = {}
+                if link.conditions.direction in ("both", "a_to_b"):
+                    spec_ab = base_spec.model_copy(update={"peer_ip": np_b.ipv4_address})
+                    readbacks["a_to_b"] = await labd.tc_apply(np_a.ns_name, np_a.veth_node, spec_ab)
+                if link.conditions.direction in ("both", "b_to_a"):
+                    spec_ba = base_spec.model_copy(update={"peer_ip": np_a.ipv4_address})
+                    readbacks["b_to_a"] = await labd.tc_apply(np_b.ns_name, np_b.veth_node, spec_ba)
+                state.active_conditions[link.id] = {
+                    "link_id": link.id,
+                    "node_a": link.a,
+                    "node_b": link.b,
+                    "conditions": link.conditions.model_dump(mode="json"),
+                    "readback": readbacks,
+                    "applied_at": datetime.now(UTC).isoformat(),
+                }
+
+        except Exception:
+            with contextlib.suppress(Exception):
+                await labd.cleanup(dep_id)
+            shutil.rmtree(runtime_root, ignore_errors=True)
+            raise
+
+        # 9. Persist deployment + node runtimes + outbox event
+        state.status = "bootstrapping"
+        async with self.db.write_session() as session:
+            await DeploymentRepository.create_deployment(
+                session,
+                deployment_id=dep_id,
+                topology_id=topo.id,
+                revision=resolved_rev,
+                tor_backend="namespaced",
+                isolation_level="namespaced",
+                status="bootstrapping",
+                lab_cidr=topo.lab_cidr,
+                runtime_path=str(runtime_root),
+                metadata={
+                    "topology_name": topo.name,
+                    "server_ports": state.server_ports,
+                    "server_hosts": state.server_hosts,
+                    "core_ns": ns_plan.core_ns,
+                    "bridge_name": ns_plan.bridge_name,
+                    "tor_process_count": len(tor_nodes),
+                    "preflight": state.preflight_report,
+                    "containment": state.containment_check,
+                },
+            )
+            for node in topo.nodes:
+                plan_opt = state.plans.get(node.id)
+                np_opt = ns_plan.nodes.get(node.id)
+                status_val = state.node_status.get(
+                    node.id, "defined" if node.execution == Execution.SIMULATED else "stopped"
+                )
+                await DeploymentRepository.upsert_node_runtime(
+                    session,
+                    deployment_id=dep_id,
+                    node_id=node.id,
+                    node_name=node.name,
+                    kind=node.kind.value,
+                    execution=node.execution.value,
+                    status=status_val,
+                    netns=np_opt.ns_name if np_opt else None,
+                    addresses=[np_opt.ipv4_cidr] if np_opt else [],
+                    pid=state.node_pids.get(node.id),
+                    or_port=plan_opt.or_port if plan_opt else None,
+                    dir_port=plan_opt.dir_port if plan_opt else None,
+                    socks_port=plan_opt.socks_port if plan_opt else None,
+                    pt_port=plan_opt.pt_port if plan_opt else None,
+                    control_socket=str(plan_opt.control_socket) if plan_opt else None,
+                    tor_fingerprint=plan_opt.fingerprint if plan_opt else None,
+                    tor_flags=[],
+                    bootstrap_pct=0,
+                    bridge_line=state.node_bridge_line.get(node.id),
+                )
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="deployment.start",
+                target=dep_id,
+                outcome="ok",
+                details={
+                    "topology_id": topo.id,
+                    "revision": resolved_rev,
+                    "tor_backend": "namespaced",
+                    "tor_process_count": len(tor_nodes),
+                    "containment_passed": bool((state.containment_check or {}).get("status") == "pass"),
+                },
+            )
+            dep_env = await self.bus.stage_in_tx(
+                session,
+                event_type="infra.deployment_started",
+                payload={
+                    "deployment_id": dep_id,
+                    "topology_id": topo.id,
+                    "topology_name": topo.name,
+                    "revision": resolved_rev,
+                    "tor_backend": "namespaced",
+                    "isolation_level": "namespaced",
+                    "tor_process_count": len(tor_nodes),
+                    "core_ns": ns_plan.core_ns,
+                    "containment_verified": bool((state.containment_check or {}).get("status") == "pass"),
+                },
+                source="infrastructure.tor.manager",
+                mode=Mode.REAL,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id,
+                topology_version=resolved_rev,
+                subject=SubjectRef(deployment_id=dep_id),
+            )
+        self.bus.fanout(dep_env)
+
+        self._active[dep_id] = state
+        state.monitor_task = asyncio.create_task(
+            self._monitor_deployment(state),
+            name=f"onyx-tor-monitor-{dep_id}",
+        )
+        return await self.serialize_deployment(dep_id, as_of_seq=dep_env.seq)
+
     async def _wait_for_obfs4_bridgeline(
         self,
         plan: PlannedTorNode,
         *,
         timeout_s: float = 10.0,
+        labd_node_rel_dir: str | None = None,
     ) -> tuple[str | None, str]:
         """Wait for Tor + obfs4proxy to emit `pt_state/obfs4_bridgeline.txt` and extract real cert."""
         pt_file = plan.data_dir / "pt_state" / "obfs4_bridgeline.txt"
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            if pt_file.is_file():
+            text: str | None = None
+            if labd_node_rel_dir is not None and self.labd_client is not None:
+                with contextlib.suppress(Exception):
+                    art = await self.labd_client.proc_read_tor_artifact(
+                        labd_node_rel_dir, "obfs4_bridgeline"
+                    )
+                    if art.get("found") and isinstance(art.get("content"), str):
+                        text = str(art["content"])
+            elif pt_file.is_file():
                 text = pt_file.read_text(encoding="utf-8", errors="replace")
+
+            if text:
                 for line in text.splitlines():
                     s = line.strip()
                     if s.startswith("Bridge obfs4 "):
@@ -698,7 +1366,7 @@ class TorDeploymentManager:
                         if cert_m and plan.pt_port and plan.fingerprint:
                             iat_val = iat_m.group(1) if iat_m else "0"
                             return (
-                                f"obfs4 127.0.0.1:{plan.pt_port} {plan.fingerprint} "
+                                f"obfs4 {plan.address}:{plan.pt_port} {plan.fingerprint} "
                                 f"cert={cert_m.group(1)} iat-mode={iat_val}",
                                 iat_val,
                             )
@@ -719,6 +1387,8 @@ class TorDeploymentManager:
         try:
             await client.connect(timeout_s=5.0)
             await client.set_events(_SUBSCRIBE_EVENTS)
+            if plan.node.kind == NodeKind.TOR_CLIENT:
+                await client.set_conf({"__LeaveStreamsUnattached": "1"})
             state.controllers[node_id] = client
             await self._sync_controller_snapshot(state, node_id, client)
             return True
@@ -967,6 +1637,88 @@ class TorDeploymentManager:
                     ),
                 )
 
+    async def _attach_namespaced_client_stream(
+        self,
+        state: LiveDeploymentState,
+        node_id: str,
+        parsed_s: ParsedStream,
+    ) -> None:
+        """Attach a namespaced client USER stream to a 3-hop lab exit circuit (or Tor auto for .onion)."""
+        ctrl = state.controllers.get(node_id)
+        if ctrl is None or not ctrl.connected:
+            return
+        host = parsed_s.target.rsplit(":", 1)[0].strip().strip("[]")
+        is_lab_ipv4 = False
+        try:
+            ip_obj = ipaddress.IPv4Address(host)
+            lab_net = ipaddress.IPv4Network(state.topology.lab_cidr, strict=False)
+            is_lab_ipv4 = ip_obj.is_loopback or (ip_obj in lab_net)
+        except ValueError:
+            is_lab_ipv4 = False
+
+        if not is_lab_ipv4:
+            with contextlib.suppress(Exception):
+                await ctrl.attach_stream(parsed_s.tor_stream_id, "0")
+            return
+
+        exit_fps = {
+            p.fingerprint.upper()
+            for p in state.plans.values()
+            if p.fingerprint
+            and (
+                p.node.kind == NodeKind.EXIT
+                or str(p.node.config.get("requested_role") or "") == "exit"
+            )
+            and str(p.node.config.get("exit_policy", "lab_only")) != "reject_all"
+        }
+        chosen_circ: str | None = None
+        with contextlib.suppress(Exception):
+            raw_circs = await ctrl.get_info("circuit-status")
+            for line in raw_circs.splitlines():
+                pc = parse_circ_line(line)
+                if (
+                    pc
+                    and pc.status == "BUILT"
+                    and (pc.purpose or "GENERAL").upper() == "GENERAL"
+                    and len(pc.hops) >= 3
+                    and pc.hops[-1].fingerprint.upper() in exit_fps
+                ):
+                    chosen_circ = pc.tor_circ_id
+                    break
+
+        if chosen_circ is None:
+            # Build a fresh 3-hop circuit (guard/bridge -> middle -> exit) and wait briefly for BUILT
+            guards = [
+                p.fingerprint
+                for p in state.plans.values()
+                if p.fingerprint and p.node.kind in (NodeKind.GUARD, NodeKind.DIR_AUTH)
+            ]
+            middles = [
+                p.fingerprint
+                for p in state.plans.values()
+                if p.fingerprint and p.node.kind == NodeKind.MIDDLE
+            ]
+            exits = sorted(exit_fps)
+            if guards and middles and exits:
+                with contextlib.suppress(Exception):
+                    new_cid = await ctrl.extend_circuit("0", [guards[0], middles[0], exits[0]])
+                    for _ in range(30):
+                        raw_circs = await ctrl.get_info("circuit-status")
+                        for line in raw_circs.splitlines():
+                            pc = parse_circ_line(line)
+                            if pc and pc.tor_circ_id == new_cid and pc.status == "BUILT":
+                                chosen_circ = new_cid
+                                break
+                        if chosen_circ is not None:
+                            break
+                        await asyncio.sleep(0.15)
+
+        try:
+            await ctrl.attach_stream(parsed_s.tor_stream_id, chosen_circ or "0")
+        except Exception:
+            with contextlib.suppress(Exception):
+                await ctrl.attach_stream(parsed_s.tor_stream_id, "0")
+
     async def _handle_tor_event(
         self,
         state: LiveDeploymentState,
@@ -997,6 +1749,16 @@ class TorDeploymentManager:
             parsed_s = parse_stream_line(body)
             if parsed_s:
                 await self._ingest_stream(state, node_id, parsed_s, emit_event=True)
+                if (
+                    plan.node.kind == NodeKind.TOR_CLIENT
+                    and parsed_s.status == "NEW"
+                    and parsed_s.purpose in (None, "USER")
+                ):
+                    task = asyncio.create_task(
+                        self._attach_namespaced_client_stream(state, node_id, parsed_s)
+                    )
+                    state.stream_tasks.add(task)
+                    task.add_done_callback(state.stream_tasks.discard)
         elif event_name == "ORCONN":
             parsed_o = parse_orconn_line(body)
             if parsed_o:
@@ -1190,8 +1952,25 @@ class TorDeploymentManager:
             while not state.stop_event.is_set():
                 # 1. Connect any disconnected Tor controllers
                 for nid, plan in state.plans.items():
-                    alive, _, _ = state.supervisor.get_process_metrics(nid)
+                    if state.tor_backend == "namespaced" and self.labd_client is not None:
+                        proc_id = state.node_proc_ids.get(nid)
+                        alive = False
+                        if proc_id:
+                            try:
+                                st = await self.labd_client.proc_status(proc_id)
+                                alive = bool(st.get("running"))
+                                if isinstance(st.get("pid"), int):
+                                    state.node_pids[nid] = int(st["pid"])
+                            except Exception:
+                                alive = False
+                        state.node_alive[nid] = alive
+                    else:
+                        alive, _, _ = state.supervisor.get_process_metrics(nid)
+                        state.node_alive[nid] = alive
+
                     if not alive:
+                        if nid in state.failed_nodes:
+                            continue
                         if state.node_status.get(nid) not in ("failed", "stopped"):
                             state.node_status[nid] = "failed"
                             await self.bus.publish(
@@ -1239,25 +2018,39 @@ class TorDeploymentManager:
 
                     # Read onion service hostname once generated
                     if plan.hs_dir is not None and nid not in state.node_onion_address:
-                        host_file = plan.hs_dir / "hostname"
-                        if host_file.is_file():
-                            onion_addr = host_file.read_text(encoding="utf-8", errors="replace").strip()
-                            if onion_addr.endswith(".onion"):
-                                state.node_onion_address[nid] = onion_addr
-                                managed = state.supervisor.get_process(nid)
-                                async with self.db.write_session() as session:
-                                    await DeploymentRepository.upsert_node_runtime(
-                                        session,
-                                        deployment_id=state.deployment_id,
-                                        node_id=nid,
-                                        node_name=plan.node.name,
-                                        kind=plan.node.kind.value,
-                                        execution=plan.node.execution.value,
-                                        status=state.node_status.get(nid, "bootstrapping"),
-                                        pid=managed.pid if managed else None,
-                                        onion_address=onion_addr,
-                                        bootstrap_pct=state.node_bootstrap_pct.get(nid, 0),
-                                    )
+                        onion_addr = ""
+                        if (
+                            state.tor_backend == "namespaced"
+                            and self.labd_client is not None
+                            and state.ns_plan is not None
+                        ):
+                            with contextlib.suppress(Exception):
+                                art = await self.labd_client.proc_read_tor_artifact(
+                                    f"t/{state.ns_plan.dep_tag}/n{plan.index:02d}",
+                                    "onion_hostname",
+                                )
+                                if art.get("found") and isinstance(art.get("content"), str):
+                                    onion_addr = str(art["content"]).strip()
+                        else:
+                            host_file = plan.hs_dir / "hostname"
+                            if host_file.is_file():
+                                onion_addr = host_file.read_text(encoding="utf-8", errors="replace").strip()
+                        if onion_addr.endswith(".onion"):
+                            state.node_onion_address[nid] = onion_addr
+                            managed = state.supervisor.get_process(nid)
+                            async with self.db.write_session() as session:
+                                await DeploymentRepository.upsert_node_runtime(
+                                    session,
+                                    deployment_id=state.deployment_id,
+                                    node_id=nid,
+                                    node_name=plan.node.name,
+                                    kind=plan.node.kind.value,
+                                    execution=plan.node.execution.value,
+                                    status=state.node_status.get(nid, "bootstrapping"),
+                                    pid=state.node_pids.get(nid) or (managed.pid if managed else None),
+                                    onion_address=onion_addr,
+                                    bootstrap_pct=state.node_bootstrap_pct.get(nid, 0),
+                                )
 
                 # 2. Refresh consensus & ORCONN snapshots
                 await self._refresh_consensus(state)
@@ -1321,6 +2114,13 @@ class TorDeploymentManager:
         state.controllers.clear()
 
         stopped_count = await state.supervisor.stop_all(grace_s=5.0)
+        labd_cleanup: dict[str, Any] | None = None
+        if state.tor_backend == "namespaced" and self.labd_client is not None:
+            try:
+                labd_cleanup = await self.labd_client.cleanup(deployment_id)
+                stopped_count += int(labd_cleanup.get("stopped_processes", 0))
+            except Exception as exc:
+                logger.warning("labd_cleanup_warning", deployment_id=deployment_id, error=str(exc))
         shutil.rmtree(state.runtime_root, ignore_errors=True)
         now = datetime.now(UTC)
 
@@ -1386,17 +2186,40 @@ class TorDeploymentManager:
             with contextlib.suppress(Exception):
                 await ctrl.close()
 
-        await state.supervisor.stop_node(node_id, grace_s=4.0)
-        state.node_status[node_id] = "starting"
-        state.node_bootstrap_pct[node_id] = 0
-        managed = await state.supervisor.start_tor_node(
-            node_id=plan.node.id,
-            node_name=plan.node.name,
-            kind=plan.node.kind.value,
-            torrc_path=plan.torrc_path,
-            log_file=plan.log_file,
-            control_socket=plan.control_socket,
-        )
+        if state.tor_backend == "namespaced" and self.labd_client is not None and state.ns_plan is not None:
+            proc_id = state.node_proc_ids.get(node_id, f"{deployment_id}:{node_id}")
+            await self.labd_client.proc_stop(proc_id, timeout_s=4.0)
+            state.node_status[node_id] = "starting"
+            state.node_bootstrap_pct[node_id] = 0
+            np = state.ns_plan.nodes[node_id]
+            rel_torrc = f"t/{state.ns_plan.dep_tag}/n{plan.index:02d}/torrc"
+            spawned = await self.labd_client.proc_spawn(
+                {
+                    "deployment_id": deployment_id,
+                    "proc_id": proc_id,
+                    "kind": "tor",
+                    "ns": np.ns_name,
+                    "torrc_rel_path": rel_torrc,
+                    "log_rel_path": f"t/{state.ns_plan.dep_tag}/logs/{plan.node.name}.log",
+                }
+            )
+            new_pid = int(spawned["pid"])
+            state.node_proc_ids[node_id] = proc_id
+            state.node_pids[node_id] = new_pid
+            state.node_alive[node_id] = True
+        else:
+            await state.supervisor.stop_node(node_id, grace_s=4.0)
+            state.node_status[node_id] = "starting"
+            state.node_bootstrap_pct[node_id] = 0
+            managed = await state.supervisor.start_tor_node(
+                node_id=plan.node.id,
+                node_name=plan.node.name,
+                kind=plan.node.kind.value,
+                torrc_path=plan.torrc_path,
+                log_file=plan.log_file,
+                control_socket=plan.control_socket,
+            )
+            new_pid = managed.pid
         async with self.db.write_session() as session:
             await DeploymentRepository.upsert_node_runtime(
                 session,
@@ -1406,7 +2229,7 @@ class TorDeploymentManager:
                 kind=plan.node.kind.value,
                 execution=plan.node.execution.value,
                 status="starting",
-                pid=managed.pid,
+                pid=new_pid,
                 bootstrap_pct=0,
             )
             await AuditRepository.record(
@@ -1415,7 +2238,7 @@ class TorDeploymentManager:
                 action="tor.restart_node",
                 target=f"{deployment_id}:{node_id}",
                 outcome="ok",
-                details={"pid": managed.pid},
+                details={"pid": new_pid},
             )
             ev = await self.bus.stage_in_tx(
                 session,
@@ -1424,7 +2247,7 @@ class TorDeploymentManager:
                     "deployment_id": deployment_id,
                     "node_id": node_id,
                     "node_name": plan.node.name,
-                    "pid": managed.pid,
+                    "pid": new_pid,
                 },
                 source="infrastructure.tor.supervisor",
                 mode=Mode.REAL,
@@ -1432,7 +2255,7 @@ class TorDeploymentManager:
                 subject=SubjectRef(deployment_id=deployment_id, node_id=node_id),
             )
         self.bus.fanout(ev)
-        return {"restarted": True, "node_id": node_id, "pid": managed.pid, "as_of_seq": ev.seq}
+        return {"restarted": True, "node_id": node_id, "pid": new_pid, "as_of_seq": ev.seq}
 
     async def send_newnym(
         self,
@@ -1603,17 +2426,49 @@ class TorDeploymentManager:
                     "No lab HTTP server is running in this deployment.",
                     http_status=409,
                 )
-            target_host = "127.0.0.1"
+            target_host = (
+                state.server_hosts.get(resolved_target_node_id, "127.0.0.1")
+                if resolved_target_node_id and state.tor_backend == "namespaced"
+                else "127.0.0.1"
+            )
             target_port = port_opt
 
-        res: SocksHttpProbeResult = await probe_http_via_socks5h(
-            socks_host="127.0.0.1",
-            socks_port=cplan.socks_port,
-            target_host=target_host,
-            target_port=target_port,
-            path=path,
-            timeout_s=45.0,
-        )
+        if state.tor_backend == "namespaced" and self.labd_client is not None and state.ns_plan is not None:
+            client_ns = state.ns_plan.nodes[client_node_id].ns_name
+            raw_probe = await self.labd_client.proc_run_probe(
+                {
+                    "ns": client_ns,
+                    "probe_kind": "tor_ttfb",
+                    "socks_host": cplan.address,
+                    "socks_port": cplan.socks_port,
+                    "target_host": target_host,
+                    "target_port": target_port,
+                    "http_path": path,
+                    "timeout_s": 45.0,
+                },
+                timeout_s=55.0,
+            )
+            res = SocksHttpProbeResult(
+                ok=bool(raw_probe.get("ok")),
+                http_status=raw_probe.get("http_status"),
+                latency_ms=float(raw_probe.get("ttfb_ms") or raw_probe.get("total_ms") or 0.0),
+                bytes_received=int(raw_probe.get("bytes_received", 0)),
+                target_host=target_host,
+                target_port=target_port,
+                path=path,
+                server_header="onyx-httpd",
+                body_preview="",
+                error=raw_probe.get("error"),
+            )
+        else:
+            res = await probe_http_via_socks5h(
+                socks_host="127.0.0.1",
+                socks_port=cplan.socks_port,
+                target_host=target_host,
+                target_port=target_port,
+                path=path,
+                timeout_s=45.0,
+            )
 
         # Immediately sync client & onion-service circuits/streams after probe completes
         for nid in {client_node_id, *(n for n in state.node_onion_address)}:
@@ -1777,7 +2632,10 @@ class TorDeploymentManager:
             bw_written = 0
             if live is not None:
                 if row.node_id in live.plans:
-                    alive, rss_mb, cpu_pct = live.supervisor.get_process_metrics(row.node_id)
+                    if live.tor_backend == "namespaced":
+                        alive = live.node_alive.get(row.node_id, False)
+                    else:
+                        alive, rss_mb, cpu_pct = live.supervisor.get_process_metrics(row.node_id)
                     c = live.controllers.get(row.node_id)
                     ctrl_connected = bool(c and c.connected)
                     bootstrap_pct = live.node_bootstrap_pct.get(row.node_id, row.bootstrap_pct)
@@ -1791,8 +2649,8 @@ class TorDeploymentManager:
                     bw_read = int(bw.get("bytes_read", 0))
                     bw_written = int(bw.get("bytes_written", 0))
                 elif row.node_id in live.server_ports:
-                    alive = True
-                    status_val = "running"
+                    alive = row.node_id not in live.failed_nodes
+                    status_val = live.node_status.get(row.node_id, "running")
                 intro_role = row.node_id in live.registry.intro_relay_node_ids
                 rend_role = row.node_id in live.registry.rend_relay_node_ids
 
@@ -1805,7 +2663,12 @@ class TorDeploymentManager:
                     "execution": row.execution,
                     "status": status_val,
                     "alive": alive,
-                    "pid": row.pid,
+                    "netns": row.netns,
+                    "pid": (
+                        live.node_pids.get(row.node_id)
+                        if live and row.node_id in live.node_pids
+                        else row.pid
+                    ),
                     "addresses": list(row.addresses),
                     "or_port": row.or_port,
                     "dir_port": row.dir_port,
@@ -1862,6 +2725,12 @@ class TorDeploymentManager:
             "total_circuit_count": len(live.registry.circuits) if live else 0,
             "warnings_count": len(live.recent_warnings) if live else 0,
             "recent_warnings": list(live.recent_warnings[-25:]) if live else [],
+            "preflight": (
+                live.preflight_report if live else (rec.metadata_json or {}).get("preflight")
+            ),
+            "containment": (
+                live.containment_check if live else (rec.metadata_json or {}).get("containment")
+            ),
             "nodes": nodes_out,
             "as_of_seq": seq,
         }

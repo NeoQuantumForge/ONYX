@@ -1,14 +1,38 @@
-"""Built-in Phase 6 loopback topology presets (`lab-min` for Lightweight, `lab-small` for Research)."""
+"""Built-in Phase 6/7 topology presets (`lab-min`, `lab-small` in loopback and namespaced backends)."""
 
 from __future__ import annotations
 
 from typing import Any, Literal
 
-PresetId = Literal["lab-min", "lab-small"]
+PresetId = Literal["lab-min", "lab-small", "lab-min-ns", "lab-small-ns"]
 
 
 def build_loopback_preset_payload(preset_id: PresetId) -> dict[str, Any]:
-    """Return a validated topology creation payload for `lab-min` or `lab-small` (loopback)."""
+    """Return a validated topology creation payload for loopback or namespaced lab presets."""
+    if preset_id in ("lab-min-ns", "lab-small-ns"):
+        base_id: Literal["lab-min", "lab-small"] = "lab-min" if preset_id == "lab-min-ns" else "lab-small"
+        payload = build_loopback_preset_payload(base_id)
+        payload["tor_backend"] = "namespaced"
+        payload["name"] = f"{base_id} (namespaced)"
+        payload["lab_cidr"] = "10.66.16.0/24" if base_id == "lab-min" else "10.66.17.0/24"
+        payload["description"] = (
+            f"Namespaced Linux netns private Tor lab ({base_id}) with full tc/netem emulation, "
+            "nftables partitions, egress lockdown, and onyx-httpd probe servers."
+        )
+        # Convert logical links to deployable WAN fabric links and connect DAs to relays
+        links: list[dict[str, Any]] = [
+            {**lnk, "kind": "wan"} for lnk in payload["links"]
+        ]
+        links.extend(
+            [
+                {"a": "n_da1", "b": "n_g1", "kind": "wan"},
+                {"a": "n_da2", "b": "n_m1", "kind": "wan"},
+                {"a": "n_da3", "b": "n_e1", "kind": "wan"},
+            ]
+        )
+        payload["links"] = links
+        return payload
+
     if preset_id == "lab-min":
         # 10 Tor processes (fits Lightweight cap=12) + 1 lab HTTP server = 11 nodes
         nodes: list[dict[str, Any]] = [

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Panel, StatusBadge } from "../components/ui";
+import { onyxApi } from "../services/api";
 import { useSystemStore } from "../stores/systemStore";
 import { useUiStore } from "../stores/uiStore";
-import type { ResourceProfile } from "../types/api";
+import type { LabdSelfTestResponse, ResourceProfile } from "../types/api";
 
 const PROFILE_DESCRIPTIONS: Record<ResourceProfile, string> = {
   lightweight: "Conservative RAM reserve, compact header snaplen, ML analytics disabled.",
@@ -23,6 +24,26 @@ export function SettingsPage() {
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [updatingProfile, setUpdatingProfile] = useState(false);
+  const [selfTestResult, setSelfTestResult] = useState<LabdSelfTestResponse | null>(null);
+  const [selfTestBusy, setSelfTestBusy] = useState(false);
+  const [selfTestError, setSelfTestError] = useState<string | null>(null);
+
+  const handleRunSelfTest = async () => {
+    if (!auth?.authenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setSelfTestBusy(true);
+    setSelfTestError(null);
+    try {
+      const res = await onyxApi.runLabdSelfTest();
+      setSelfTestResult(res);
+    } catch (err) {
+      setSelfTestError(err instanceof Error ? err.message : "labd self-test failed");
+    } finally {
+      setSelfTestBusy(false);
+    }
+  };
 
   const handleProfileChange = async (profile: ResourceProfile) => {
     setStatusMessage(null);
@@ -161,6 +182,37 @@ export function SettingsPage() {
             <div className="mt-1.5 break-all text-[11px] text-slate-300">
               {capabilities?.labd_socket ?? "—"}
             </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!capabilities?.labd_reachable || selfTestBusy}
+                onClick={() => void handleRunSelfTest()}
+                className="rounded border border-cyan-700 bg-cyan-950/70 px-2.5 py-1 font-mono text-[11px] text-cyan-200 hover:bg-cyan-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {selfTestBusy ? "Running self-test…" : "Run labd Self-Test"}
+              </button>
+              {selfTestResult && (
+                <StatusBadge
+                  variant={selfTestResult.passed ? "ok" : "failed"}
+                  label={selfTestResult.passed ? "SELF-TEST PASSED" : "SELF-TEST FAILED"}
+                />
+              )}
+            </div>
+            {selfTestError && (
+              <div className="mt-2 text-[11px] text-rose-300">{selfTestError}</div>
+            )}
+            {selfTestResult && (
+              <ul className="mt-2 space-y-1 text-[11px] text-slate-300">
+                {(selfTestResult.checks ?? []).map((chk, i) => (
+                  <li key={i} className="flex items-center justify-between gap-2">
+                    <span>{String(chk.check ?? "check")}</span>
+                    <span className={chk.passed ? "text-emerald-300" : "text-rose-300"}>
+                      {chk.passed ? "PASS" : "FAIL"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">

@@ -12,6 +12,8 @@ from app.api.schemas import (
     DeploymentNodesListResponse,
     DeploymentSummaryResponse,
     NodeRestartResponse,
+    PreflightRequest,
+    PreflightResponse,
 )
 from app.core.permissions import require_operator
 from app.database.repositories.deployments import DeploymentRepository
@@ -76,6 +78,22 @@ async def create_deployment(
         actor=actor,
     )
     return DeploymentDetailResponse.model_validate(data)
+
+
+@router.post("/preflight", response_model=PreflightResponse)
+async def run_deployment_preflight(
+    body: PreflightRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> PreflightResponse:
+    _ = actor
+    mgr = _get_manager(request)
+    data = await mgr.run_preflight(
+        topology_id=body.topology_id,
+        revision=body.revision,
+        run_self_test=body.run_self_test,
+    )
+    return PreflightResponse.model_validate(data)
 
 
 @router.get("/{deployment_id}", response_model=DeploymentDetailResponse)

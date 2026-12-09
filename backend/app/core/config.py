@@ -207,6 +207,7 @@ class Settings(BaseSettings):
     tor_bootstrap_timeout_s: int = Field(default=180, ge=15, le=1800)
 
     # Lab Daemon & Network Emulation
+    lab_runtime_dir: Path | None = None
     labd_socket: Path | None = None
     lab_cidr: str = "10.66.0.0/16"
 
@@ -260,10 +261,16 @@ class Settings(BaseSettings):
         return f"sqlite+aiosqlite:///{db_file}"
 
     @property
+    def resolved_lab_runtime_dir(self) -> Path:
+        if self.lab_runtime_dir is not None:
+            return self.lab_runtime_dir.expanduser().resolve()
+        return self.resolved_runtime_dir
+
+    @property
     def resolved_labd_socket(self) -> Path:
         if self.labd_socket is not None:
             return self.labd_socket.expanduser()
-        return self.resolved_runtime_dir / "labd.sock"
+        return self.resolved_lab_runtime_dir / "labd.sock"
 
     @property
     def resolved_api_token_file(self) -> Path:

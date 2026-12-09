@@ -138,7 +138,7 @@ def test_capabilities_schema_parity_between_native_and_docker(tmp_path: Path) ->
 
 
 def test_labd_phase2_stub_capability_decoding_and_healthcheck(tmp_path: Path) -> None:
-    assert LABD_RPC_IMPLEMENTED is False
+    assert LABD_RPC_IMPLEMENTED is True
 
     least_priv_mask = (1 << CAP_NET_ADMIN) | (1 << CAP_NET_RAW) | (1 << CAP_SYS_ADMIN)
     status_ok = tmp_path / "status_ok"

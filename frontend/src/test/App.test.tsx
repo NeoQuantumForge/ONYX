@@ -194,10 +194,10 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("includes all 17 specification navigation sections with 8 honestly gated", () => {
+  it("includes all 17 specification navigation sections with 7 honestly gated", () => {
     expect(NAV_SECTIONS).toHaveLength(17);
-    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(9);
-    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(8);
+    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(10);
+    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(7);
   });
 
   it("renders provenance badges with REAL, SIM, INFERRED, and emulated marker", () => {
@@ -345,9 +345,22 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
   });
 
   it("renders PhaseGatePage with honest 'Not implemented in this phase' banner and host prerequisites", () => {
-    const perfMeta = NAV_SECTIONS.find((s) => s.id === "performance-laboratory")!;
-    render(<PhaseGatePage section={perfMeta} capabilities={SAMPLE_CAPABILITIES} />);
-    expect(screen.getByText("SCHEDULED FOR PHASE 7")).toBeInTheDocument();
+    const capMeta = NAV_SECTIONS.find((s) => s.id === "packet-intelligence")!;
+    const missingTsharkCaps: CapabilityReport = {
+      ...SAMPLE_CAPABILITIES,
+      features: {
+        ...SAMPLE_CAPABILITIES.features,
+        offline_pcap_analysis: {
+          capability: "offline_pcap_analysis",
+          available: false,
+          mode_scope: "inferred",
+          reason: "TShark binary not found on PATH.",
+          remedy: "Install TShark.",
+        },
+      },
+    };
+    render(<PhaseGatePage section={capMeta} capabilities={missingTsharkCaps} />);
+    expect(screen.getByText("SCHEDULED FOR PHASE 8")).toBeInTheDocument();
     expect(screen.getByText("Not implemented in this phase")).toBeInTheDocument();
     expect(screen.getByText(/Zero Fabricated Data/i)).toBeInTheDocument();
     expect(screen.getByText("PREREQUISITE MISSING")).toBeInTheDocument();

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import ResourceProfile
 from app.core.event_types import EventEnvelope
+from app.experiments.preflight import PreflightCheckResult
 from app.infrastructure.capabilities import CapabilityReport, ToolProbe
 from app.infrastructure.chutney.adapter import ChutneyStatus
 from app.infrastructure.tor.torrc import TorrcAuditReport
@@ -317,6 +318,7 @@ class DeploymentNodeRuntimeResponse(BaseModel):
     execution: str
     status: str
     alive: bool
+    netns: str | None = None
     pid: int | None = None
     addresses: list[str] = Field(default_factory=list)
     or_port: int | None = None
@@ -367,6 +369,8 @@ class DeploymentDetailResponse(BaseModel):
     total_circuit_count: int = 0
     warnings_count: int = 0
     recent_warnings: list[TorLogWarningEntry] = Field(default_factory=list)
+    preflight: dict[str, Any] | None = None
+    containment: dict[str, Any] | None = None
     nodes: list[DeploymentNodeRuntimeResponse] = Field(default_factory=list)
     as_of_seq: int
 
@@ -429,6 +433,7 @@ class TorNodeStatusResponse(BaseModel):
     kind: str
     status: str
     alive: bool
+    netns: str | None = None
     pid: int | None = None
     control_connected: bool
     bootstrap_pct: int
@@ -733,6 +738,269 @@ class ValidateBridgeLineRequest(BaseModel):
 class AuditTorrcRequest(BaseModel):
     torrc: str = Field(min_length=1, max_length=32_768)
     lab_cidr: str | None = None
+
+
+# --- Phase 7: Preflight, labd Diagnostics, Emulation, Traffic Generators & Measurements ---
+
+
+class PreflightRequest(BaseModel):
+    topology_id: str = Field(min_length=1, max_length=64)
+    revision: int | None = Field(default=None, ge=1)
+    run_self_test: bool = True
+
+
+class PreflightResponse(BaseModel):
+    topology_id: str
+    tor_backend: Literal["loopback", "namespaced"]
+    isolation_level: Literal["process_only", "namespaced"]
+    passed: bool
+    checked_at: datetime
+    checks: list[PreflightCheckResult]
+    as_of_seq: int
+
+
+class LabdStatusResponse(BaseModel):
+    reachable: bool
+    socket: str
+    info: dict[str, Any] | None = None
+    inventory: dict[str, Any] | None = None
+    error: str | None = None
+    as_of_seq: int
+
+
+class LabdSelfTestResponse(BaseModel):
+    passed: bool
+    checks: list[dict[str, Any]] = Field(default_factory=list)
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+    timestamp: str
+    as_of_seq: int
+
+
+class EmulationLinkConditionRequest(BaseModel):
+    deployment_id: str | None = None
+    scope: Literal["link", "uplink"] = "link"
+    conditions: LinkConditions
+
+
+class EmulationLinkConditionResponse(BaseModel):
+    deployment_id: str
+    link_id: str
+    node_a: str
+    node_b: str
+    node_a_name: str
+    node_b_name: str
+    scope: str
+    conditions: dict[str, Any]
+    per_direction: dict[str, Any]
+    readback: dict[str, Any]
+    applied_at: str
+    mode: Literal["real"] = "real"
+    conditions_emulated: bool = True
+    as_of_seq: int
+
+
+class EmulationLinkClearResponse(BaseModel):
+    deployment_id: str
+    link_id: str
+    node_a: str
+    node_b: str
+    cleared: bool
+    readback: dict[str, Any]
+    as_of_seq: int
+
+
+class EmulationPartitionRequest(BaseModel):
+    deployment_id: str | None = None
+    set_a: list[str] = Field(min_length=1, max_length=64)
+    set_b: list[str] = Field(min_length=1, max_length=64)
+
+
+class EmulationPartitionResponse(BaseModel):
+    partition_id: str
+    deployment_id: str
+    set_a: list[str]
+    set_b: list[str]
+    ips_a: list[str]
+    ips_b: list[str]
+    link_ids: list[str] = Field(default_factory=list)
+    rules_added: int
+    applied_at: str
+    mode: Literal["real"] = "real"
+    as_of_seq: int
+
+
+class EmulationPartitionHealResponse(BaseModel):
+    partition_id: str
+    deployment_id: str
+    rules_removed: int
+    healed: bool
+    link_ids: list[str] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class EmulationNodeFailRequest(BaseModel):
+    deployment_id: str | None = None
+    method: Literal["link_down", "sigkill", "sigterm"] = "link_down"
+
+
+class EmulationNodeFailResponse(BaseModel):
+    deployment_id: str
+    node_id: str
+    node_name: str
+    method: str
+    status: str
+    as_of_seq: int
+
+
+class EmulationNodeRecoverRequest(BaseModel):
+    deployment_id: str | None = None
+
+
+class EmulationNodeRecoverResponse(BaseModel):
+    deployment_id: str
+    node_id: str
+    node_name: str
+    status: str
+    recovery_ms: float
+    as_of_seq: int
+
+
+class EmulationStateResponse(BaseModel):
+    deployment_id: str | None = None
+    tor_backend: str | None = None
+    emulation_supported: bool
+    reason: str
+    conditions: list[dict[str, Any]] = Field(default_factory=list)
+    partitions: list[dict[str, Any]] = Field(default_factory=list)
+    failed_nodes: list[dict[str, Any]] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class TrafficProbeRequest(BaseModel):
+    deployment_id: str | None = None
+    probe_kind: Literal["tcp_rtt", "udp_seq", "http_download", "tor_ttfb"]
+    source_node_id: str = Field(min_length=1, max_length=64)
+    target_node_id: str | None = None
+    count: int = Field(default=10, ge=1, le=5000)
+    rate_pps: int = Field(default=1000, ge=1, le=5000)
+    download_bytes: int = Field(default=524_288, ge=1024, le=33_554_432)
+    http_path: str = Field(default="/", max_length=128)
+
+
+class TrafficProbeResponse(BaseModel):
+    deployment_id: str
+    source_node_id: str
+    target_node_id: str | None = None
+    conditions_emulated: bool
+    mode: Literal["real"] = "real"
+    result: dict[str, Any]
+    measurements: list[dict[str, Any]] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class TrafficGeneratorCreateRequest(BaseModel):
+    deployment_id: str | None = None
+    source_node_id: str = Field(min_length=1, max_length=64)
+    target_node_id: str | None = None
+    transport: Literal["tcp", "udp", "http"] = "http"
+    path: Literal["direct", "tor_socks", "onion"] = "direct"
+    pattern: Literal["continuous", "bursty", "poisson"] = "continuous"
+    rate_rps: float = Field(default=1.0, ge=0.1, le=50.0)
+    payload_bytes: int = Field(default=65536, ge=64, le=8_388_608)
+    duration_s: float = Field(default=120.0, ge=5.0, le=3600.0)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+
+
+class TrafficGeneratorItem(BaseModel):
+    id: str
+    deployment_id: str
+    source_node_id: str
+    target_node_id: str | None = None
+    transport: str
+    path: str
+    pattern: str
+    rate_rps: float
+    payload_bytes: int
+    seed: int
+    started_at: datetime
+    samples_recorded: int = 0
+    last_sample: dict[str, Any] | None = None
+    running: bool = True
+
+
+class TrafficGeneratorCreateResponse(TrafficGeneratorItem):
+    as_of_seq: int
+
+
+class TrafficGeneratorListResponse(BaseModel):
+    generators: list[TrafficGeneratorItem] = Field(default_factory=list)
+    count: int = 0
+    as_of_seq: int
+
+
+class TrafficGeneratorStopResponse(BaseModel):
+    stopped: bool
+    generator_id: str
+    samples_recorded: int
+    as_of_seq: int
+
+
+class MeasurementItemResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    metric: str
+    value: float
+    unit: str
+    ts: str
+    mono_ns: int
+    subject: dict[str, Any] = Field(default_factory=dict)
+    mode: str
+    conditions_emulated: bool
+    source: str
+    method: str
+
+
+class EmulationMarkerItem(BaseModel):
+    seq: int
+    event_type: str
+    timestamp: str
+    link_id: str | None = None
+    node_id: str | None = None
+    label: str
+
+
+class MeasurementsListResponse(BaseModel):
+    deployment_id: str | None = None
+    measurements: list[MeasurementItemResponse] = Field(default_factory=list)
+    count: int = 0
+    emulation_markers: list[EmulationMarkerItem] = Field(default_factory=list)
+    circuit_build_times: list[dict[str, Any]] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class InterfaceCounterItem(BaseModel):
+    node_id: str
+    node_name: str
+    kind: str
+    netns: str
+    iface: str
+    address: str
+    operstate: str
+    rx_bytes: int
+    rx_packets: int
+    rx_dropped: int
+    tx_bytes: int
+    tx_packets: int
+    tx_dropped: int
+    mode: Literal["real"] = "real"
+    source: str
+
+
+class InterfaceCountersResponse(BaseModel):
+    deployment_id: str | None = None
+    supported: bool
+    interfaces: list[InterfaceCounterItem] = Field(default_factory=list)
+    as_of_seq: int
 
 
 __all__ = [

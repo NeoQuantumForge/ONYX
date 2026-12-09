@@ -1,6 +1,7 @@
-"""ONYX privileged lab daemon package (Phase 2 netlab container stub; full RPC ships in Phase 7)."""
+"""ONYX privileged lab daemon (`onyx-labd`) — typed closed RPC over AF_UNIX."""
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
-LABD_RPC_IMPLEMENTED = False
+__version__ = "0.2.0"
+LABD_PROTOCOL_VERSION = "onyx-labd-rpc-v1"
+LABD_RPC_IMPLEMENTED = True

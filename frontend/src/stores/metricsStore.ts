@@ -30,6 +30,7 @@ export interface SeriesMetadata {
 export interface MetricsStoreState {
   cpuSeries: [string, number][];
   ramAvailableMibSeries: [string, number][];
+  seriesByMetric: Record<string, [string, number][]>;
   seriesMeta: Record<string, SeriesMetadata>;
   seedFromResourceSnapshot: (snapshot: ResourceSnapshot) => void;
   ingestMetrics: (series: MetricWireSeries[]) => {
@@ -42,6 +43,7 @@ export interface MetricsStoreState {
 export const useMetricsStore = create<MetricsStoreState>((set) => ({
   cpuSeries: [],
   ramAvailableMibSeries: [],
+  seriesByMetric: {},
   seriesMeta: {},
 
   seedFromResourceSnapshot: (snapshot) => {
@@ -74,6 +76,7 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
     set((state) => {
       let cpuSeries = state.cpuSeries;
       let ramSeries = state.ramAvailableMibSeries;
+      const seriesByMetric = { ...state.seriesByMetric };
       const seriesMeta = { ...state.seriesMeta };
 
       for (const item of series) {
@@ -81,8 +84,12 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
         seriesMeta[item.metric] = {
           unit: item.unit,
           mode: item.mode,
-          source: "monitor:psutil",
+          source: item.metric.startsWith("host_") ? "monitor:psutil" : `metric:${item.metric}`,
         };
+        seriesByMetric[item.metric] = appendMetricPoints(
+          seriesByMetric[item.metric] ?? [],
+          item.points
+        );
         const latestVal = item.points[item.points.length - 1][1];
         if (item.metric === "host_cpu_percent") {
           cpuSeries = appendMetricPoints(cpuSeries, item.points);
@@ -93,11 +100,11 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
         }
       }
 
-      return { cpuSeries, ramAvailableMibSeries: ramSeries, seriesMeta };
+      return { cpuSeries, ramAvailableMibSeries: ramSeries, seriesByMetric, seriesMeta };
     });
 
     return { latestCpuPercent, latestRamAvailableBytes };
   },
 
-  reset: () => set({ cpuSeries: [], ramAvailableMibSeries: [], seriesMeta: {} }),
+  reset: () => set({ cpuSeries: [], ramAvailableMibSeries: [], seriesByMetric: {}, seriesMeta: {} }),
 }));

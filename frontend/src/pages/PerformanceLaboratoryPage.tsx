@@ -1,0 +1,1565 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import {
+  LiveTimeSeriesChart,
+  MetricTile,
+  Panel,
+  StatusBadge,
+  type ChartEventMarker,
+} from "../components/ui";
+import { onyxApi } from "../services/api";
+import { useMetricsStore } from "../stores/metricsStore";
+import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
+import { useTorStore } from "../stores/torStore";
+import { useUiStore } from "../stores/uiStore";
+import type {
+  EmulationStateResponse,
+  InterfaceCountersResponse,
+  LabdSelfTestResponse,
+  LabdStatusResponse,
+  MeasurementsListResponse,
+  PreflightResponse,
+  TrafficGeneratorListResponse,
+  TrafficProbeResponse,
+} from "../types/api";
+
+function parseNonNegNumber(raw: string): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function medianValue(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export function PerformanceLaboratoryPage() {
+  const auth = useSystemStore((s) => s.auth);
+  const capabilities = useSystemStore((s) => s.capabilities);
+  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const wsStatus = useUiStore((s) => s.wsStatus);
+
+  const activeTopology = useTopologyStore((s) => s.activeTopology);
+  const loadTopology = useTopologyStore((s) => s.loadTopology);
+  const activeDeployment = useTorStore((s) => s.activeDeployment);
+  const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
+
+  const cpuSeries = useMetricsStore((s) => s.cpuSeries);
+  const ramSeries = useMetricsStore((s) => s.ramAvailableMibSeries);
+  const liveSeriesByMetric = useMetricsStore((s) => s.seriesByMetric);
+
+  const [labdStatus, setLabdStatus] = useState<LabdStatusResponse | null>(null);
+  const [selfTest, setSelfTest] = useState<LabdSelfTestResponse | null>(null);
+  const [preflight, setPreflight] = useState<PreflightResponse | null>(null);
+  const [emulation, setEmulation] = useState<EmulationStateResponse | null>(null);
+  const [measurements, setMeasurements] = useState<MeasurementsListResponse | null>(null);
+  const [generators, setGenerators] = useState<TrafficGeneratorListResponse | null>(null);
+  const [ifaceCounters, setIfaceCounters] = useState<InterfaceCountersResponse | null>(null);
+
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [lastProbe, setLastProbe] = useState<TrafficProbeResponse | null>(null);
+
+  // Link condition form state (controlled strings — zero hard-coded numeric telemetry literals)
+  const [selectedLinkId, setSelectedLinkId] = useState<string>("");
+  const [scope, setScope] = useState<"link" | "uplink">("link");
+  const [direction, setDirection] = useState<"both" | "a_to_b" | "b_to_a">("both");
+  const [delayMs, setDelayMs] = useState<string>("0");
+  const [jitterMs, setJitterMs] = useState<string>("0");
+  const [jitterDist, setJitterDist] = useState<"uniform" | "normal" | "pareto" | "paretonormal">("normal");
+  const [lossPct, setLossPct] = useState<string>("0");
+  const [lossCorrPct, setLossCorrPct] = useState<string>("0");
+  const [dupPct, setDupPct] = useState<string>("0");
+  const [reorderPct, setReorderPct] = useState<string>("0");
+  const [corruptPct, setCorruptPct] = useState<string>("0");
+  const [rateKbit, setRateKbit] = useState<string>("");
+
+  // Partition & failure form state
+  const [partNodeA, setPartNodeA] = useState<string>("");
+  const [partNodeB, setPartNodeB] = useState<string>("");
+  const [failNodeId, setFailNodeId] = useState<string>("");
+  const [failMethod, setFailMethod] = useState<"link_down" | "sigkill" | "sigterm">("link_down");
+
+  // Probe & traffic generator form state
+  const [probeKind, setProbeKind] = useState<"tcp_rtt" | "udp_seq" | "http_download" | "tor_ttfb">("tcp_rtt");
+  const [probeSourceId, setProbeSourceId] = useState<string>("");
+  const [probeTargetId, setProbeTargetId] = useState<string>("");
+  const [probeCount, setProbeCount] = useState<string>("10");
+  const [probeRatePps, setProbeRatePps] = useState<string>("1000");
+  const [probeDownloadBytes, setProbeDownloadBytes] = useState<string>("524288");
+
+  const [genTransport, setGenTransport] = useState<"http" | "tcp" | "udp">("http");
+  const [genPath, setGenPath] = useState<"direct" | "tor_socks" | "onion">("direct");
+  const [genPattern, setGenPattern] = useState<"continuous" | "bursty" | "poisson">("continuous");
+  const [genRateRps, setGenRateRps] = useState<string>("1");
+  const [genSeed, setGenSeed] = useState<string>("42");
+
+  const requireAuth = (): boolean => {
+    if (!auth?.authenticated) {
+      setAuthModalOpen(true);
+      return false;
+    }
+    return true;
+  };
+
+  const refreshAll = useCallback(async () => {
+    const depId = activeDeployment?.id;
+    const [labdRes, emuRes, msrRes, genRes, ifRes] = await Promise.allSettled([
+      onyxApi.getLabdStatus(),
+      onyxApi.getEmulationState(depId),
+      onyxApi.listMeasurements({ deployment_id: depId, limit: 500 }),
+      onyxApi.listTrafficGenerators(),
+      onyxApi.getInterfaceCounters(depId),
+    ]);
+    if (labdRes.status === "fulfilled") setLabdStatus(labdRes.value);
+    if (emuRes.status === "fulfilled") setEmulation(emuRes.value);
+    if (msrRes.status === "fulfilled") setMeasurements(msrRes.value);
+    if (genRes.status === "fulfilled") setGenerators(genRes.value);
+    if (ifRes.status === "fulfilled") setIfaceCounters(ifRes.value);
+  }, [activeDeployment?.id]);
+
+  useEffect(() => {
+    void refreshLiveTorState();
+    const kickoff = window.setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => window.clearTimeout(kickoff);
+  }, [refreshLiveTorState, refreshAll]);
+
+  useEffect(() => {
+    if (activeDeployment?.topology_id && activeTopology?.id !== activeDeployment.topology_id) {
+      void loadTopology(activeDeployment.topology_id);
+    }
+  }, [activeDeployment?.topology_id, activeTopology?.id, loadTopology]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshAll();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [refreshAll]);
+
+  const deployedNodes = useMemo(() => activeDeployment?.nodes ?? [], [activeDeployment]);
+  const deployableLinks = useMemo(
+    () => (activeTopology?.links ?? []).filter((l) => l.kind !== "logical"),
+    [activeTopology]
+  );
+
+  const nodeNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const n of deployedNodes) {
+      map[n.node_id] = n.node_name;
+    }
+    for (const n of activeTopology?.nodes ?? []) {
+      map[n.id] = n.name;
+    }
+    return map;
+  }, [deployedNodes, activeTopology]);
+
+  const effectiveLinkId = selectedLinkId || deployableLinks[0]?.id || "";
+  const clientNodes = useMemo(
+    () => deployedNodes.filter((n) => n.kind === "tor_client"),
+    [deployedNodes]
+  );
+  const serverNodes = useMemo(
+    () => deployedNodes.filter((n) => n.kind === "server" || n.kind === "onion_service"),
+    [deployedNodes]
+  );
+  const effectiveProbeSource = probeSourceId || clientNodes[0]?.node_id || deployedNodes[0]?.node_id || "";
+  const effectiveProbeTarget = probeTargetId || serverNodes[0]?.node_id || "";
+  const effectivePartA = partNodeA || clientNodes[0]?.node_id || deployedNodes[0]?.node_id || "";
+  const effectivePartB = partNodeB || serverNodes[0]?.node_id || deployedNodes[1]?.node_id || "";
+  const effectiveFailNode = failNodeId || deployedNodes[0]?.node_id || "";
+
+  const isNamespaced = activeDeployment?.tor_backend === "namespaced";
+  const emulationSupported = Boolean(emulation?.emulation_supported && isNamespaced);
+  const anyConditionsActive = Boolean(
+    (emulation?.conditions?.length ?? 0) > 0 || (emulation?.partitions?.length ?? 0) > 0
+  );
+
+  // Merge persisted historical measurements with live WebSocket series
+  const buildSeries = useCallback(
+    (metricName: string, transform?: (v: number) => number): [string, number][] => {
+      const stored = (measurements?.measurements ?? [])
+        .filter((m) => m.metric === metricName)
+        .map((m): [string, number] => [m.ts, transform ? transform(m.value) : m.value]);
+      const wsPts = (liveSeriesByMetric[metricName] ?? []).map(
+        ([ts, v]): [string, number] => [ts, transform ? transform(v) : v]
+      );
+      const byTs = new Map<string, number>();
+      for (const [ts, v] of stored) byTs.set(ts, v);
+      for (const [ts, v] of wsPts) byTs.set(ts, v);
+      return Array.from(byTs.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    },
+    [measurements, liveSeriesByMetric]
+  );
+
+  const rttSeries = useMemo(() => buildSeries("rtt_ms"), [buildSeries]);
+  const torTtfbSeries = useMemo(() => buildSeries("tor_ttfb_ms"), [buildSeries]);
+  const goodputMbpsSeries = useMemo(
+    () => buildSeries("goodput_bps", (bps) => Number((bps / 1_000_000).toFixed(3))),
+    [buildSeries]
+  );
+  const lossSeries = useMemo(() => buildSeries("loss_pct"), [buildSeries]);
+  const jitterSeries = useMemo(() => buildSeries("jitter_ms"), [buildSeries]);
+  const circBuildSeries = useMemo<[string, number][]>(
+    () =>
+      (measurements?.circuit_build_times ?? [])
+        .filter((item) => typeof item.ts === "string" && typeof item.build_time_ms === "number")
+        .map((item) => [String(item.ts), Number(item.build_time_ms)]),
+    [measurements]
+  );
+
+  const chartMarkers: ChartEventMarker[] = useMemo(
+    () =>
+      (measurements?.emulation_markers ?? []).map((m) => ({
+        ts: m.timestamp,
+        label: m.label,
+        color: m.event_type.includes("cleared") || m.event_type.includes("healed") || m.event_type.includes("recovered")
+          ? "#10b981"
+          : "#f59e0b",
+      })),
+    [measurements]
+  );
+
+  const latestRtt = rttSeries.length > 0 ? rttSeries[rttSeries.length - 1][1] : null;
+  const latestTorTtfb = torTtfbSeries.length > 0 ? torTtfbSeries[torTtfbSeries.length - 1][1] : null;
+  const latestGoodput = goodputMbpsSeries.length > 0 ? goodputMbpsSeries[goodputMbpsSeries.length - 1][1] : null;
+  const latestLoss = lossSeries.length > 0 ? lossSeries[lossSeries.length - 1][1] : null;
+  const latestJitter = jitterSeries.length > 0 ? jitterSeries[jitterSeries.length - 1][1] : null;
+  const medianCircBuild = useMemo(
+    () => medianValue(circBuildSeries.map(([, v]) => v)),
+    [circBuildSeries]
+  );
+
+  const handleRunSelfTest = async () => {
+    if (!requireAuth()) return;
+    setBusyAction("selftest");
+    setBanner(null);
+    try {
+      const res = await onyxApi.runLabdSelfTest();
+      setSelfTest(res);
+      setBanner({
+        kind: res.passed ? "ok" : "error",
+        text: res.passed
+          ? "onyx-labd self-test passed (ns, bridge/veth, tc netem read-back, nftables lockdown, cleanup)."
+          : "onyx-labd self-test reported failures.",
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Self-test failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRunPreflight = async () => {
+    if (!requireAuth()) return;
+    const topoId = activeDeployment?.topology_id ?? activeTopology?.id;
+    if (!topoId) {
+      setBanner({ kind: "error", text: "Select or deploy a topology first to run Preflight Checks 1–7." });
+      return;
+    }
+    setBusyAction("preflight");
+    setBanner(null);
+    try {
+      const res = await onyxApi.runDeploymentPreflight(topoId, activeDeployment?.revision ?? null, true);
+      setPreflight(res);
+      setBanner({
+        kind: res.passed ? "ok" : "error",
+        text: res.passed
+          ? `Preflight checks passed (${res.tor_backend}, ${res.isolation_level}).`
+          : "One or more mandatory preflight checks failed.",
+      });
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Preflight failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleApplyConditions = async () => {
+    if (!requireAuth() || !effectiveLinkId) return;
+    setBusyAction("apply-tc");
+    setBanner(null);
+    try {
+      const parsedRate = rateKbit.trim() ? Math.round(parseNonNegNumber(rateKbit)) : null;
+      const res = await onyxApi.applyLinkConditions(effectiveLinkId, {
+        deployment_id: activeDeployment?.id ?? null,
+        scope,
+        conditions: {
+          delay_ms: parseNonNegNumber(delayMs),
+          jitter_ms: parseNonNegNumber(jitterMs),
+          jitter_distribution: jitterDist,
+          loss_pct: parseNonNegNumber(lossPct),
+          loss_correlation_pct: parseNonNegNumber(lossCorrPct),
+          duplicate_pct: parseNonNegNumber(dupPct),
+          reorder_pct: parseNonNegNumber(reorderPct),
+          corrupt_pct: parseNonNegNumber(corruptPct),
+          rate_kbit: parsedRate,
+          direction,
+        },
+      });
+      setBanner({
+        kind: "ok",
+        text: `Applied kernel tc conditions on ${res.node_a_name} ↔ ${res.node_b_name} (read-back verified).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failed to apply tc conditions" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClearConditions = async (linkId: string) => {
+    if (!requireAuth()) return;
+    setBusyAction(`clear-${linkId}`);
+    setBanner(null);
+    try {
+      await onyxApi.clearLinkConditions(linkId, activeDeployment?.id);
+      setBanner({ kind: "ok", text: `Cleared kernel tc conditions on link ${linkId}.` });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failed to clear conditions" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCreatePartition = async () => {
+    if (!requireAuth() || !effectivePartA || !effectivePartB) return;
+    setBusyAction("partition");
+    setBanner(null);
+    try {
+      const res = await onyxApi.createPartition({
+        deployment_id: activeDeployment?.id ?? null,
+        set_a: [effectivePartA],
+        set_b: [effectivePartB],
+      });
+      setBanner({
+        kind: "ok",
+        text: `Applied nftables partition ${res.partition_id} (${res.rules_added} drop rules).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Partition failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleHealPartition = async (partitionId: string) => {
+    if (!requireAuth()) return;
+    setBusyAction(`heal-${partitionId}`);
+    setBanner(null);
+    try {
+      const res = await onyxApi.healPartition(partitionId, activeDeployment?.id);
+      setBanner({
+        kind: "ok",
+        text: `Healed partition ${partitionId} (${res.rules_removed} nftables rules removed).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Heal failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleFailNode = async () => {
+    if (!requireAuth() || !effectiveFailNode) return;
+    setBusyAction("fail-node");
+    setBanner(null);
+    try {
+      const res = await onyxApi.failNode(effectiveFailNode, {
+        deployment_id: activeDeployment?.id ?? null,
+        method: failMethod,
+      });
+      setBanner({
+        kind: "ok",
+        text: `Injected '${res.method}' failure on node ${res.node_name}.`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failure injection failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRecoverNode = async (nodeId: string) => {
+    if (!requireAuth()) return;
+    setBusyAction(`recover-${nodeId}`);
+    setBanner(null);
+    try {
+      const res = await onyxApi.recoverNode(nodeId, activeDeployment?.id);
+      setBanner({
+        kind: "ok",
+        text: `Recovered node ${res.node_name} (measured recovery time: ${res.recovery_ms.toFixed(1)} ms).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Recovery failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRunProbe = async () => {
+    if (!requireAuth() || !effectiveProbeSource) return;
+    setBusyAction("probe");
+    setBanner(null);
+    try {
+      const res = await onyxApi.runTrafficProbe({
+        deployment_id: activeDeployment?.id ?? null,
+        probe_kind: probeKind,
+        source_node_id: effectiveProbeSource,
+        target_node_id: effectiveProbeTarget || null,
+        count: Math.max(1, Math.round(parseNonNegNumber(probeCount))),
+        rate_pps: Math.max(1, Math.round(parseNonNegNumber(probeRatePps))),
+        download_bytes: Math.max(1024, Math.round(parseNonNegNumber(probeDownloadBytes))),
+        http_path: "/",
+      });
+      setLastProbe(res);
+      setBanner({
+        kind: res.result.ok ? "ok" : "error",
+        text: res.result.ok
+          ? `Probe '${probeKind}' succeeded and persisted ${res.measurements?.length ?? 0} real measurement(s).`
+          : `Probe '${probeKind}' failed: ${String(res.result.error ?? "unreachable")}`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Probe execution failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleStartGenerator = async () => {
+    if (!requireAuth() || !effectiveProbeSource) return;
+    setBusyAction("start-gen");
+    setBanner(null);
+    try {
+      const res = await onyxApi.startTrafficGenerator({
+        deployment_id: activeDeployment?.id ?? null,
+        source_node_id: effectiveProbeSource,
+        target_node_id: effectiveProbeTarget || null,
+        transport: genTransport,
+        path: genPath,
+        pattern: genPattern,
+        rate_rps: Math.max(0.1, parseNonNegNumber(genRateRps)),
+        payload_bytes: Math.max(64, Math.round(parseNonNegNumber(probeDownloadBytes))),
+        duration_s: 120,
+        seed: Math.round(parseNonNegNumber(genSeed)),
+      });
+      setBanner({
+        kind: "ok",
+        text: `Started deterministic traffic generator ${res.id} (${res.transport} over ${res.path}, seed=${res.seed}).`,
+      });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Generator start failed" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleStopGenerator = async (genId: string) => {
+    if (!requireAuth()) return;
+    setBusyAction(`stop-gen-${genId}`);
+    setBanner(null);
+    try {
+      await onyxApi.stopTrafficGenerator(genId);
+      setBanner({ kind: "ok", text: `Stopped traffic generator ${genId}.` });
+      await refreshAll();
+    } catch (err) {
+      setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failed to stop generator" });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const displayedPreflight = preflight ?? (activeDeployment?.preflight as PreflightResponse | null) ?? null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-100">Performance Laboratory</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Kernel network emulation (Linux namespaces, tc netem/tbf/htb, nftables partitions), active
+            RTT/loss/goodput probes, deterministic traffic generators, and live measurement charts.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleRunPreflight()}
+            className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-onyx-accent disabled:opacity-50"
+          >
+            {busyAction === "preflight" ? "Checking…" : "Run Preflight 1–7"}
+          </button>
+          <button
+            type="button"
+            disabled={!capabilities?.labd_reachable || busyAction !== null}
+            onClick={() => void handleRunSelfTest()}
+            className="rounded border border-cyan-700/70 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-medium text-cyan-200 hover:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busyAction === "selftest" ? "Testing…" : "Run labd Self-Test"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500"
+          >
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs ${
+            banner.kind === "error"
+              ? "border-rose-700/70 bg-rose-950/60 text-rose-200"
+              : "border-cyan-700/60 bg-cyan-950/50 text-cyan-200"
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="ml-3 text-[11px] underline opacity-80 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Environment & Preflight 1–7 Banner */}
+      <Panel
+        title="Kernel Emulation Environment & Preflight Isolation Status"
+        subtitle={
+          emulationSupported
+            ? `Active namespaced deployment ${activeDeployment?.id} (${activeDeployment?.lab_cidr}) connected to onyx-labd.`
+            : emulation?.reason ??
+              capabilities?.features?.traffic_emulation?.reason ??
+              "Start onyx-labd and deploy a namespaced topology to enable kernel tc/netem and nftables emulation."
+        }
+        mode="real"
+        source="api:/system/labd + /emulation/state"
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusBadge
+              variant={labdStatus?.reachable ? "connected" : "unavailable"}
+              label={labdStatus?.reachable ? "LABD ONLINE" : "LABD OFFLINE"}
+            />
+            <StatusBadge
+              variant={emulationSupported ? "running" : "warning"}
+              label={emulationSupported ? "NAMESPACED EMULATION" : "EMULATION GATED"}
+            />
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-3">
+          <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">
+            <div className="text-[11px] text-slate-400">Active Deployment</div>
+            <div className="mt-1 text-slate-200">
+              {activeDeployment ? `${activeDeployment.topology_name} (${activeDeployment.tor_backend})` : "—"}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500">
+              Isolation: {activeDeployment?.isolation_level ?? "—"}
+            </div>
+          </div>
+
+          <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">
+            <div className="text-[11px] text-slate-400">onyx-labd Socket & Inventory</div>
+            <div className="mt-1 truncate text-slate-200" title={labdStatus?.socket ?? ""}>
+              {labdStatus?.socket ?? capabilities?.labd_socket ?? "—"}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              Namespaces: {Array.isArray(labdStatus?.inventory?.namespaces) ? labdStatus.inventory.namespaces.length : "—"} ·
+              Processes: {Array.isArray(labdStatus?.inventory?.processes) ? labdStatus.inventory.processes.length : "—"}
+            </div>
+          </div>
+
+          <div className="rounded border border-slate-800 bg-onyx-bg p-3 font-mono">
+            <div className="text-[11px] text-slate-400">Active Kernel Conditions</div>
+            <div className="mt-1 text-slate-200">
+              {emulation?.conditions?.length ?? 0} shaped link(s) · {emulation?.partitions?.length ?? 0} partition(s)
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              Failed nodes: {emulation?.failed_nodes?.length ?? 0}
+            </div>
+          </div>
+        </div>
+
+        {displayedPreflight && (
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {displayedPreflight.checks.map((chk) => (
+              <div
+                key={chk.check_number}
+                className="rounded border border-slate-800 bg-onyx-bg p-2.5 text-[11px]"
+              >
+                <div className="flex items-center justify-between gap-1 font-mono">
+                  <span className="text-slate-300">
+                    #{chk.check_number} {chk.name}
+                  </span>
+                  <StatusBadge
+                    variant={
+                      chk.status === "pass"
+                        ? "ok"
+                        : chk.status === "fail"
+                          ? "failed"
+                          : chk.status === "pending"
+                            ? "warning"
+                            : "info"
+                    }
+                    label={chk.status.toUpperCase()}
+                  />
+                </div>
+                <p className="mt-1 text-slate-400">{chk.summary}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {selfTest && (
+          <div className="mt-3 rounded border border-slate-800 bg-onyx-bg p-2.5 font-mono text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-300">Latest labd Self-Test ({selfTest.timestamp})</span>
+              <StatusBadge
+                variant={selfTest.passed ? "ok" : "failed"}
+                label={selfTest.passed ? "PASSED" : "FAILED"}
+              />
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {(selfTest.checks ?? []).map((c, idx) => (
+                <span
+                  key={idx}
+                  className={`rounded px-1.5 py-0.5 ${
+                    c.passed ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300"
+                  }`}
+                >
+                  {String(c.check)}: {c.passed ? "ok" : "fail"}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      {/* KPI Metric Tiles — Always "—" when no measurement exists */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <MetricTile
+          label="Direct RTT"
+          value={latestRtt !== null ? `${latestRtt.toFixed(2)} ms` : "—"}
+          source="probe:tcp_rtt"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+        <MetricTile
+          label="Tor TTFB"
+          value={latestTorTtfb !== null ? `${latestTorTtfb.toFixed(1)} ms` : "—"}
+          source="probe:tor_ttfb"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+        <MetricTile
+          label="Goodput"
+          value={latestGoodput !== null ? `${latestGoodput.toFixed(2)} Mbit/s` : "—"}
+          source="probe:http_download"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+        <MetricTile
+          label="UDP Loss"
+          value={latestLoss !== null ? `${latestLoss.toFixed(2)} %` : "—"}
+          source="probe:udp_seq"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+        <MetricTile
+          label="RFC 3550 Jitter"
+          value={latestJitter !== null ? `${latestJitter.toFixed(2)} ms` : "—"}
+          source="probe:udp_seq"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+        <MetricTile
+          label="Median Circuit Build"
+          value={medianCircBuild !== null ? `${medianCircBuild.toFixed(1)} ms` : "—"}
+          source="tor.control:CIRC"
+          mode="real"
+          conditionsEmulated={anyConditionsActive}
+        />
+      </div>
+
+      {/* Live & Historical Telemetry Charts with Emulation Event Reference Lines */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <LiveTimeSeriesChart
+          title="Direct RTT (TCP / UDP Echo)"
+          source="probe:tcp_rtt"
+          unit="ms"
+          mode="real"
+          points={rttSeries}
+          strokeColor="#22d3ee"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="Tor HTTP TTFB (SOCKS5h)"
+          source="probe:tor_ttfb"
+          unit="ms"
+          mode="real"
+          points={torTtfbSeries}
+          strokeColor="#a78bfa"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="Application Goodput (HTTP Download)"
+          source="probe:http_download"
+          unit="Mbit/s"
+          mode="real"
+          points={goodputMbpsSeries}
+          strokeColor="#34d399"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="Packet Loss (UDP Sequence Probes)"
+          source="probe:udp_seq"
+          unit="%"
+          mode="real"
+          points={lossSeries}
+          strokeColor="#f43f5e"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="RFC 3550 Interarrival Jitter"
+          source="probe:udp_seq"
+          unit="ms"
+          mode="real"
+          points={jitterSeries}
+          strokeColor="#f59e0b"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="Tor Circuit Build Time"
+          source="tor.control:CIRC"
+          unit="ms"
+          mode="real"
+          points={circBuildSeries}
+          strokeColor="#38bdf8"
+          conditionsEmulated={anyConditionsActive}
+          disconnected={wsStatus !== "connected"}
+          markers={chartMarkers}
+        />
+        <LiveTimeSeriesChart
+          title="Host CPU Utilization"
+          source="monitor:psutil"
+          unit="%"
+          mode="real"
+          points={cpuSeries}
+          yDomain={[0, 100]}
+          strokeColor="#60a5fa"
+          disconnected={wsStatus !== "connected"}
+        />
+        <LiveTimeSeriesChart
+          title="Host Available RAM"
+          source="monitor:psutil"
+          unit="MiB"
+          mode="real"
+          points={ramSeries}
+          strokeColor="#2dd4bf"
+          disconnected={wsStatus !== "connected"}
+        />
+      </div>
+
+      {/* Kernel Link Condition Emulator (tc netem / tbf / htb) */}
+      <Panel
+        title="Kernel Link Condition Emulator (tc netem / tbf / htb)"
+        subtitle="Applies kernel traffic control via onyx-labd and reads back `tc -j qdisc show`. Symmetric `both` splits delay/loss cleanly so RTT and round-trip loss match requested totals."
+        mode="real"
+        source="api:/emulation/links/{link_id}/conditions"
+      >
+        <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4 lg:grid-cols-6">
+          <div className="col-span-2">
+            <label htmlFor="emu-link-select" className="block text-[11px] text-slate-400">
+              Target Deployable Link
+            </label>
+            <select
+              id="emu-link-select"
+              disabled={!emulationSupported}
+              value={effectiveLinkId}
+              onChange={(e) => setSelectedLinkId(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+            >
+              {deployableLinks.length === 0 && <option value="">No deployable WAN/LAN links</option>}
+              {deployableLinks.map((lnk) => (
+                <option key={lnk.id} value={lnk.id}>
+                  {nodeNameMap[lnk.a] ?? lnk.a} ↔ {nodeNameMap[lnk.b] ?? lnk.b} ({lnk.kind})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="emu-scope" className="block text-[11px] text-slate-400">
+              Scope
+            </label>
+            <select
+              id="emu-scope"
+              disabled={!emulationSupported}
+              value={scope}
+              onChange={(e) => setScope(e.target.value as "link" | "uplink")}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+            >
+              <option value="link">Pairwise (u32 dst)</option>
+              <option value="uplink">Full Uplink (eth0)</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="emu-dir" className="block text-[11px] text-slate-400">
+              Direction
+            </label>
+            <select
+              id="emu-dir"
+              disabled={!emulationSupported}
+              value={direction}
+              onChange={(e) => setDirection(e.target.value as "both" | "a_to_b" | "b_to_a")}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+            >
+              <option value="both">Both (symmetric)</option>
+              <option value="a_to_b">A → B only</option>
+              <option value="b_to_a">B → A only</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="emu-delay" className="block text-[11px] text-slate-400">
+              Delay (ms)
+            </label>
+            <input
+              id="emu-delay"
+              type="number"
+              min="0"
+              max="10000"
+              step="1"
+              disabled={!emulationSupported}
+              value={delayMs}
+              onChange={(e) => setDelayMs(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-jitter" className="block text-[11px] text-slate-400">
+              Jitter (ms)
+            </label>
+            <input
+              id="emu-jitter"
+              type="number"
+              min="0"
+              max="5000"
+              step="1"
+              disabled={!emulationSupported}
+              value={jitterMs}
+              onChange={(e) => setJitterMs(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-dist" className="block text-[11px] text-slate-400">
+              Jitter Distribution
+            </label>
+            <select
+              id="emu-dist"
+              disabled={!emulationSupported}
+              value={jitterDist}
+              onChange={(e) =>
+                setJitterDist(e.target.value as "uniform" | "normal" | "pareto" | "paretonormal")
+              }
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+            >
+              <option value="normal">normal</option>
+              <option value="uniform">uniform</option>
+              <option value="pareto">pareto</option>
+              <option value="paretonormal">paretonormal</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="emu-loss" className="block text-[11px] text-slate-400">
+              Loss (%)
+            </label>
+            <input
+              id="emu-loss"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              disabled={!emulationSupported}
+              value={lossPct}
+              onChange={(e) => setLossPct(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-loss-corr" className="block text-[11px] text-slate-400">
+              Loss Corr (%)
+            </label>
+            <input
+              id="emu-loss-corr"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              disabled={!emulationSupported}
+              value={lossCorrPct}
+              onChange={(e) => setLossCorrPct(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-rate" className="block text-[11px] text-slate-400">
+              Rate Cap (kbit/s)
+            </label>
+            <input
+              id="emu-rate"
+              type="number"
+              min="8"
+              placeholder="unlimited"
+              disabled={!emulationSupported}
+              value={rateKbit}
+              onChange={(e) => setRateKbit(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-dup" className="block text-[11px] text-slate-400">
+              Duplicate (%)
+            </label>
+            <input
+              id="emu-dup"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              disabled={!emulationSupported}
+              value={dupPct}
+              onChange={(e) => setDupPct(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-reorder" className="block text-[11px] text-slate-400">
+              Reorder (%)
+            </label>
+            <input
+              id="emu-reorder"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              disabled={!emulationSupported}
+              value={reorderPct}
+              onChange={(e) => setReorderPct(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emu-corrupt" className="block text-[11px] text-slate-400">
+              Corrupt (%)
+            </label>
+            <input
+              id="emu-corrupt"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              disabled={!emulationSupported}
+              value={corruptPct}
+              onChange={(e) => setCorruptPct(e.target.value)}
+              className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!emulationSupported || !effectiveLinkId || busyAction !== null}
+            onClick={() => void handleApplyConditions()}
+            className="rounded bg-onyx-accent px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busyAction === "apply-tc" ? "Applying…" : "Apply Kernel Conditions"}
+          </button>
+          <button
+            type="button"
+            disabled={!emulationSupported || !effectiveLinkId || busyAction !== null}
+            onClick={() => void handleClearConditions(effectiveLinkId)}
+            className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Clear Selected Link
+          </button>
+        </div>
+
+        {(emulation?.conditions?.length ?? 0) > 0 && (
+          <div className="mt-4 space-y-2">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+              Active Conditions & Live `tc -j` Read-Back
+            </div>
+            {(emulation?.conditions ?? []).map((item) => {
+              const linkId = String(item.link_id ?? "");
+              return (
+                <div
+                  key={linkId}
+                  className="rounded border border-amber-700/50 bg-onyx-bg p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-mono text-amber-200">
+                      <span>
+                        {String(item.node_a_name ?? item.node_a)} ↔{" "}
+                        {String(item.node_b_name ?? item.node_b)}
+                      </span>
+                      <ProvenanceBadge mode="real" conditionsEmulated />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleClearConditions(linkId)}
+                      className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-200 hover:bg-slate-700"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <pre className="mt-2 max-h-36 overflow-auto rounded border border-slate-800 bg-slate-950/80 p-2 font-mono text-[10px] text-slate-300">
+                    {JSON.stringify(item.readback, null, 2)}
+                  </pre>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+
+      {/* Network Partitions & Node Failure / Recovery */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel
+          title="Network Partitions (nftables bridge onyx)"
+          subtitle="Drops bidirectional IPv4 frames between node sets on the core L2 bridge; Architect and Globe sever affected arcs live."
+          mode="real"
+          source="api:/emulation/partitions"
+        >
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label htmlFor="part-a" className="block text-[11px] text-slate-400">
+                Group A Node
+              </label>
+              <select
+                id="part-a"
+                disabled={!emulationSupported}
+                value={effectivePartA}
+                onChange={(e) => setPartNodeA(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                {deployedNodes.map((n) => (
+                  <option key={n.node_id} value={n.node_id}>
+                    {n.node_name} ({n.addresses?.[0] ?? n.kind})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="part-b" className="block text-[11px] text-slate-400">
+                Group B Node
+              </label>
+              <select
+                id="part-b"
+                disabled={!emulationSupported}
+                value={effectivePartB}
+                onChange={(e) => setPartNodeB(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                {deployedNodes.map((n) => (
+                  <option key={n.node_id} value={n.node_id}>
+                    {n.node_name} ({n.addresses?.[0] ?? n.kind})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={!emulationSupported || !effectivePartA || !effectivePartB || busyAction !== null}
+            onClick={() => void handleCreatePartition()}
+            className="mt-3 rounded border border-amber-600/80 bg-amber-950/60 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/60 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busyAction === "partition" ? "Applying…" : "Apply Partition"}
+          </button>
+
+          <div className="mt-3 space-y-1.5">
+            {(emulation?.partitions ?? []).length === 0 ? (
+              <div className="font-mono text-[11px] text-slate-500">No active network partitions.</div>
+            ) : (
+              (emulation?.partitions ?? []).map((p) => {
+                const pid = String(p.partition_id ?? "");
+                return (
+                  <div
+                    key={pid}
+                    className="flex items-center justify-between rounded border border-amber-800/60 bg-onyx-bg px-2.5 py-2 font-mono text-[11px]"
+                  >
+                    <span className="text-amber-200">
+                      {pid}: [{(p.ips_a as string[] | undefined)?.join(", ")}] ✕ [
+                      {(p.ips_b as string[] | undefined)?.join(", ")}]
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleHealPartition(pid)}
+                      className="rounded border border-emerald-700 bg-emerald-950 px-2 py-0.5 text-emerald-200 hover:bg-emerald-900"
+                    >
+                      Heal
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Panel>
+
+        <Panel
+          title="Node Failure & Recovery Injection"
+          subtitle="Injects kernel link-down or process SIGKILL/SIGTERM faults and measures real recovery time (ms)."
+          mode="real"
+          source="api:/emulation/nodes/{node_id}/fail"
+        >
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label htmlFor="fail-node" className="block text-[11px] text-slate-400">
+                Target Node
+              </label>
+              <select
+                id="fail-node"
+                disabled={!activeDeployment}
+                value={effectiveFailNode}
+                onChange={(e) => setFailNodeId(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                {deployedNodes.map((n) => (
+                  <option key={n.node_id} value={n.node_id}>
+                    {n.node_name} ({n.status})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="fail-method" className="block text-[11px] text-slate-400">
+                Fault Method
+              </label>
+              <select
+                id="fail-method"
+                disabled={!activeDeployment}
+                value={failMethod}
+                onChange={(e) => setFailMethod(e.target.value as "link_down" | "sigkill" | "sigterm")}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                <option value="link_down" disabled={!emulationSupported}>
+                  link_down (eth0 down)
+                </option>
+                <option value="sigkill">SIGKILL (process crash)</option>
+                <option value="sigterm">SIGTERM (process stop)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!activeDeployment || !effectiveFailNode || busyAction !== null}
+              onClick={() => void handleFailNode()}
+              className="rounded border border-rose-700 bg-rose-950/70 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-900/70 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Inject Failure
+            </button>
+            <button
+              type="button"
+              disabled={!activeDeployment || !effectiveFailNode || busyAction !== null}
+              onClick={() => void handleRecoverNode(effectiveFailNode)}
+              className="rounded border border-emerald-700 bg-emerald-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/70 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Recover Node
+            </button>
+          </div>
+
+          <div className="mt-3 space-y-1.5">
+            {(emulation?.failed_nodes ?? []).length === 0 ? (
+              <div className="font-mono text-[11px] text-slate-500">No injected node failures.</div>
+            ) : (
+              (emulation?.failed_nodes ?? []).map((fn) => {
+                const nid = String(fn.node_id ?? "");
+                return (
+                  <div
+                    key={nid}
+                    className="flex items-center justify-between rounded border border-rose-800/60 bg-onyx-bg px-2.5 py-2 font-mono text-[11px]"
+                  >
+                    <span className="text-rose-200">
+                      {String(fn.node_name ?? nid)} — {String(fn.method)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleRecoverNode(nid)}
+                      className="rounded border border-emerald-700 bg-emerald-950 px-2 py-0.5 text-emerald-200 hover:bg-emerald-900"
+                    >
+                      Recover
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      {/* Active Probes & Deterministic Traffic Generators */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel
+          title="Active Measurement Probes (`onyx-probe`)"
+          subtitle="Runs real TCP RTT, sequenced UDP loss/jitter, HTTP goodput, or Tor SOCKS5h TTFB probes and persists measurements."
+          mode="real"
+          source="api:/traffic/probes"
+        >
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label htmlFor="probe-kind" className="block text-[11px] text-slate-400">
+                Probe Type
+              </label>
+              <select
+                id="probe-kind"
+                disabled={!activeDeployment}
+                value={probeKind}
+                onChange={(e) =>
+                  setProbeKind(e.target.value as "tcp_rtt" | "udp_seq" | "http_download" | "tor_ttfb")
+                }
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                <option value="tcp_rtt">Direct TCP RTT (echo)</option>
+                <option value="udp_seq" disabled={!emulationSupported}>
+                  UDP Loss & RFC 3550 Jitter
+                </option>
+                <option value="http_download">HTTP Goodput Download</option>
+                <option value="tor_ttfb">Tor SOCKS5h TTFB</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="probe-src" className="block text-[11px] text-slate-400">
+                Source Node
+              </label>
+              <select
+                id="probe-src"
+                disabled={!activeDeployment}
+                value={effectiveProbeSource}
+                onChange={(e) => setProbeSourceId(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                {deployedNodes.map((n) => (
+                  <option key={n.node_id} value={n.node_id}>
+                    {n.node_name} ({n.kind})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="probe-dst" className="block text-[11px] text-slate-400">
+                Target Server / Onion
+              </label>
+              <select
+                id="probe-dst"
+                disabled={!activeDeployment}
+                value={effectiveProbeTarget}
+                onChange={(e) => setProbeTargetId(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                {serverNodes.map((n) => (
+                  <option key={n.node_id} value={n.node_id}>
+                    {n.node_name} ({n.onion_address ?? n.addresses?.[0] ?? n.kind})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="probe-count" className="block text-[11px] text-slate-400">
+                Probe Count / Bytes
+              </label>
+              {probeKind === "http_download" ? (
+                <input
+                  id="probe-count"
+                  type="number"
+                  min="1024"
+                  value={probeDownloadBytes}
+                  onChange={(e) => setProbeDownloadBytes(e.target.value)}
+                  className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100"
+                />
+              ) : (
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    id="probe-count"
+                    type="number"
+                    min="1"
+                    max="5000"
+                    value={probeCount}
+                    onChange={(e) => setProbeCount(e.target.value)}
+                    className="w-1/2 rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100"
+                    title="Count"
+                  />
+                  {probeKind === "udp_seq" && (
+                    <input
+                      type="number"
+                      min="1"
+                      max="5000"
+                      value={probeRatePps}
+                      onChange={(e) => setProbeRatePps(e.target.value)}
+                      className="w-1/2 rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100"
+                      title="Rate (pps)"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={!activeDeployment || !effectiveProbeSource || busyAction !== null}
+            onClick={() => void handleRunProbe()}
+            className="mt-3 rounded bg-onyx-accent px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busyAction === "probe" ? "Probing…" : "Run Active Probe"}
+          </button>
+
+          {lastProbe && (
+            <pre className="mt-3 max-h-44 overflow-auto rounded border border-slate-800 bg-onyx-bg p-2.5 font-mono text-[10px] text-slate-300">
+              {JSON.stringify(lastProbe.result, null, 2)}
+            </pre>
+          )}
+        </Panel>
+
+        <Panel
+          title="Deterministic Traffic Generators (`onyx-trafficgen`)"
+          subtitle="Runs seeded continuous, bursty, or Poisson traffic inside client namespaces. UDP is restricted to the direct path."
+          mode="real"
+          source="api:/traffic/generators"
+        >
+          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+            <div>
+              <label htmlFor="gen-transport" className="block text-[11px] text-slate-400">
+                Transport
+              </label>
+              <select
+                id="gen-transport"
+                disabled={!emulationSupported}
+                value={genTransport}
+                onChange={(e) => setGenTransport(e.target.value as "http" | "tcp" | "udp")}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                <option value="http">HTTP</option>
+                <option value="tcp">TCP Echo</option>
+                <option value="udp" disabled={genPath !== "direct"}>
+                  UDP (direct only)
+                </option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="gen-path" className="block text-[11px] text-slate-400">
+                Path
+              </label>
+              <select
+                id="gen-path"
+                disabled={!emulationSupported}
+                value={genPath}
+                onChange={(e) => {
+                  const next = e.target.value as "direct" | "tor_socks" | "onion";
+                  setGenPath(next);
+                  if (next !== "direct" && genTransport === "udp") {
+                    setGenTransport("http");
+                  }
+                }}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                <option value="direct">Direct (Lab IP)</option>
+                <option value="tor_socks">Tor SOCKS5h</option>
+                <option value="onion">v3 Onion (.onion)</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="gen-pattern" className="block text-[11px] text-slate-400">
+                Pattern
+              </label>
+              <select
+                id="gen-pattern"
+                disabled={!emulationSupported}
+                value={genPattern}
+                onChange={(e) => setGenPattern(e.target.value as "continuous" | "bursty" | "poisson")}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100 disabled:opacity-40"
+              >
+                <option value="continuous">Continuous</option>
+                <option value="bursty">Bursty</option>
+                <option value="poisson">Poisson</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="gen-rate" className="block text-[11px] text-slate-400">
+                Rate (req/s)
+              </label>
+              <input
+                id="gen-rate"
+                type="number"
+                min="0.1"
+                max="50"
+                step="0.5"
+                disabled={!emulationSupported}
+                value={genRateRps}
+                onChange={(e) => setGenRateRps(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+              />
+            </div>
+            <div>
+              <label htmlFor="gen-seed" className="block text-[11px] text-slate-400">
+                Seed
+              </label>
+              <input
+                id="gen-seed"
+                type="number"
+                min="0"
+                disabled={!emulationSupported}
+                value={genSeed}
+                onChange={(e) => setGenSeed(e.target.value)}
+                className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 font-mono text-xs text-slate-100 disabled:opacity-40"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={!emulationSupported || !effectiveProbeSource || busyAction !== null}
+            onClick={() => void handleStartGenerator()}
+            className="mt-3 rounded border border-cyan-600 bg-cyan-950/70 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busyAction === "start-gen" ? "Starting…" : "Start Traffic Generator"}
+          </button>
+
+          <div className="mt-3 space-y-1.5">
+            {(generators?.generators ?? []).length === 0 ? (
+              <div className="font-mono text-[11px] text-slate-500">No active traffic generators.</div>
+            ) : (
+              (generators?.generators ?? []).map((g) => (
+                <div
+                  key={g.id}
+                  className="flex items-center justify-between rounded border border-slate-800 bg-onyx-bg px-2.5 py-2 font-mono text-[11px]"
+                >
+                  <div className="text-slate-200">
+                    {g.id} · {g.transport}/{g.path} ({g.pattern}, seed={g.seed}) · {g.samples_recorded}{" "}
+                    samples
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleStopGenerator(g.id)}
+                    className="rounded border border-rose-700 bg-rose-950 px-2 py-0.5 text-rose-200 hover:bg-rose-900"
+                  >
+                    Stop
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      {/* Live Namespace Interface Counters */}
+      <Panel
+        title="Namespace Interface Counters (`labd.iface:counters`)"
+        subtitle="Kernel RX/TX byte, packet, and drop counters read from each deployed namespace's `eth0` interface."
+        mode="real"
+        source="api:/traffic/interface-counters"
+      >
+        {(ifaceCounters?.interfaces ?? []).length === 0 ? (
+          <div className="font-mono text-xs text-slate-500">
+            {ifaceCounters?.supported
+              ? "No interfaces reported yet."
+              : "Interface counters require an active namespaced deployment via onyx-labd."}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left font-mono text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                  <th className="py-1.5 pr-3">Node</th>
+                  <th className="py-1.5 pr-3">Namespace</th>
+                  <th className="py-1.5 pr-3">IPv4</th>
+                  <th className="py-1.5 pr-3">State</th>
+                  <th className="py-1.5 pr-3">RX</th>
+                  <th className="py-1.5 pr-3">TX</th>
+                  <th className="py-1.5">Drops</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70 text-slate-200">
+                {(ifaceCounters?.interfaces ?? []).map((row) => (
+                  <tr key={row.node_id}>
+                    <td className="py-1.5 pr-3">{row.node_name}</td>
+                    <td className="py-1.5 pr-3 text-slate-400">{row.netns}</td>
+                    <td className="py-1.5 pr-3 text-cyan-300">{row.address}</td>
+                    <td className="py-1.5 pr-3">
+                      <StatusBadge
+                        variant={row.operstate === "UP" ? "running" : "failed"}
+                        label={row.operstate}
+                      />
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      {formatBytes(row.rx_bytes)} ({row.rx_packets} pkt)
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      {formatBytes(row.tx_bytes)} ({row.tx_packets} pkt)
+                    </td>
+                    <td className="py-1.5 text-slate-400">
+                      {row.rx_dropped} / {row.tx_dropped}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}

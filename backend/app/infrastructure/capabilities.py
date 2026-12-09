@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import platform
 import shutil
-import socket
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -13,6 +12,7 @@ from pydantic import BaseModel
 
 from app.core.config import NON_POSIX_FSTYPES, Settings, detect_filesystem_type
 from app.core.provenance import Mode
+from app.infrastructure.labd_client import sync_labd_rpc
 
 
 class ToolProbe(BaseModel):
@@ -82,18 +82,17 @@ def probe_tool(
     return ToolProbe(name=name, binary=binary, found=True, path=resolved, version=version)
 
 
-def _check_labd_socket(sock_path: Path) -> bool:
-    if not sock_path.exists():
-        return False
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.settimeout(0.5)
-    try:
-        sock.connect(str(sock_path))
-        return True
-    except OSError:
-        return False
-    finally:
-        sock.close()
+def _check_labd_socket(sock_path: Path) -> tuple[bool, bool]:
+    """Return `(labd_reachable, labd_emulation_tools_present)` via live `lab.ping`."""
+    resp = sync_labd_rpc(sock_path, "lab.ping", {}, timeout_s=1.5)
+    if not resp or not resp.get("ok"):
+        return False, False
+    result = resp.get("result") or {}
+    if not result.get("rpc_implemented"):
+        return False, False
+    caps = result.get("capabilities") or {}
+    ok = bool(caps.get("required_present", False)) and not bool(caps.get("privileged_detected", True))
+    return ok, bool(result.get("emulation_tools_present", False))
 
 
 def _check_userns_restriction() -> bool | None:
@@ -151,11 +150,14 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
     }
 
     labd_sock = settings.resolved_labd_socket
-    labd_ok = _check_labd_socket(labd_sock)
+    labd_ok, labd_emu_tools_ok = _check_labd_socket(labd_sock)
     kmods = _check_kernel_modules()
     tor_ok = tools["tor"].found and runtime_posix_ok
     pt_obfs4_ok = tools["obfs4proxy"].found or tools["lyrebird"].found
     capture_bin_ok = tools["dumpcap"].found or tools["tcpdump"].found
+    emulation_ready = labd_ok and (
+        labd_emu_tools_ok or (tools["ip"].found and tools["tc"].found and tools["nft"].found)
+    )
 
     features: dict[str, FeatureCapability] = {
         "topology_architect": FeatureCapability(
@@ -203,11 +205,11 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         ),
         "traffic_emulation": FeatureCapability(
             capability="traffic_emulation",
-            available=labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found,
+            available=emulation_ready,
             mode_scope=Mode.REAL,
             reason=(
                 "onyx-labd, iproute2 (ip/tc), and nftables are ready."
-                if (labd_ok and tools["ip"].found and tools["tc"].found and tools["nft"].found)
+                if emulation_ready
                 else "Requires running onyx-labd plus ip, tc, nft, and sch_netem/sch_htb kernel modules."
             ),
             remedy=(

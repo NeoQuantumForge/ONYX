@@ -289,3 +289,29 @@ class StreamRecord(Base):
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     __table_args__ = (Index("ix_streams_deployment_status", "deployment_id", "status"),)
+
+
+class MeasurementRecord(Base):
+    """Time-stamped real, simulated, or inferred performance measurement (TECHNICAL_DESIGN.md §7)."""
+
+    __tablename__ = "measurements"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    phase: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    metric: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str] = mapped_column(String(24), nullable=False)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    mono_ns: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    subject: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    conditions_emulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source: Mapped[str] = mapped_column(String(96), nullable=False)
+    method: Mapped[str] = mapped_column(String(96), nullable=False)
+
+    __table_args__ = (
+        Index("ix_measurements_run_metric_ts", "run_id", "metric", "ts"),
+        Index("ix_measurements_dep_metric_ts", "deployment_id", "metric", "ts"),
+    )

@@ -12,6 +12,7 @@ from pathlib import Path
 from app.core.config import get_settings
 from app.core.security import TokenManager
 from app.infrastructure.capabilities import collect_environment_snapshot, inspect_capabilities
+from app.infrastructure.labd_client import sync_labd_rpc
 
 
 def _cmd_check_env() -> int:
@@ -41,28 +42,44 @@ def _cmd_token(*, rotate: bool) -> int:
 def _cmd_panic(reason: str) -> int:
     settings = get_settings()
     token_file = settings.resolved_api_token_file
-    if not token_file.exists():
-        print(f"Token file not found at {token_file}; backend has not been initialized.", file=sys.stderr)
-        return 1
-    token = token_file.read_text(encoding="utf-8").strip()
-    url = f"http://127.0.0.1:{settings.port}/api/v1/system/panic"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps({"reason": reason}).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-            "Host": "127.0.0.1",
-        },
-        method="POST",
+    if token_file.exists():
+        token = token_file.read_text(encoding="utf-8").strip()
+        url = f"http://127.0.0.1:{settings.port}/api/v1/system/panic"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"reason": reason}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "Host": "127.0.0.1",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5.0) as resp:  # noqa: S310
+                print(resp.read().decode("utf-8"))
+                return 0
+        except urllib.error.URLError as exc:
+            print(
+                f"Backend unreachable at {url} ({exc}); attempting direct onyx-labd panic fallback...",
+                file=sys.stderr,
+            )
+
+    # SECURITY_MODEL.md §8: CLI talks directly to labd if backend is unresponsive
+    labd_resp = sync_labd_rpc(
+        settings.resolved_labd_socket,
+        "lab.panic",
+        {"reason": reason},
+        timeout_s=15.0,
     )
-    try:
-        with urllib.request.urlopen(req, timeout=5.0) as resp:  # noqa: S310
-            print(resp.read().decode("utf-8"))
-            return 0
-    except urllib.error.URLError as exc:
-        print(f"Failed to contact running backend at {url}: {exc}", file=sys.stderr)
-        return 1
+    if labd_resp and labd_resp.get("ok"):
+        print(json.dumps(labd_resp["result"], indent=2))
+        return 0
+    print(
+        f"Failed to trigger panic via backend or labd socket ({settings.resolved_labd_socket}).",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _cmd_openapi(output_path: str | None) -> int:

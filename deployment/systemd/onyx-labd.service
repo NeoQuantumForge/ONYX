@@ -1,0 +1,21 @@
+[Unit]
+Description=ONYX Privileged Laboratory Network Daemon (onyx-labd)
+After=network.target
+
+[Service]
+Type=simple
+User=%i
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/onyx
+Environment=ONYX_LAB_RUNTIME_DIR=%h/.local/state/onyx/runtime
+Environment=ONYX_LABD_SOCKET=%h/.local/state/onyx/runtime/labd.sock
+ExecStart=%h/.venvs/onyx/bin/python -m labd --socket %h/.local/state/onyx/runtime/labd.sock
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

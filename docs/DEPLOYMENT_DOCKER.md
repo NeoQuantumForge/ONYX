@@ -104,11 +104,12 @@ compose override file `docker-compose.netlab.yml` if conditional dependencies pr
 ```bash
 docker compose up --build                       # build and start (foreground)
 docker compose up -d --build                    # build and start (background)
-docker compose --profile netlab up -d --build   # include least-privilege labd container (Phase 2 stub; RPC in Phase 7)
+docker compose --profile netlab up -d --build   # include least-privilege labd container (full Phase 7 RPC & emulation)
 docker compose logs -f [service]
 docker compose exec backend python -m app.cli check-env
 docker compose exec backend python -m app.cli token
 python scripts/verify_phase2.py                 # end-to-end Docker + netlab + persistence + Native parity verification
+python scripts/verify_phase7.py                 # full Phase 7 verification (labd RPC, Namespaced Tor, tc/netem, nftables, panic)
 docker compose --profile netlab down            # stop (volumes kept)
 docker compose --profile netlab down -v         # stop and DELETE volumes (database, runtime)
 ```
@@ -118,23 +119,24 @@ the stop grace period is set to 30 s.
 
 ## 9. Capability matrix (Docker vs Native)
 
-Updated with Phase 2 automated verification evidence (`scripts/verify_phase2.py`, `backend/app/tests/test_deployment.py`). Features scheduled for later phases remain explicitly gated until their phase acceptance tests pass.
+Updated with Phase 2, Phase 6, and Phase 7 automated verification evidence (`scripts/verify_phase2.py`, `scripts/verify_phase6.py`, `scripts/verify_phase7.py`, `backend/app/tests/test_deployment.py`, `backend/app/tests/test_phase7_simulation.py`). Features scheduled for later phases remain explicitly gated until their phase acceptance tests pass.
 
 | Capability | Docker (default) | Docker (`netlab`) | Native (no labd) | Native (with labd) |
 |---|---|---|---|---|
-| Frontend / Backend / Database / WS | **Verified (P2)** | **Verified (P2)** | **Verified (P1–P2)** | **Verified (P1–P2)** |
-| Auth (`0600` exchange + `SameSite=Strict` + CSRF) | **Verified (P2)** | **Verified (P2)** | **Verified (P1–P2)** | **Verified (P1–P2)** |
-| `/system/capabilities` schema parity | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** | **Verified (P2)** |
-| Least-privilege `labd` container (`0x203000`, `net=none`) | N/A | **Verified stub (P2)** | N/A | Planned (P7) |
+| Frontend / Backend / Database / WS | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P1–P6)** | **Verified (P1–P7)** |
+| Auth (`0600` exchange + `SameSite=Strict` + CSRF) | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P1–P6)** | **Verified (P1–P7)** |
+| `/system/capabilities` schema parity | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P2–P7)** | **Verified (P2–P7)** |
+| Least-privilege `labd` (`0x203000`, `net=none`, RPC v1) | N/A | **Verified (P7)** | N/A | Supported via `scripts/onyx-labd.sh` (P7) |
 | Architect & Globe Modes | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** |
+| Tor — Loopback backend (`tor` detected) | **Verified (P6)** | **Verified (P6–P7)** | **Verified (P6–P7)** | **Verified (P6–P7)** |
+| Tor — Namespaced backend (15 daemons, `lab-small-ns`) | No | **Verified (P7)** | No | Supported via `scripts/onyx-labd.sh` (P7) |
+| Network namespaces, `tc/netem/tbf`, `nftables` partitions | No | **Verified (P7)** | No | Supported via `scripts/onyx-labd.sh` (P7) |
+| Performance Laboratory UI & active probes/generators | Direct/Tor loopback (P7) | **Verified (P7)** | Direct/Tor loopback (P7) | Supported via `scripts/onyx-labd.sh` (P7) |
+| obfs4 bridges (`obfs4proxy` detected) | **Verified (P6)** | **Verified (P6–P7)** | **Verified (P6)** | **Verified (P6–P7)** |
 | Experiment management, reports | Planned (P12) | Planned (P12) | Planned (P12) | Planned (P12) |
 | Research engine (on stored data) | Planned (P11) | Planned (P11) | Planned (P11) | Planned (P11) |
 | PCAP import & analysis (`tshark` detected) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) |
-| Tor — Loopback backend (`tor` detected) | Tool ready (P6) | Tool ready (P6) | Tool ready (P6) | Tool ready (P6) |
-| Tor — Namespaced backend | No | Planned (P7) | No | Planned (P7) |
-| Network namespaces & `tc/netem` emulation | No | Planned (P7) | No | Planned (P7) |
 | Live packet capture | No | Planned (P8) | No | Planned (P8) |
-| obfs4 bridges (`obfs4proxy` detected) | Tool ready (P6) | Tool ready (P6–P7) | Tool ready (P6) | Tool ready (P6–P7) |
 | "Open in Wireshark" | No (download instead) | No (download instead) | Planned (P8) | Planned (P8) |
 | Simulation models (Sybil MC, etc.) | Planned (P9) | Planned (P9) | Planned (P9) | Planned (P9) |
 

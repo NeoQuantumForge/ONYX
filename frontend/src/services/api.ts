@@ -10,20 +10,35 @@ import type {
   DeploymentNodesListResponse,
   DiagnosticsSnapshot,
   DirectedCircuitCreateRequest,
+  EmulationLinkClearResponse,
+  EmulationLinkConditionRequest,
+  EmulationLinkConditionResponse,
+  EmulationNodeFailRequest,
+  EmulationNodeFailResponse,
+  EmulationNodeRecoverResponse,
+  EmulationPartitionHealResponse,
+  EmulationPartitionRequest,
+  EmulationPartitionResponse,
+  EmulationStateResponse,
   EnvironmentSnapshot,
   EventsListResponse,
   HealthResponse,
+  InterfaceCountersResponse,
+  LabdSelfTestResponse,
+  LabdStatusResponse,
   LinkCreateRequest,
   LinkDeleteResponse,
   LinkMutationResponse,
   LinkUpdateRequest,
   LogoutResponse,
+  MeasurementsListResponse,
   NodeCreateRequest,
   NodeDeleteResponse,
   NodeMutationResponse,
   NodeRestartResponse,
   NodeUpdateRequest,
   PanicResponse,
+  PreflightResponse,
   ProfileUpdateResponse,
   RawCircuitStatusResponse,
   ResourceProfile,
@@ -48,6 +63,12 @@ import type {
   TorOptionAllowlistResponse,
   TorOptionsValidationReport,
   TorrcAuditReport,
+  TrafficGeneratorCreateRequest,
+  TrafficGeneratorCreateResponse,
+  TrafficGeneratorListResponse,
+  TrafficGeneratorStopResponse,
+  TrafficProbeRequest,
+  TrafficProbeResponse,
   TransportCatalogueResponse,
   TunnelObservatoryResponse,
 } from "../types/api";
@@ -302,7 +323,7 @@ export const onyxApi = {
     }),
 
   getTorInstallation: () => requestJson<TorInstallationResponse>("/tor/installation"),
-  createLoopbackPreset: (presetId: "lab-min" | "lab-small") =>
+  createLoopbackPreset: (presetId: "lab-min" | "lab-small" | "lab-min-ns" | "lab-small-ns") =>
     requestJson<TopologyResponse>(`/tor/presets/${presetId}`, { method: "POST" }),
   getTorNodeStatus: (nodeId: string, deploymentId?: string) => {
     const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
@@ -386,4 +407,83 @@ export const onyxApi = {
       method: "POST",
       body: JSON.stringify({ torrc, lab_cidr: labCidr ?? null }),
     }),
+
+  // --- Phase 7: Preflight, labd, Emulation, Traffic Probes, Generators & Measurements ---
+  getLabdStatus: () => requestJson<LabdStatusResponse>("/system/labd"),
+  runLabdSelfTest: () =>
+    requestJson<LabdSelfTestResponse>("/system/labd/self-test", { method: "POST" }),
+  runDeploymentPreflight: (topologyId: string, revision?: number | null, runSelfTest = true) =>
+    requestJson<PreflightResponse>("/deployments/preflight", {
+      method: "POST",
+      body: JSON.stringify({
+        topology_id: topologyId,
+        revision: revision ?? null,
+        run_self_test: runSelfTest,
+      }),
+    }),
+
+  getEmulationState: (deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<EmulationStateResponse>(`/emulation/state${qs}`);
+  },
+  applyLinkConditions: (linkId: string, body: EmulationLinkConditionRequest) =>
+    requestJson<EmulationLinkConditionResponse>(`/emulation/links/${linkId}/conditions`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  clearLinkConditions: (linkId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<EmulationLinkClearResponse>(`/emulation/links/${linkId}/conditions${qs}`, {
+      method: "DELETE",
+    });
+  },
+  createPartition: (body: EmulationPartitionRequest) =>
+    requestJson<EmulationPartitionResponse>("/emulation/partitions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  healPartition: (partitionId: string, deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<EmulationPartitionHealResponse>(`/emulation/partitions/${partitionId}${qs}`, {
+      method: "DELETE",
+    });
+  },
+  failNode: (nodeId: string, body: EmulationNodeFailRequest) =>
+    requestJson<EmulationNodeFailResponse>(`/emulation/nodes/${nodeId}/fail`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  recoverNode: (nodeId: string, deploymentId?: string) =>
+    requestJson<EmulationNodeRecoverResponse>(`/emulation/nodes/${nodeId}/recover`, {
+      method: "POST",
+      body: JSON.stringify({ deployment_id: deploymentId ?? null }),
+    }),
+
+  runTrafficProbe: (body: TrafficProbeRequest) =>
+    requestJson<TrafficProbeResponse>("/traffic/probes", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  startTrafficGenerator: (body: TrafficGeneratorCreateRequest) =>
+    requestJson<TrafficGeneratorCreateResponse>("/traffic/generators", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  listTrafficGenerators: () => requestJson<TrafficGeneratorListResponse>("/traffic/generators"),
+  stopTrafficGenerator: (generatorId: string) =>
+    requestJson<TrafficGeneratorStopResponse>(`/traffic/generators/${generatorId}`, {
+      method: "DELETE",
+    }),
+  listMeasurements: (params?: { deployment_id?: string; metric?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.metric) qs.set("metric", params.metric);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<MeasurementsListResponse>(`/traffic/measurements${suffix}`);
+  },
+  getInterfaceCounters: (deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<InterfaceCountersResponse>(`/traffic/interface-counters${qs}`);
+  },
 };

@@ -107,6 +107,35 @@ export type OptionValidationFinding = Schema["OptionValidationFinding"];
 export type TorOptionsValidationReport = Schema["TorOptionsValidationReport"];
 export type BridgeLineValidationReport = Schema["BridgeLineValidationReport"];
 
+// Phase 7: Preflight, labd, Emulation, Traffic Probes, Generators & Measurements
+export type PreflightCheckResult = Schema["PreflightCheckResult"];
+export type PreflightRequest = Schema["PreflightRequest"];
+export type PreflightResponse = Schema["PreflightResponse"];
+export type LabdStatusResponse = Schema["LabdStatusResponse"];
+export type LabdSelfTestResponse = Schema["LabdSelfTestResponse"];
+export type EmulationLinkConditionRequest = Schema["EmulationLinkConditionRequest"];
+export type EmulationLinkConditionResponse = Schema["EmulationLinkConditionResponse"];
+export type EmulationLinkClearResponse = Schema["EmulationLinkClearResponse"];
+export type EmulationPartitionRequest = Schema["EmulationPartitionRequest"];
+export type EmulationPartitionResponse = Schema["EmulationPartitionResponse"];
+export type EmulationPartitionHealResponse = Schema["EmulationPartitionHealResponse"];
+export type EmulationNodeFailRequest = Schema["EmulationNodeFailRequest"];
+export type EmulationNodeFailResponse = Schema["EmulationNodeFailResponse"];
+export type EmulationNodeRecoverResponse = Schema["EmulationNodeRecoverResponse"];
+export type EmulationStateResponse = Schema["EmulationStateResponse"];
+export type TrafficProbeRequest = Schema["TrafficProbeRequest"];
+export type TrafficProbeResponse = Schema["TrafficProbeResponse"];
+export type TrafficGeneratorCreateRequest = Schema["TrafficGeneratorCreateRequest"];
+export type TrafficGeneratorItem = Schema["TrafficGeneratorItem"];
+export type TrafficGeneratorCreateResponse = Schema["TrafficGeneratorCreateResponse"];
+export type TrafficGeneratorListResponse = Schema["TrafficGeneratorListResponse"];
+export type TrafficGeneratorStopResponse = Schema["TrafficGeneratorStopResponse"];
+export type MeasurementItemResponse = Schema["MeasurementItemResponse"];
+export type EmulationMarkerItem = Schema["EmulationMarkerItem"];
+export type MeasurementsListResponse = Schema["MeasurementsListResponse"];
+export type InterfaceCounterItem = Schema["InterfaceCounterItem"];
+export type InterfaceCountersResponse = Schema["InterfaceCountersResponse"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

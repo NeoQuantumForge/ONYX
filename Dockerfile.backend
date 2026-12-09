@@ -25,10 +25,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/alembic.ini ./alembic.ini
 COPY backend/pyproject.toml ./pyproject.toml
 COPY backend/app ./app
+COPY backend/labd ./labd
 
-RUN mkdir -p /data /run/onyx /captures /reports /logs \
+RUN mkdir -p /data /run/onyx /run/onyx-lab /captures /reports /logs \
     && chmod 0700 /run/onyx \
-    && chown -R "${ONYX_UID}:${ONYX_GID}" /data /run/onyx /captures /reports /logs /app
+    && chmod 2770 /run/onyx-lab \
+    && chown -R "${ONYX_UID}:${ONYX_GID}" /data /run/onyx /run/onyx-lab /captures /reports /logs /app
 
 USER onyx
 EXPOSE 8000

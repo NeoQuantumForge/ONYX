@@ -2,6 +2,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -10,6 +11,12 @@ import {
 import type { ProvenanceMode } from "../../types/api";
 import { ProvenanceBadge } from "../ProvenanceBadge";
 import { StatusBadge } from "./StatusBadge";
+
+export interface ChartEventMarker {
+  ts: string;
+  label: string;
+  color?: string;
+}
 
 export interface LiveTimeSeriesChartProps {
   title: string;
@@ -22,6 +29,7 @@ export interface LiveTimeSeriesChartProps {
   formatValue?: (value: number) => string;
   disconnected?: boolean;
   conditionsEmulated?: boolean;
+  markers?: ChartEventMarker[];
 }
 
 function formatClockLabel(isoTs: string): string {
@@ -43,12 +51,17 @@ export function LiveTimeSeriesChart({
   formatValue,
   disconnected = false,
   conditionsEmulated = false,
+  markers = [],
 }: LiveTimeSeriesChartProps) {
   const chartData = points.map(([ts, value]) => ({
     ts,
     label: formatClockLabel(ts),
     value,
   }));
+  const chartLabels = new Set(chartData.map((d) => d.label));
+  const visibleMarkers = markers
+    .map((m) => ({ ...m, xLabel: formatClockLabel(m.ts) }))
+    .filter((m) => chartLabels.has(m.xLabel));
 
   const latest = points.length > 0 ? points[points.length - 1][1] : null;
   const formattedLatest =
@@ -132,6 +145,20 @@ export function LiveTimeSeriesChart({
                 }}
                 labelFormatter={(lbl) => `UTC ${String(lbl)}`}
               />
+              {visibleMarkers.map((m, idx) => (
+                <ReferenceLine
+                  key={`${m.ts}-${idx}`}
+                  x={m.xLabel}
+                  stroke={m.color ?? "#f59e0b"}
+                  strokeDasharray="4 3"
+                  label={{
+                    value: m.label,
+                    position: "insideTopRight",
+                    fill: m.color ?? "#fbbf24",
+                    fontSize: 9,
+                  }}
+                />
+              ))}
               <Area
                 type="monotone"
                 dataKey="value"

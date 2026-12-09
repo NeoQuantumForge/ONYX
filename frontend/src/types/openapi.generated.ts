@@ -81,6 +81,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deployments/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Deployment Preflight */
+        post: operations["run_deployment_preflight_api_v1_deployments_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deployments/{deployment_id}": {
         parameters: {
             query?: never;
@@ -143,6 +160,109 @@ export interface paths {
         put?: never;
         /** Stop Deployment */
         post: operations["stop_deployment_api_v1_deployments__deployment_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/links/{link_id}/conditions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Apply Link Conditions */
+        put: operations["apply_link_conditions_api_v1_emulation_links__link_id__conditions_put"];
+        post?: never;
+        /** Clear Link Conditions */
+        delete: operations["clear_link_conditions_api_v1_emulation_links__link_id__conditions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/nodes/{node_id}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fail Node */
+        post: operations["fail_node_api_v1_emulation_nodes__node_id__fail_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/nodes/{node_id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover Node */
+        post: operations["recover_node_api_v1_emulation_nodes__node_id__recover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/partitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Partition */
+        post: operations["create_partition_api_v1_emulation_partitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/partitions/{partition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Heal Partition */
+        delete: operations["heal_partition_api_v1_emulation_partitions__partition_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emulation/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Emulation State */
+        get: operations["get_emulation_state_api_v1_emulation_state_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -322,6 +442,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/labd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Labd Status
+         * @description Inspect live onyx-labd RPC reachability, capabilities, binary hashes, and resource inventory.
+         */
+        get: operations["get_labd_status_api_v1_system_labd_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/labd/self-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Labd Self Test
+         * @description Run onyx-labd Preflight Check #4 (ephemeral ns, bridge/veth, tc netem read-back, nftables).
+         */
+        post: operations["run_labd_self_test_api_v1_system_labd_self_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/panic": {
         parameters: {
             query?: never;
@@ -333,7 +493,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger Emergency Stop
-         * @description Emergency stop: cancels active background jobs and (Phase 7+) triggers labd panic cleanup.
+         * @description Emergency stop: cancels active jobs, stops traffic generators & deployments, and invokes labd panic.
          */
         post: operations["trigger_emergency_stop_api_v1_system_panic_post"];
         delete?: never;
@@ -794,6 +954,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/traffic/generators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Traffic Generators */
+        get: operations["list_traffic_generators_api_v1_traffic_generators_get"];
+        put?: never;
+        /** Start Traffic Generator */
+        post: operations["start_traffic_generator_api_v1_traffic_generators_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic/generators/{generator_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop Traffic Generator */
+        delete: operations["stop_traffic_generator_api_v1_traffic_generators__generator_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic/interface-counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Interface Counters */
+        get: operations["get_interface_counters_api_v1_traffic_interface_counters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic/measurements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Measurements */
+        get: operations["list_measurements_api_v1_traffic_measurements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic/probes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Traffic Probe */
+        post: operations["run_traffic_probe_api_v1_traffic_probes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1180,6 +1426,10 @@ export interface components {
             consensus_ready: boolean;
             /** Consensus Ready Elapsed S */
             consensus_ready_elapsed_s?: number | null;
+            /** Containment */
+            containment?: {
+                [key: string]: unknown;
+            } | null;
             /** Error */
             error?: string | null;
             /** Id */
@@ -1190,6 +1440,10 @@ export interface components {
             lab_cidr: string;
             /** Nodes */
             nodes?: components["schemas"]["DeploymentNodeRuntimeResponse"][];
+            /** Preflight */
+            preflight?: {
+                [key: string]: unknown;
+            } | null;
             /** Recent Warnings */
             recent_warnings?: components["schemas"]["TorLogWarningEntry"][];
             /** Revision */
@@ -1280,6 +1534,8 @@ export interface components {
             intro_role: boolean;
             /** Kind */
             kind: string;
+            /** Netns */
+            netns?: string | null;
             /** Node Id */
             node_id: string;
             /** Node Name */
@@ -1390,6 +1646,220 @@ export interface components {
             total_bytes: number;
             /** Used Bytes */
             used_bytes: number;
+        };
+        /** EmulationLinkClearResponse */
+        EmulationLinkClearResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Cleared */
+            cleared: boolean;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Link Id */
+            link_id: string;
+            /** Node A */
+            node_a: string;
+            /** Node B */
+            node_b: string;
+            /** Readback */
+            readback: {
+                [key: string]: unknown;
+            };
+        };
+        /** EmulationLinkConditionRequest */
+        EmulationLinkConditionRequest: {
+            conditions: components["schemas"]["LinkConditions"];
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Scope
+             * @default link
+             * @enum {string}
+             */
+            scope: "link" | "uplink";
+        };
+        /** EmulationLinkConditionResponse */
+        EmulationLinkConditionResponse: {
+            /** Applied At */
+            applied_at: string;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Conditions */
+            conditions: {
+                [key: string]: unknown;
+            };
+            /**
+             * Conditions Emulated
+             * @default true
+             */
+            conditions_emulated: boolean;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Link Id */
+            link_id: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Node A */
+            node_a: string;
+            /** Node A Name */
+            node_a_name: string;
+            /** Node B */
+            node_b: string;
+            /** Node B Name */
+            node_b_name: string;
+            /** Per Direction */
+            per_direction: {
+                [key: string]: unknown;
+            };
+            /** Readback */
+            readback: {
+                [key: string]: unknown;
+            };
+            /** Scope */
+            scope: string;
+        };
+        /** EmulationMarkerItem */
+        EmulationMarkerItem: {
+            /** Event Type */
+            event_type: string;
+            /** Label */
+            label: string;
+            /** Link Id */
+            link_id?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Seq */
+            seq: number;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** EmulationNodeFailRequest */
+        EmulationNodeFailRequest: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Method
+             * @default link_down
+             * @enum {string}
+             */
+            method: "link_down" | "sigkill" | "sigterm";
+        };
+        /** EmulationNodeFailResponse */
+        EmulationNodeFailResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Method */
+            method: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Status */
+            status: string;
+        };
+        /** EmulationNodeRecoverRequest */
+        EmulationNodeRecoverRequest: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+        };
+        /** EmulationNodeRecoverResponse */
+        EmulationNodeRecoverResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Recovery Ms */
+            recovery_ms: number;
+            /** Status */
+            status: string;
+        };
+        /** EmulationPartitionHealResponse */
+        EmulationPartitionHealResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Healed */
+            healed: boolean;
+            /** Link Ids */
+            link_ids?: string[];
+            /** Partition Id */
+            partition_id: string;
+            /** Rules Removed */
+            rules_removed: number;
+        };
+        /** EmulationPartitionRequest */
+        EmulationPartitionRequest: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Set A */
+            set_a: string[];
+            /** Set B */
+            set_b: string[];
+        };
+        /** EmulationPartitionResponse */
+        EmulationPartitionResponse: {
+            /** Applied At */
+            applied_at: string;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Ips A */
+            ips_a: string[];
+            /** Ips B */
+            ips_b: string[];
+            /** Link Ids */
+            link_ids?: string[];
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Partition Id */
+            partition_id: string;
+            /** Rules Added */
+            rules_added: number;
+            /** Set A */
+            set_a: string[];
+            /** Set B */
+            set_b: string[];
+        };
+        /** EmulationStateResponse */
+        EmulationStateResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Conditions */
+            conditions?: {
+                [key: string]: unknown;
+            }[];
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Emulation Supported */
+            emulation_supported: boolean;
+            /** Failed Nodes */
+            failed_nodes?: {
+                [key: string]: unknown;
+            }[];
+            /** Partitions */
+            partitions?: {
+                [key: string]: unknown;
+            }[];
+            /** Reason */
+            reason: string;
+            /** Tor Backend */
+            tor_backend?: string | null;
         };
         /** EnvironmentSnapshotResponse */
         EnvironmentSnapshotResponse: {
@@ -1603,6 +2073,54 @@ export interface components {
             /** Tags */
             tags?: string[];
         };
+        /** InterfaceCounterItem */
+        InterfaceCounterItem: {
+            /** Address */
+            address: string;
+            /** Iface */
+            iface: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Netns */
+            netns: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Operstate */
+            operstate: string;
+            /** Rx Bytes */
+            rx_bytes: number;
+            /** Rx Dropped */
+            rx_dropped: number;
+            /** Rx Packets */
+            rx_packets: number;
+            /** Source */
+            source: string;
+            /** Tx Bytes */
+            tx_bytes: number;
+            /** Tx Dropped */
+            tx_dropped: number;
+            /** Tx Packets */
+            tx_packets: number;
+        };
+        /** InterfaceCountersResponse */
+        InterfaceCountersResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Interfaces */
+            interfaces?: components["schemas"]["InterfaceCounterItem"][];
+            /** Supported */
+            supported: boolean;
+        };
         /** JobRunnerDiagnostics */
         JobRunnerDiagnostics: {
             /** Active Jobs */
@@ -1613,6 +2131,42 @@ export interface components {
             reconciled_orphans_on_boot: number;
             /** Threads Per Worker */
             threads_per_worker: number;
+        };
+        /** LabdSelfTestResponse */
+        LabdSelfTestResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            };
+            /** Checks */
+            checks?: {
+                [key: string]: unknown;
+            }[];
+            /** Passed */
+            passed: boolean;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** LabdStatusResponse */
+        LabdStatusResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Error */
+            error?: string | null;
+            /** Info */
+            info?: {
+                [key: string]: unknown;
+            } | null;
+            /** Inventory */
+            inventory?: {
+                [key: string]: unknown;
+            } | null;
+            /** Reachable */
+            reachable: boolean;
+            /** Socket */
+            socket: string;
         };
         /**
          * LinkConditions
@@ -1730,6 +2284,55 @@ export interface components {
         LogoutResponse: {
             /** Authenticated */
             authenticated: boolean;
+        };
+        /** MeasurementItemResponse */
+        MeasurementItemResponse: {
+            /** Conditions Emulated */
+            conditions_emulated: boolean;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Id */
+            id: string;
+            /** Method */
+            method: string;
+            /** Metric */
+            metric: string;
+            /** Mode */
+            mode: string;
+            /** Mono Ns */
+            mono_ns: number;
+            /** Source */
+            source: string;
+            /** Subject */
+            subject?: {
+                [key: string]: unknown;
+            };
+            /** Ts */
+            ts: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** MeasurementsListResponse */
+        MeasurementsListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Circuit Build Times */
+            circuit_build_times?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Emulation Markers */
+            emulation_markers?: components["schemas"]["EmulationMarkerItem"][];
+            /** Measurements */
+            measurements?: components["schemas"]["MeasurementItemResponse"][];
         };
         /**
          * Mode
@@ -1932,6 +2535,67 @@ export interface components {
             server_requirements?: string[];
             /** Wire Protocol */
             wire_protocol: string;
+        };
+        /** PreflightCheckResult */
+        PreflightCheckResult: {
+            /** Check Number */
+            check_number: number;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Mandatory
+             * @default true
+             */
+            mandatory: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "skip" | "pending";
+            /** Summary */
+            summary: string;
+        };
+        /** PreflightRequest */
+        PreflightRequest: {
+            /** Revision */
+            revision?: number | null;
+            /**
+             * Run Self Test
+             * @default true
+             */
+            run_self_test: boolean;
+            /** Topology Id */
+            topology_id: string;
+        };
+        /** PreflightResponse */
+        PreflightResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Checks */
+            checks: components["schemas"]["PreflightCheckResult"][];
+            /**
+             * Isolation Level
+             * @enum {string}
+             */
+            isolation_level: "process_only" | "namespaced";
+            /** Passed */
+            passed: boolean;
+            /** Topology Id */
+            topology_id: string;
+            /**
+             * Tor Backend
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
         };
         /** ProfileUpdateRequest */
         ProfileUpdateRequest: {
@@ -2531,6 +3195,8 @@ export interface components {
             intro_role: boolean;
             /** Kind */
             kind: string;
+            /** Netns */
+            netns?: string | null;
             /** Node Id */
             node_id: string;
             /** Node Name */
@@ -2667,6 +3333,223 @@ export interface components {
             reason: string;
             /** Value */
             value: string;
+        };
+        /** TrafficGeneratorCreateRequest */
+        TrafficGeneratorCreateRequest: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Duration S
+             * @default 120
+             */
+            duration_s: number;
+            /**
+             * Path
+             * @default direct
+             * @enum {string}
+             */
+            path: "direct" | "tor_socks" | "onion";
+            /**
+             * Pattern
+             * @default continuous
+             * @enum {string}
+             */
+            pattern: "continuous" | "bursty" | "poisson";
+            /**
+             * Payload Bytes
+             * @default 65536
+             */
+            payload_bytes: number;
+            /**
+             * Rate Rps
+             * @default 1
+             */
+            rate_rps: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /** Source Node Id */
+            source_node_id: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /**
+             * Transport
+             * @default http
+             * @enum {string}
+             */
+            transport: "tcp" | "udp" | "http";
+        };
+        /** TrafficGeneratorCreateResponse */
+        TrafficGeneratorCreateResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Id */
+            id: string;
+            /** Last Sample */
+            last_sample?: {
+                [key: string]: unknown;
+            } | null;
+            /** Path */
+            path: string;
+            /** Pattern */
+            pattern: string;
+            /** Payload Bytes */
+            payload_bytes: number;
+            /** Rate Rps */
+            rate_rps: number;
+            /**
+             * Running
+             * @default true
+             */
+            running: boolean;
+            /**
+             * Samples Recorded
+             * @default 0
+             */
+            samples_recorded: number;
+            /** Seed */
+            seed: number;
+            /** Source Node Id */
+            source_node_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Transport */
+            transport: string;
+        };
+        /** TrafficGeneratorItem */
+        TrafficGeneratorItem: {
+            /** Deployment Id */
+            deployment_id: string;
+            /** Id */
+            id: string;
+            /** Last Sample */
+            last_sample?: {
+                [key: string]: unknown;
+            } | null;
+            /** Path */
+            path: string;
+            /** Pattern */
+            pattern: string;
+            /** Payload Bytes */
+            payload_bytes: number;
+            /** Rate Rps */
+            rate_rps: number;
+            /**
+             * Running
+             * @default true
+             */
+            running: boolean;
+            /**
+             * Samples Recorded
+             * @default 0
+             */
+            samples_recorded: number;
+            /** Seed */
+            seed: number;
+            /** Source Node Id */
+            source_node_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Transport */
+            transport: string;
+        };
+        /** TrafficGeneratorListResponse */
+        TrafficGeneratorListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Generators */
+            generators?: components["schemas"]["TrafficGeneratorItem"][];
+        };
+        /** TrafficGeneratorStopResponse */
+        TrafficGeneratorStopResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Generator Id */
+            generator_id: string;
+            /** Samples Recorded */
+            samples_recorded: number;
+            /** Stopped */
+            stopped: boolean;
+        };
+        /** TrafficProbeRequest */
+        TrafficProbeRequest: {
+            /**
+             * Count
+             * @default 10
+             */
+            count: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Download Bytes
+             * @default 524288
+             */
+            download_bytes: number;
+            /**
+             * Http Path
+             * @default /
+             */
+            http_path: string;
+            /**
+             * Probe Kind
+             * @enum {string}
+             */
+            probe_kind: "tcp_rtt" | "udp_seq" | "http_download" | "tor_ttfb";
+            /**
+             * Rate Pps
+             * @default 1000
+             */
+            rate_pps: number;
+            /** Source Node Id */
+            source_node_id: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
+        };
+        /** TrafficProbeResponse */
+        TrafficProbeResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Conditions Emulated */
+            conditions_emulated: boolean;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Measurements */
+            measurements?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+            /** Source Node Id */
+            source_node_id: string;
+            /** Target Node Id */
+            target_node_id?: string | null;
         };
         /** TransportCatalogueResponse */
         TransportCatalogueResponse: {
@@ -2965,6 +3848,39 @@ export interface operations {
             };
         };
     };
+    run_deployment_preflight_api_v1_deployments_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreflightRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_deployment_api_v1_deployments__deployment_id__get: {
         parameters: {
             query?: never;
@@ -3077,6 +3993,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeploymentDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_link_conditions_api_v1_emulation_links__link_id__conditions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmulationLinkConditionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationLinkConditionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_link_conditions_api_v1_emulation_links__link_id__conditions_delete: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationLinkClearResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fail_node_api_v1_emulation_nodes__node_id__fail_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmulationNodeFailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationNodeFailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recover_node_api_v1_emulation_nodes__node_id__recover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmulationNodeRecoverRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationNodeRecoverResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_partition_api_v1_emulation_partitions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmulationPartitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationPartitionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    heal_partition_api_v1_emulation_partitions__partition_id__delete: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path: {
+                partition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationPartitionHealResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_emulation_state_api_v1_emulation_state_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmulationStateResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3341,6 +4492,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    get_labd_status_api_v1_system_labd_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabdStatusResponse"];
+                };
+            };
+        };
+    };
+    run_labd_self_test_api_v1_system_labd_self_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabdSelfTestResponse"];
                 };
             };
         };
@@ -4323,7 +5514,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                preset_id: "lab-min" | "lab-small";
+                preset_id: "lab-min" | "lab-small" | "lab-min-ns" | "lab-small-ns";
             };
             cookie?: never;
         };
@@ -4433,6 +5624,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TunnelObservatoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_traffic_generators_api_v1_traffic_generators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficGeneratorListResponse"];
+                };
+            };
+        };
+    };
+    start_traffic_generator_api_v1_traffic_generators_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrafficGeneratorCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficGeneratorCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_traffic_generator_api_v1_traffic_generators__generator_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficGeneratorStopResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_interface_counters_api_v1_traffic_interface_counters_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceCountersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_measurements_api_v1_traffic_measurements_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                metric?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeasurementsListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_traffic_probe_api_v1_traffic_probes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrafficProbeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficProbeResponse"];
                 };
             };
             /** @description Validation Error */
