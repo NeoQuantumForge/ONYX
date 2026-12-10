@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Any, Literal
 
 ResourceKind = Literal[
-    "ns", "bridge", "veth", "fw_table", "fw_partition", "fw_selective_drop", "proc", "cap"
+    "ns",
+    "bridge",
+    "veth",
+    "fw_table",
+    "fw_partition",
+    "fw_selective_drop",
+    "fw_isolation",
+    "proc",
+    "cap",
 ]
 
 

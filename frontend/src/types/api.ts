@@ -189,6 +189,29 @@ export type SybilModelPerCircuitResponse = Schema["SybilModelPerCircuitResponse"
 export type SybilModelTimelinePoint = Schema["SybilModelTimelinePoint"];
 export type SybilModelResponse = Schema["SybilModelResponse"];
 
+// Phase 10: Defence Laboratory, Config Audit/Drift & S29 Comparisons
+export type DefenceCatalogueItem = Schema["DefenceCatalogueItem"];
+export type ComparisonTemplateItem = Schema["ComparisonTemplateItem"];
+export type DefenceCatalogueResponse = Schema["DefenceCatalogueResponse"];
+export type DefenceActivateRequest = Schema["DefenceActivateRequest"];
+export type DefenceDeactivateRequest = Schema["DefenceDeactivateRequest"];
+export type DefenceRecordResponse = Schema["DefenceRecordResponse"];
+export type DefenceListResponse = Schema["DefenceListResponse"];
+export type ConfigAuditRequest = Schema["ConfigAuditRequest"];
+export type ConfigAuditOptionCheck = Schema["ConfigAuditOptionCheck"];
+export type ConfigAuditNodeReport = Schema["ConfigAuditNodeReport"];
+export type ConfigDriftFinding = Schema["ConfigDriftFinding"];
+export type BinaryIntegrityEntry = Schema["BinaryIntegrityEntry"];
+export type DowngradeIndicatorEntry = Schema["DowngradeIndicatorEntry"];
+export type ConfigAuditResponse = Schema["ConfigAuditResponse"];
+export type RelayHealthInputs = Schema["RelayHealthInputs"];
+export type RelayHealthEntry = Schema["RelayHealthEntry"];
+export type RelayHealthResponse = Schema["RelayHealthResponse"];
+export type ComparisonHypothesisInput = Schema["ComparisonHypothesisInput"];
+export type DefenceComparisonRequest = Schema["DefenceComparisonRequest"];
+export type DefenceComparisonResponse = Schema["DefenceComparisonResponse"];
+export type DefenceComparisonListResponse = Schema["DefenceComparisonListResponse"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

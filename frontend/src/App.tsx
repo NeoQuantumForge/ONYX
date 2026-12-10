@@ -4,6 +4,7 @@ import { NAV_SECTIONS } from "./components/navigation";
 import { AdversaryConsolePage } from "./pages/AdversaryConsolePage";
 import { AttackLaboratoryPage } from "./pages/AttackLaboratoryPage";
 import { CircuitExplorerPage } from "./pages/CircuitExplorerPage";
+import { DefenceLaboratoryPage } from "./pages/DefenceLaboratoryPage";
 import { EventTimelinePage } from "./pages/EventTimelinePage";
 import { GlobeModePage } from "./pages/GlobeModePage";
 import { NetworkArchitectPage } from "./pages/NetworkArchitectPage";
@@ -65,6 +66,7 @@ export function App() {
       {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
       {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
       {activeSection === "attack-laboratory" && <AttackLaboratoryPage />}
+      {activeSection === "defence-laboratory" && <DefenceLaboratoryPage />}
       {activeSection === "adversary-console" && <AdversaryConsolePage />}
       {activeSection === "packet-intelligence" && <PacketIntelligencePage />}
       {activeSection === "performance-laboratory" && <PerformanceLaboratoryPage />}

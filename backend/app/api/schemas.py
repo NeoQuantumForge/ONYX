@@ -1590,6 +1590,257 @@ class SybilModelResponse(BaseModel):
     as_of_seq: int
 
 
+# --- Phase 10: Defence Laboratory, Config Audit/Drift & S29 Comparison ---
+
+
+class DefenceCatalogueItem(BaseModel):
+    id: str
+    scenario_id: str
+    kind: Literal["node_isolation", "tor_padding", "cover_traffic", "traffic_shaping", "dos_defense"]
+    method: str
+    origin: Literal["tor_native", "network_level", "onyx_implemented"]
+    name: str
+    description: str
+    default_hypothesis: str
+    requires_namespaced: bool
+    reversible: bool
+    metrics_measured: list[str] = Field(default_factory=list)
+
+
+class ComparisonTemplateItem(BaseModel):
+    template_kind: Literal[
+        "s22_selective_drop_vs_isolation",
+        "s23_exhaustion_vs_dos_defense",
+        "traffic_analysis_vs_cover_traffic",
+        "traffic_analysis_vs_shaping",
+    ]
+    scenario_id: str
+    name: str
+    description: str
+    requires_namespaced: bool
+    primary_metric: str
+    cost_metrics: list[str] = Field(default_factory=list)
+    default_hypothesis: dict[str, Any] = Field(default_factory=dict)
+
+
+class DefenceCatalogueResponse(BaseModel):
+    defences: list[DefenceCatalogueItem]
+    comparison_templates: list[ComparisonTemplateItem]
+    tor_pow_supported: bool
+    tor_pow_reason: str
+    count: int
+    as_of_seq: int
+
+
+class DefenceActivateRequest(BaseModel):
+    kind: Literal["node_isolation", "tor_padding", "cover_traffic", "traffic_shaping", "dos_defense"]
+    deployment_id: str | None = None
+    target_node_ids: list[str] = Field(default_factory=list)
+    config: dict[str, Any] = Field(default_factory=dict)
+    hypothesis: str | None = Field(default=None, max_length=512)
+    run_id: str | None = None
+    phase: str = Field(default="defence", max_length=48)
+
+
+class DefenceDeactivateRequest(BaseModel):
+    reason: str = Field(default="operator_deactivated", max_length=256)
+
+
+class DefenceRecordResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    run_id: str | None = None
+    phase: str
+    scenario_id: str
+    kind: str
+    origin: Literal["tor_native", "network_level", "onyx_implemented"]
+    name: str
+    hypothesis: str
+    target_node_ids: list[str] = Field(default_factory=list)
+    config: dict[str, Any] = Field(default_factory=dict)
+    previous_state: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    mode: Literal["real", "simulated", "inferred"]
+    measurements: dict[str, Any] = Field(default_factory=dict)
+    results: dict[str, Any] = Field(default_factory=dict)
+    limitations: list[str] = Field(default_factory=list)
+    reversal_verified: bool = False
+    activated_at: str
+    deactivated_at: str | None = None
+    created_at: str
+    updated_at: str
+    as_of_seq: int | None = None
+
+
+class DefenceListResponse(BaseModel):
+    defences: list[DefenceRecordResponse]
+    count: int
+    as_of_seq: int
+
+
+class ConfigAuditRequest(BaseModel):
+    deployment_id: str | None = None
+
+
+class ConfigAuditOptionCheck(BaseModel):
+    option: str
+    expected: str
+    actual: str
+    drifted: bool
+
+
+class ConfigAuditNodeReport(BaseModel):
+    node_id: str
+    node_name: str
+    kind: str
+    torrc_sha256_expected: str | None = None
+    torrc_sha256_actual: str | None = None
+    torrc_hash_ok: bool
+    torrc_security_passed: bool
+    deviation_count: int
+    controller_checked: bool
+    checked_options: list[ConfigAuditOptionCheck] = Field(default_factory=list)
+    drift_count: int
+
+
+class ConfigDriftFinding(BaseModel):
+    node_id: str
+    node_name: str
+    kind: str
+    source: str
+    option: str
+    expected: str
+    actual: str
+    severity: str
+    message: str
+
+
+class BinaryIntegrityEntry(BaseModel):
+    binary: str
+    path: str
+    version: str
+    expected_sha256: str
+    actual_sha256: str | None = None
+    integrity_ok: bool
+
+
+class DowngradeIndicatorEntry(BaseModel):
+    indicator: str
+    node_id: str
+    node_name: str
+    heuristic: bool
+    mode: Literal["inferred"]
+    severity: str
+    detail: str
+
+
+class ConfigAuditResponse(BaseModel):
+    deployment_id: str
+    audited_at: str
+    passed: bool
+    drift_detected: bool
+    drift_count: int
+    security_error_count: int
+    binary_mismatch_count: int
+    tor_pow_supported: bool
+    tor_pow_reason: str
+    node_audits: list[ConfigAuditNodeReport] = Field(default_factory=list)
+    drift_findings: list[ConfigDriftFinding] = Field(default_factory=list)
+    security_errors: list[dict[str, Any]] = Field(default_factory=list)
+    binary_integrity: list[BinaryIntegrityEntry] = Field(default_factory=list)
+    downgrade_indicators: list[DowngradeIndicatorEntry] = Field(default_factory=list)
+    mode: Literal["real"] = "real"
+    as_of_seq: int
+
+
+class RelayHealthInputs(BaseModel):
+    process_alive: bool
+    control_responsive: bool
+    control_rtt_ms: float | None = None
+    bootstrap_pct: int
+    log_warnings: int
+
+
+class RelayHealthEntry(BaseModel):
+    node_id: str
+    node_name: str
+    kind: str
+    status: str
+    isolated: bool
+    health_score: float
+    inputs: RelayHealthInputs
+    mode: Literal["real"] = "real"
+    source: str
+
+
+class RelayHealthResponse(BaseModel):
+    deployment_id: str
+    measured_at: str
+    formula: dict[str, Any]
+    nodes: list[RelayHealthEntry] = Field(default_factory=list)
+    count: int
+    mode: Literal["real"] = "real"
+    as_of_seq: int
+
+
+class ComparisonHypothesisInput(BaseModel):
+    metric: str = Field(default="failure_rate_pct", max_length=64)
+    direction: Literal["decrease", "increase"] = "decrease"
+    min_effect_delta: float = Field(default=15.0, ge=0.0, le=1_000_000.0)
+    alpha: float = Field(default=0.05, gt=0.0, lt=0.5)
+    statement: str = Field(default="", max_length=512)
+
+
+class DefenceComparisonRequest(BaseModel):
+    template_kind: Literal[
+        "s22_selective_drop_vs_isolation",
+        "s23_exhaustion_vs_dos_defense",
+        "traffic_analysis_vs_cover_traffic",
+        "traffic_analysis_vs_shaping",
+    ]
+    deployment_id: str | None = None
+    repetitions: int = Field(default=5, ge=1, le=20)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    include_defence_only: bool = True
+    target_node_id: str | None = None
+    client_node_id: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+    hypothesis: ComparisonHypothesisInput | None = None
+
+
+class DefenceComparisonResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    scenario_id: str
+    template_kind: str
+    name: str
+    hypothesis: dict[str, Any]
+    repetitions: int
+    seed: int
+    include_defence_only: bool
+    config: dict[str, Any]
+    status: str
+    mode: Literal["real", "simulated", "inferred"]
+    phase_samples: dict[str, Any]
+    phase_summaries: dict[str, Any]
+    pairwise_stats: dict[str, Any]
+    tradeoff_rows: list[dict[str, Any]] = Field(default_factory=list)
+    conclusion: dict[str, Any]
+    warnings: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    started_at: str
+    ended_at: str | None = None
+    created_at: str
+    updated_at: str
+    as_of_seq: int | None = None
+
+
+class DefenceComparisonListResponse(BaseModel):
+    comparisons: list[DefenceComparisonResponse]
+    count: int
+    as_of_seq: int
+
+
 __all__ = [
     "AdmissionBudget",
     "AuditTorrcRequest",

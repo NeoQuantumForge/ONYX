@@ -415,3 +415,69 @@ class AttackRecord(Base):
         Index("ix_attacks_created_at", "created_at"),
         Index("ix_attacks_deployment_status", "deployment_id", "status"),
     )
+
+
+class DefenceRecord(Base):
+    """Active or historical Defence Laboratory action record (S24-S30)."""
+
+    __tablename__ = "defences"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    phase: Mapped[str] = mapped_column(String(48), nullable=False, default="defence")
+    scenario_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    origin: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    hypothesis: Mapped[str] = mapped_column(Text, nullable=False)
+    target_node_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    previous_state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="real")
+    measurements: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    results: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    limitations: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    reversal_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    activated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    deactivated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_defences_created_at", "created_at"),
+        Index("ix_defences_deployment_status", "deployment_id", "status"),
+    )
+
+
+class DefenceComparisonRecord(Base):
+    """Phased Attack-versus-Defence comparison experiment record (S29)."""
+
+    __tablename__ = "defence_comparisons"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    scenario_id: Mapped[str] = mapped_column(String(32), nullable=False, default="S29")
+    template_kind: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    hypothesis: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    repetitions: Mapped[int] = mapped_column(Integer, nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    include_defence_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="inferred")
+    phase_samples: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    phase_summaries: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    pairwise_stats: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    tradeoff_rows: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    conclusion: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    limitations: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_defence_comparisons_created_at", "created_at"),)

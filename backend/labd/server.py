@@ -26,9 +26,12 @@ from labd.ops.fw import (
     op_fw_clear_selective_drop,
     op_fw_egress_lockdown,
     op_fw_heal_partition,
+    op_fw_isolate_node,
+    op_fw_isolation_stats,
     op_fw_partition,
     op_fw_selective_drop,
     op_fw_selective_drop_stats,
+    op_fw_unisolate_node,
 )
 from labd.ops.lab import (
     op_lab_cleanup,
@@ -49,6 +52,7 @@ from labd.ops.ns import op_ns_create, op_ns_delete
 from labd.ops.proc import (
     op_proc_read_tor_artifact,
     op_proc_run_probe,
+    op_proc_set_auth_approved_routers,
     op_proc_signal,
     op_proc_spawn,
     op_proc_status,
@@ -65,10 +69,13 @@ from labd.schemas import (
     CapValidateFilterParams,
     FwClearSelectiveDropParams,
     FwHealPartitionParams,
+    FwIsolateNodeParams,
+    FwIsolationStatsParams,
     FwLockdownParams,
     FwPartitionParams,
     FwSelectiveDropParams,
     FwSelectiveDropStatsParams,
+    FwUnisolateNodeParams,
     LabCleanupParams,
     LabPanicParams,
     LabVerifyIsolationParams,
@@ -78,6 +85,7 @@ from labd.schemas import (
     NsDeleteParams,
     ProcReadTorArtifactParams,
     ProcRunProbeParams,
+    ProcSetAuthApprovedRoutersParams,
     ProcSignalParams,
     ProcSpawnParams,
     ProcStatusParams,
@@ -108,6 +116,7 @@ _READONLY_METHODS = frozenset(
         "cap.validate_filter",
         "cap.status",
         "fw.selective_drop_stats",
+        "fw.isolation_stats",
     }
 )
 
@@ -249,6 +258,15 @@ def dispatch_rpc_sync(
         if m == "fw.selective_drop_stats":
             assert isinstance(validated, FwSelectiveDropStatsParams)
             return op_fw_selective_drop_stats(state, validated)
+        if m == "fw.isolate_node":
+            assert isinstance(validated, FwIsolateNodeParams)
+            return op_fw_isolate_node(state, validated)
+        if m == "fw.unisolate_node":
+            assert isinstance(validated, FwUnisolateNodeParams)
+            return op_fw_unisolate_node(state, validated)
+        if m == "fw.isolation_stats":
+            assert isinstance(validated, FwIsolationStatsParams)
+            return op_fw_isolation_stats(state, validated)
         if m == "proc.tor_keygen":
             assert isinstance(validated, ProcTorKeygenParams)
             return op_proc_tor_keygen(state, validated)
@@ -270,6 +288,9 @@ def dispatch_rpc_sync(
         if m == "proc.read_tor_artifact":
             assert isinstance(validated, ProcReadTorArtifactParams)
             return op_proc_read_tor_artifact(state, validated)
+        if m == "proc.set_auth_approved_routers":
+            assert isinstance(validated, ProcSetAuthApprovedRoutersParams)
+            return op_proc_set_auth_approved_routers(state, validated)
         if m == "cap.validate_filter":
             assert isinstance(validated, CapValidateFilterParams)
             return op_cap_validate_filter(state, validated)

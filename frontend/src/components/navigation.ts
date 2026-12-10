@@ -100,7 +100,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Defence Laboratory",
     group: "Security Labs",
     phase: 10,
-    implemented: false,
+    implemented: true,
     requiredCapability: "loopback_tor",
     summary:
       "Node isolation, padding/shaping trade-offs, config drift checks, and phased attack-vs-defence evaluation.",

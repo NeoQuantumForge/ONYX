@@ -16,6 +16,7 @@ from app import __version__
 from app.api.routes import attacks as attacks_routes
 from app.api.routes import auth as auth_routes
 from app.api.routes import captures as captures_routes
+from app.api.routes import defences as defences_routes
 from app.api.routes import deployments as deployments_routes
 from app.api.routes import emulation as emulation_routes
 from app.api.routes import events as events_routes
@@ -37,6 +38,7 @@ from app.core.security import CSRF_HEADER_NAME, TokenManager
 from app.database.engine import DatabaseManager
 from app.database.migrate import apply_migrations
 from app.database.repositories.system import SystemSettingsRepository
+from app.defenses.service import DefenceService
 from app.infrastructure.labd_client import LabdClient
 from app.infrastructure.tor.manager import TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
@@ -128,6 +130,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             capture_service=capture_service,
         )
         await attack_service.startup_initialize()
+        defence_service = DefenceService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            tor_manager=tor_manager,
+            labd_client=labd_client,
+            emulation_service=emulation_service,
+            traffic_service=traffic_service,
+            attack_service=attack_service,
+        )
 
         application.state.settings = cfg
         application.state.runtime_fstype = runtime_fstype
@@ -143,6 +155,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.traffic_service = traffic_service
         application.state.capture_service = capture_service
         application.state.attack_service = attack_service
+        application.state.defence_service = defence_service
 
         await bus.publish(
             event_type="system.startup",
@@ -170,6 +183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await defence_service.deactivate_all_active(actor="shutdown")
             await attack_service.stop_all_active(actor="shutdown")
             await traffic_service.stop_all_generators()
             await capture_service.stop_all_active(actor="shutdown")
@@ -230,6 +244,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(traffic_routes.router, prefix="/api/v1")
     application.include_router(captures_routes.router, prefix="/api/v1")
     application.include_router(attacks_routes.router, prefix="/api/v1")
+    application.include_router(defences_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application

@@ -1,7 +1,8 @@
 """ONYX deterministic traffic generator (`python -m labd.tools.onyx_trafficgen`).
 
 Supports `tcp`, `udp`, `http` transports across `direct`, `tor_socks`, `onion` paths (UDP direct only)
-with `continuous`, `bursty`, and `poisson` schedules seeded for reproducibility.
+with `continuous`, `bursty`, `poisson`, `constant_rate` (cover mode), and `burst_masking` (cover mode)
+schedules seeded for reproducibility.
 Writes periodic JSONL stats to `--stats-file` so the backend streams live real metrics.
 """
 
@@ -22,6 +23,11 @@ from labd.tools.onyx_probe import run_http_download, run_tcp_rtt, run_tor_ttfb, 
 
 
 def _next_delay(pattern: str, base_interval_s: float, rng: random.Random, step: int) -> float:
+    if pattern == "constant_rate":
+        return max(0.05, base_interval_s)
+    if pattern == "burst_masking":
+        # Smooth dummy pacing with bounded +/-10% deterministic jitter to mask burst gaps
+        return max(0.05, base_interval_s * rng.uniform(0.90, 1.10))
     if pattern == "poisson":
         lam = 1.0 / max(0.05, base_interval_s)
         return max(0.02, min(10.0, rng.expovariate(lam)))
@@ -104,9 +110,11 @@ async def _run_generator(cfg: dict[str, Any], stats_file: Path | None) -> None:
         record = {
             "step": step,
             "generator_id": cfg.get("generator_id"),
+            "cover_mode": bool(cfg.get("cover_mode", False)),
             "transport": transport,
             "path": path_mode,
             "pattern": pattern,
+            "payload_bytes": payload_bytes,
             "timestamp": datetime.now(UTC).isoformat(),
             "mono_ns": time.monotonic_ns(),
             "sample": sample,

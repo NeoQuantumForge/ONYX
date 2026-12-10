@@ -46,6 +46,31 @@ class CapabilityReport(BaseModel):
     features: dict[str, FeatureCapability]
 
 
+def detect_tor_pow_support(tor_binary: str) -> tuple[bool, str]:
+    """Check whether the installed Tor binary was compiled with v3 onion-service PoW support."""
+    resolved = shutil.which(tor_binary)
+    if resolved is None:
+        return False, "Tor binary not found on PATH."
+    try:
+        completed = subprocess.run(
+            [resolved, "--list-modules"],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+        raw = (completed.stdout or completed.stderr).strip()
+        for line in raw.splitlines():
+            parts = line.strip().lower().split(":", 1)
+            if len(parts) == 2 and parts[0].strip() == "pow":
+                if parts[1].strip() == "yes":
+                    return True, "Tor compiled with Equi-X PoW module (`tor --list-modules` -> pow: yes)."
+                return False, f"Tor built without PoW module (`tor --list-modules` -> {line.strip()})."
+        return False, "Tor `--list-modules` did not report PoW module support."
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"Failed to probe Tor modules: {exc}"
+
+
 def _probe_version(binary_path: str, flag: str = "--version") -> str | None:
     try:
         completed = subprocess.run(
@@ -158,6 +183,11 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
     labd_ok, labd_emu_tools_ok, labd_cap_tools_ok = _check_labd_socket(labd_sock)
     kmods = _check_kernel_modules()
     tor_ok = tools["tor"].found and runtime_posix_ok
+    tor_pow_ok, tor_pow_reason = (
+        detect_tor_pow_support(settings.tor_binary)
+        if tools["tor"].found
+        else (False, "Tor binary not found.")
+    )
     pt_obfs4_ok = tools["obfs4proxy"].found or tools["lyrebird"].found
     capture_bin_ok = labd_cap_tools_ok or tools["dumpcap"].found or tools["tcpdump"].found
     emulation_ready = labd_ok and (
@@ -263,6 +293,17 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
             remedy=None
             if (tor_ok and pt_obfs4_ok)
             else "Install obfs4proxy (`sudo apt install tor obfs4proxy`).",
+        ),
+        "tor_hs_pow": FeatureCapability(
+            capability="tor_hs_pow",
+            available=tor_ok and tor_pow_ok,
+            mode_scope=Mode.REAL,
+            reason=tor_pow_reason,
+            remedy=(
+                None
+                if (tor_ok and tor_pow_ok)
+                else "Install a Tor >= 0.4.8 build compiled with `--enable-gpl` / Equi-X PoW support."
+            ),
         ),
         "simulation_models": FeatureCapability(
             capability="simulation_models",

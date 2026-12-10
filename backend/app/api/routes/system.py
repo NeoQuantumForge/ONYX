@@ -247,6 +247,11 @@ async def trigger_emergency_stop(
     reason = body.reason if body is not None else "Operator triggered emergency stop"
 
     stopped_jobs = await jobs.cancel_all()
+    defence_svc = getattr(request.app.state, "defence_service", None)
+    stopped_defences = 0
+    if defence_svc is not None:
+        stopped_defences = await defence_svc.deactivate_all_active(actor=actor)
+
     attack_svc = getattr(request.app.state, "attack_service", None)
     stopped_attacks = 0
     if attack_svc is not None:
@@ -287,6 +292,7 @@ async def trigger_emergency_stop(
             details={
                 "reason": reason,
                 "stopped_jobs": stopped_jobs,
+                "stopped_defences": stopped_defences,
                 "stopped_attacks": stopped_attacks,
                 "stopped_generators": stopped_generators,
                 "stopped_captures": stopped_captures,

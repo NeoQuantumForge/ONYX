@@ -23,7 +23,16 @@ import type {
   CaptureValidateFilterResponse,
   CircuitDetailResponse,
   CircuitListResponse,
+  ConfigAuditRequest,
+  ConfigAuditResponse,
   ConsensusResponse,
+  DefenceActivateRequest,
+  DefenceCatalogueResponse,
+  DefenceComparisonListResponse,
+  DefenceComparisonRequest,
+  DefenceComparisonResponse,
+  DefenceListResponse,
+  DefenceRecordResponse,
   DeploymentDetailResponse,
   DeploymentListResponse,
   DeploymentNodesListResponse,
@@ -60,6 +69,7 @@ import type {
   PreflightResponse,
   ProfileUpdateResponse,
   RawCircuitStatusResponse,
+  RelayHealthResponse,
   ResourceProfile,
   ResourceSnapshot,
   SocksProbeRequest,
@@ -670,4 +680,66 @@ export const onyxApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  // Phase 10: Defence Laboratory, Config Audit/Drift, Relay Health & S29 Comparisons
+  getDefenceCatalogue: () => requestJson<DefenceCatalogueResponse>("/defences/catalogue"),
+  listDefences: (params?: {
+    deployment_id?: string;
+    kind?: string;
+    status?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.kind) qs.set("kind", params.kind);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<DefenceListResponse>(`/defences${suffix}`);
+  },
+  activateDefence: (payload: DefenceActivateRequest) =>
+    requestJson<DefenceRecordResponse>("/defences", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getDefence: (defenceId: string) =>
+    requestJson<DefenceRecordResponse>(`/defences/${encodeURIComponent(defenceId)}`),
+  deactivateDefence: (defenceId: string, reason = "operator_deactivated") =>
+    requestJson<DefenceRecordResponse>(
+      `/defences/${encodeURIComponent(defenceId)}/deactivate`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }
+    ),
+  runConfigAudit: (payload?: ConfigAuditRequest) =>
+    requestJson<ConfigAuditResponse>("/defences/config-audit", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  getRelayHealth: (deploymentId?: string) => {
+    const qs = deploymentId ? `?deployment_id=${encodeURIComponent(deploymentId)}` : "";
+    return requestJson<RelayHealthResponse>(`/defences/health${qs}`);
+  },
+  listDefenceComparisons: (params?: {
+    deployment_id?: string;
+    template_kind?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.template_kind) qs.set("template_kind", params.template_kind);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<DefenceComparisonListResponse>(`/defences/comparisons${suffix}`);
+  },
+  runDefenceComparison: (payload: DefenceComparisonRequest) =>
+    requestJson<DefenceComparisonResponse>("/defences/comparisons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getDefenceComparison: (comparisonId: string) =>
+    requestJson<DefenceComparisonResponse>(
+      `/defences/comparisons/${encodeURIComponent(comparisonId)}`
+    ),
 };

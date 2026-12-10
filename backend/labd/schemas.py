@@ -14,6 +14,7 @@ BRIDGE_NAME_PATTERN = re.compile(r"^oxbr[a-z0-9]{1,11}$")
 DEPLOYMENT_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,48}$")
 PARTITION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 DROP_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
+ISOLATION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 PROC_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_.:-]{2,64}$")
 CAPTURE_ID_PATTERN = re.compile(r"^cap_[a-zA-Z0-9_-]{4,44}$")
 
@@ -369,6 +370,37 @@ class FwSelectiveDropStatsParams(_StrictModel):
         return validate_ns_name(v)
 
 
+class FwIsolateNodeParams(_StrictModel):
+    deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
+    ns: str
+    isolation_id: str = Field(pattern=ISOLATION_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
+class FwUnisolateNodeParams(_StrictModel):
+    ns: str
+    isolation_id: str = Field(pattern=ISOLATION_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
+class FwIsolationStatsParams(_StrictModel):
+    ns: str
+    isolation_id: str = Field(pattern=ISOLATION_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
 class ProcTorKeygenParams(_StrictModel):
     deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
     node_rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{1,80}$")
@@ -460,6 +492,24 @@ class ProcReadTorArtifactParams(_StrictModel):
         if ".." in v or v.startswith("/"):
             raise ValueError("node_rel_dir must be a safe relative path without '..'.")
         return v
+
+
+class ProcSetAuthApprovedRoutersParams(_StrictModel):
+    node_rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{1,80}$")
+    action: Literal["reject", "badexit", "clear"]
+    fingerprint: str = Field(pattern=r"^[0-9A-Fa-f]{40}$")
+
+    @field_validator("node_rel_dir")
+    @classmethod
+    def _v_rel_dir(cls, v: str) -> str:
+        if ".." in v or v.startswith("/"):
+            raise ValueError("node_rel_dir must be a safe relative path without '..'.")
+        return v
+
+    @field_validator("fingerprint")
+    @classmethod
+    def _v_fp(cls, v: str) -> str:
+        return v.upper()
 
 
 def validate_bpf_text(value: str) -> str:
@@ -577,6 +627,9 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "fw.selective_drop": FwSelectiveDropParams,
     "fw.clear_selective_drop": FwClearSelectiveDropParams,
     "fw.selective_drop_stats": FwSelectiveDropStatsParams,
+    "fw.isolate_node": FwIsolateNodeParams,
+    "fw.unisolate_node": FwUnisolateNodeParams,
+    "fw.isolation_stats": FwIsolationStatsParams,
     "proc.tor_keygen": ProcTorKeygenParams,
     "proc.spawn": ProcSpawnParams,
     "proc.run_probe": ProcRunProbeParams,
@@ -584,6 +637,7 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "proc.stop": ProcStopParams,
     "proc.status": ProcStatusParams,
     "proc.read_tor_artifact": ProcReadTorArtifactParams,
+    "proc.set_auth_approved_routers": ProcSetAuthApprovedRoutersParams,
     "cap.validate_filter": CapValidateFilterParams,
     "cap.start": CapStartParams,
     "cap.stop": CapStopParams,

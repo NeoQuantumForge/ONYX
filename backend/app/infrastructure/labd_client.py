@@ -308,6 +308,31 @@ class LabdClient:
             timeout_s=5.0,
         )
 
+    async def fw_isolate_node(
+        self,
+        *,
+        deployment_id: str,
+        ns: str,
+        isolation_id: str,
+    ) -> dict[str, Any]:
+        return await self.call(
+            "fw.isolate_node",
+            {"deployment_id": deployment_id, "ns": ns, "isolation_id": isolation_id},
+        )
+
+    async def fw_unisolate_node(self, ns: str, isolation_id: str) -> dict[str, Any]:
+        return await self.call(
+            "fw.unisolate_node",
+            {"ns": ns, "isolation_id": isolation_id},
+        )
+
+    async def fw_isolation_stats(self, ns: str, isolation_id: str) -> dict[str, Any]:
+        return await self.call(
+            "fw.isolation_stats",
+            {"ns": ns, "isolation_id": isolation_id},
+            timeout_s=5.0,
+        )
+
     async def proc_tor_keygen(
         self,
         *,
@@ -354,6 +379,23 @@ class LabdClient:
         return await self.call(
             "proc.read_tor_artifact",
             {"node_rel_dir": node_rel_dir, "artifact": artifact},
+            timeout_s=5.0,
+        )
+
+    async def proc_set_auth_approved_routers(
+        self,
+        *,
+        node_rel_dir: str,
+        action: str,
+        fingerprint: str,
+    ) -> dict[str, Any]:
+        return await self.call(
+            "proc.set_auth_approved_routers",
+            {
+                "node_rel_dir": node_rel_dir,
+                "action": action,
+                "fingerprint": fingerprint,
+            },
             timeout_s=5.0,
         )
 

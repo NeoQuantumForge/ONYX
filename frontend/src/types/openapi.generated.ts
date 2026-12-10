@@ -395,6 +395,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/defences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Defences */
+        get: operations["list_defences_api_v1_defences_get"];
+        put?: never;
+        /** Activate Defence */
+        post: operations["activate_defence_api_v1_defences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Defence Catalogue */
+        get: operations["get_defence_catalogue_api_v1_defences_catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Defence Comparisons */
+        get: operations["list_defence_comparisons_api_v1_defences_comparisons_get"];
+        put?: never;
+        /**
+         * Run Defence Comparison
+         * @description Execute a phased S29 Attack-versus-Defence comparison across R seeded repetitions.
+         */
+        post: operations["run_defence_comparison_api_v1_defences_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/comparisons/{comparison_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Defence Comparison */
+        get: operations["get_defence_comparison_api_v1_defences_comparisons__comparison_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/config-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Config Audit
+         * @description Audit torrc hashes, security rules, live GETCONF drift, binary hashes, and downgrade heuristics.
+         */
+        post: operations["run_config_audit_api_v1_defences_config_audit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Relay Health */
+        get: operations["get_relay_health_api_v1_defences_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/{defence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Defence */
+        get: operations["get_defence_api_v1_defences__defence_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defences/{defence_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate Defence */
+        post: operations["deactivate_defence_api_v1_defences__defence_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deployments": {
         parameters: {
             query?: never;
@@ -1797,6 +1941,21 @@ export interface components {
             /** Token File Hint */
             token_file_hint: string;
         };
+        /** BinaryIntegrityEntry */
+        BinaryIntegrityEntry: {
+            /** Actual Sha256 */
+            actual_sha256?: string | null;
+            /** Binary */
+            binary: string;
+            /** Expected Sha256 */
+            expected_sha256: string;
+            /** Integrity Ok */
+            integrity_ok: boolean;
+            /** Path */
+            path: string;
+            /** Version */
+            version: string;
+        };
         /** Body_import_capture_api_v1_captures_import_post */
         Body_import_capture_api_v1_captures_import_post: {
             /**
@@ -2772,6 +2931,162 @@ export interface components {
             /** Tor Stream Id */
             tor_stream_id: string;
         };
+        /** ComparisonHypothesisInput */
+        ComparisonHypothesisInput: {
+            /**
+             * Alpha
+             * @default 0.05
+             */
+            alpha: number;
+            /**
+             * Direction
+             * @default decrease
+             * @enum {string}
+             */
+            direction: "decrease" | "increase";
+            /**
+             * Metric
+             * @default failure_rate_pct
+             */
+            metric: string;
+            /**
+             * Min Effect Delta
+             * @default 15
+             */
+            min_effect_delta: number;
+            /**
+             * Statement
+             * @default
+             */
+            statement: string;
+        };
+        /** ComparisonTemplateItem */
+        ComparisonTemplateItem: {
+            /** Cost Metrics */
+            cost_metrics?: string[];
+            /** Default Hypothesis */
+            default_hypothesis?: {
+                [key: string]: unknown;
+            };
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Primary Metric */
+            primary_metric: string;
+            /** Requires Namespaced */
+            requires_namespaced: boolean;
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Template Kind
+             * @enum {string}
+             */
+            template_kind: "s22_selective_drop_vs_isolation" | "s23_exhaustion_vs_dos_defense" | "traffic_analysis_vs_cover_traffic" | "traffic_analysis_vs_shaping";
+        };
+        /** ConfigAuditNodeReport */
+        ConfigAuditNodeReport: {
+            /** Checked Options */
+            checked_options?: components["schemas"]["ConfigAuditOptionCheck"][];
+            /** Controller Checked */
+            controller_checked: boolean;
+            /** Deviation Count */
+            deviation_count: number;
+            /** Drift Count */
+            drift_count: number;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Torrc Hash Ok */
+            torrc_hash_ok: boolean;
+            /** Torrc Security Passed */
+            torrc_security_passed: boolean;
+            /** Torrc Sha256 Actual */
+            torrc_sha256_actual?: string | null;
+            /** Torrc Sha256 Expected */
+            torrc_sha256_expected?: string | null;
+        };
+        /** ConfigAuditOptionCheck */
+        ConfigAuditOptionCheck: {
+            /** Actual */
+            actual: string;
+            /** Drifted */
+            drifted: boolean;
+            /** Expected */
+            expected: string;
+            /** Option */
+            option: string;
+        };
+        /** ConfigAuditRequest */
+        ConfigAuditRequest: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+        };
+        /** ConfigAuditResponse */
+        ConfigAuditResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Audited At */
+            audited_at: string;
+            /** Binary Integrity */
+            binary_integrity?: components["schemas"]["BinaryIntegrityEntry"][];
+            /** Binary Mismatch Count */
+            binary_mismatch_count: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Downgrade Indicators */
+            downgrade_indicators?: components["schemas"]["DowngradeIndicatorEntry"][];
+            /** Drift Count */
+            drift_count: number;
+            /** Drift Detected */
+            drift_detected: boolean;
+            /** Drift Findings */
+            drift_findings?: components["schemas"]["ConfigDriftFinding"][];
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Node Audits */
+            node_audits?: components["schemas"]["ConfigAuditNodeReport"][];
+            /** Passed */
+            passed: boolean;
+            /** Security Error Count */
+            security_error_count: number;
+            /** Security Errors */
+            security_errors?: {
+                [key: string]: unknown;
+            }[];
+            /** Tor Pow Reason */
+            tor_pow_reason: string;
+            /** Tor Pow Supported */
+            tor_pow_supported: boolean;
+        };
+        /** ConfigDriftFinding */
+        ConfigDriftFinding: {
+            /** Actual */
+            actual: string;
+            /** Expected */
+            expected: string;
+            /** Kind */
+            kind: string;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Option */
+            option: string;
+            /** Severity */
+            severity: string;
+            /** Source */
+            source: string;
+        };
         /** ConsensusResponse */
         ConsensusResponse: {
             /** As Of Seq */
@@ -2848,6 +3163,271 @@ export interface components {
             latency_ms: number;
             /** Ok */
             ok: boolean;
+        };
+        /** DefenceActivateRequest */
+        DefenceActivateRequest: {
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "node_isolation" | "tor_padding" | "cover_traffic" | "traffic_shaping" | "dos_defense";
+            /**
+             * Phase
+             * @default defence
+             */
+            phase: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Target Node Ids */
+            target_node_ids?: string[];
+        };
+        /** DefenceCatalogueItem */
+        DefenceCatalogueItem: {
+            /** Default Hypothesis */
+            default_hypothesis: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "node_isolation" | "tor_padding" | "cover_traffic" | "traffic_shaping" | "dos_defense";
+            /** Method */
+            method: string;
+            /** Metrics Measured */
+            metrics_measured?: string[];
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "tor_native" | "network_level" | "onyx_implemented";
+            /** Requires Namespaced */
+            requires_namespaced: boolean;
+            /** Reversible */
+            reversible: boolean;
+            /** Scenario Id */
+            scenario_id: string;
+        };
+        /** DefenceCatalogueResponse */
+        DefenceCatalogueResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Comparison Templates */
+            comparison_templates: components["schemas"]["ComparisonTemplateItem"][];
+            /** Count */
+            count: number;
+            /** Defences */
+            defences: components["schemas"]["DefenceCatalogueItem"][];
+            /** Tor Pow Reason */
+            tor_pow_reason: string;
+            /** Tor Pow Supported */
+            tor_pow_supported: boolean;
+        };
+        /** DefenceComparisonListResponse */
+        DefenceComparisonListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Comparisons */
+            comparisons: components["schemas"]["DefenceComparisonResponse"][];
+            /** Count */
+            count: number;
+        };
+        /** DefenceComparisonRequest */
+        DefenceComparisonRequest: {
+            /** Client Node Id */
+            client_node_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Deployment Id */
+            deployment_id?: string | null;
+            hypothesis?: components["schemas"]["ComparisonHypothesisInput"] | null;
+            /**
+             * Include Defence Only
+             * @default true
+             */
+            include_defence_only: boolean;
+            /**
+             * Repetitions
+             * @default 5
+             */
+            repetitions: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /**
+             * Template Kind
+             * @enum {string}
+             */
+            template_kind: "s22_selective_drop_vs_isolation" | "s23_exhaustion_vs_dos_defense" | "traffic_analysis_vs_cover_traffic" | "traffic_analysis_vs_shaping";
+        };
+        /** DefenceComparisonResponse */
+        DefenceComparisonResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Conclusion */
+            conclusion: {
+                [key: string]: unknown;
+            };
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Hypothesis */
+            hypothesis: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Include Defence Only */
+            include_defence_only: boolean;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "real" | "simulated" | "inferred";
+            /** Name */
+            name: string;
+            /** Pairwise Stats */
+            pairwise_stats: {
+                [key: string]: unknown;
+            };
+            /** Phase Samples */
+            phase_samples: {
+                [key: string]: unknown;
+            };
+            /** Phase Summaries */
+            phase_summaries: {
+                [key: string]: unknown;
+            };
+            /** Repetitions */
+            repetitions: number;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Seed */
+            seed: number;
+            /** Started At */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Template Kind */
+            template_kind: string;
+            /** Tradeoff Rows */
+            tradeoff_rows?: {
+                [key: string]: unknown;
+            }[];
+            /** Updated At */
+            updated_at: string;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** DefenceDeactivateRequest */
+        DefenceDeactivateRequest: {
+            /**
+             * Reason
+             * @default operator_deactivated
+             */
+            reason: string;
+        };
+        /** DefenceListResponse */
+        DefenceListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Defences */
+            defences: components["schemas"]["DefenceRecordResponse"][];
+        };
+        /** DefenceRecordResponse */
+        DefenceRecordResponse: {
+            /** Activated At */
+            activated_at: string;
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: string;
+            /** Deactivated At */
+            deactivated_at?: string | null;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Hypothesis */
+            hypothesis: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Measurements */
+            measurements?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "real" | "simulated" | "inferred";
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "tor_native" | "network_level" | "onyx_implemented";
+            /** Phase */
+            phase: string;
+            /** Previous State */
+            previous_state?: {
+                [key: string]: unknown;
+            };
+            /** Results */
+            results?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reversal Verified
+             * @default false
+             */
+            reversal_verified: boolean;
+            /** Run Id */
+            run_id?: string | null;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Status */
+            status: string;
+            /** Target Node Ids */
+            target_node_ids?: string[];
+            /** Updated At */
+            updated_at: string;
         };
         /** DeploymentCreateRequest */
         DeploymentCreateRequest: {
@@ -3091,6 +3671,26 @@ export interface components {
             total_bytes: number;
             /** Used Bytes */
             used_bytes: number;
+        };
+        /** DowngradeIndicatorEntry */
+        DowngradeIndicatorEntry: {
+            /** Detail */
+            detail: string;
+            /** Heuristic */
+            heuristic: boolean;
+            /** Indicator */
+            indicator: string;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "inferred";
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Severity */
+            severity: string;
         };
         /** EmulationLinkClearResponse */
         EmulationLinkClearResponse: {
@@ -4115,6 +4715,66 @@ export interface components {
             }[];
             /** Raw Lines */
             raw_lines?: string[];
+        };
+        /** RelayHealthEntry */
+        RelayHealthEntry: {
+            /** Health Score */
+            health_score: number;
+            inputs: components["schemas"]["RelayHealthInputs"];
+            /** Isolated */
+            isolated: boolean;
+            /** Kind */
+            kind: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Node Id */
+            node_id: string;
+            /** Node Name */
+            node_name: string;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+        };
+        /** RelayHealthInputs */
+        RelayHealthInputs: {
+            /** Bootstrap Pct */
+            bootstrap_pct: number;
+            /** Control Responsive */
+            control_responsive: boolean;
+            /** Control Rtt Ms */
+            control_rtt_ms?: number | null;
+            /** Log Warnings */
+            log_warnings: number;
+            /** Process Alive */
+            process_alive: boolean;
+        };
+        /** RelayHealthResponse */
+        RelayHealthResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Deployment Id */
+            deployment_id: string;
+            /** Formula */
+            formula: {
+                [key: string]: unknown;
+            };
+            /** Measured At */
+            measured_at: string;
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Nodes */
+            nodes?: components["schemas"]["RelayHealthEntry"][];
         };
         /**
          * ResourceProfile
@@ -6376,6 +7036,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaptureTimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_defences_api_v1_defences_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                kind?: string | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_defence_api_v1_defences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefenceActivateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_defence_catalogue_api_v1_defences_catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceCatalogueResponse"];
+                };
+            };
+        };
+    };
+    list_defence_comparisons_api_v1_defences_comparisons_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                template_kind?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceComparisonListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_defence_comparison_api_v1_defences_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefenceComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_defence_comparison_api_v1_defences_comparisons__comparison_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comparison_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_config_audit_api_v1_defences_config_audit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConfigAuditRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAuditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_relay_health_api_v1_defences_health_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayHealthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_defence_api_v1_defences__defence_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_defence_api_v1_defences__defence_id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DefenceDeactivateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenceRecordResponse"];
                 };
             };
             /** @description Validation Error */

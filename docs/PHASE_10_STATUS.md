@@ -1,0 +1,68 @@
+# ONYX — Phase 10 Implementation Status & Verification Report
+
+**Status:** Phase 10 (Defence Laboratory — S24 Compromised-Node Isolation via Network nftables / Process / Authority Consensus Eviction, S25 Tor-Native Padding & ONYX-Implemented Cover Traffic with Measured Overhead, S26 Kernel Uplink Traffic Shaping, S23/Availability Tor DoS Defences & Runtime PoW Detection, Protocol/Config Audit with Live `GETCONF` Drift Detection & Transparent Relay Health Scoring, S29 Phased Attack-versus-Defence Comparison Engine with Bootstrap 95% CIs & Effect Sizes, and Defence Laboratory UI) complete and verified on `2026-12-10`.  
+**Host Verified:** Ubuntu 26.04.1 LTS (Linux 7.0.0-44-generic), Python `3.14.4` (native) / `3.12.16` (Docker), Node.js `v22.22.1`, Tor `0.4.9.11` (native) / `0.4.9.15` (Docker, `pow: yes`), `nftables` `1.1.6`, `numpy` `2.5.5`, `scipy` `1.18.1`, Docker Engine `29.1.3`, Docker Compose `v2.40.3`.
+
+---
+
+## 1. Completed & Verified Deliverables
+
+| Deliverable | Implementation | Verification Evidence |
+|---|---|---|
+| **S24 Compromised-Node Isolation (Network, Process, Authority)** | Extended `onyx-labd` with closed RPCs `fw.isolate_node`, `fw.unisolate_node`, `fw.isolation_stats` (`backend/labd/ops/fw.py`, dedicated `isolate_in`/`isolate_out` chains at priority `-20` in `table inet onyx` with packet/byte counters & journal tracking) and `proc.set_auth_approved_routers` (`backend/labd/ops/proc.py`, strict 40-hex RSA fingerprint validation writing `!reject`/`!badexit` into authority `approved-routers`); built `_activate_node_isolation` & verified reversal in `backend/app/defenses/service.py` emitting `defence.activated`, `defence.node_isolated`, and `defence.deactivated` | Live Docker `--profile netlab` `lab-min-ns`: **Network isolation** on `guard-01` achieved `recovery = 10941.46 ms`, `53` kernel-dropped packets, `new_circuits_via_target = 0`, and `reversal_verified = True`; **Authority isolation** on `middle-01` evicted the relay from the next consensus in `14667.35 ms` (`consensus_excluded = True`, `recovery = 428.73 ms`, `new_circuits_via_target = 0`) and reverted cleanly (`reversal_verified = True`) |
+| **S25 Tor-Native Padding & ONYX Cover Traffic** | Built `_activate_tor_padding` (`origin="tor_native"`, live ControlSocket `SETCONF` for `ConnectionPadding`, `ReducedConnectionPadding`, `CircuitPadding`) and `_activate_cover_traffic` (`origin="onyx_implemented"`, extended `backend/labd/tools/onyx_trafficgen.py` with `constant_rate` and `burst_masking` cover schedules + loopback worker fallback, measuring real wire byte delta and TTFB delta with mandatory "NOT a built-in Tor feature" caveat) | Live Docker S25 ONYX cover traffic (`constant_rate`, `3.0 req/s x 16384 B`) measured **`+183,172 B` (`+1482.45%`)** real wire overhead (`origin="onyx_implemented"`, `not_a_tor_feature=True`) and reverted cleanly; live browser E2E (`2.0 req/s x 16384 B`) measured **`+143,348 B` (`+1246.29%`)** with immediate reversible deactivation |
+| **S26 Kernel Uplink Shaping & Availability DoS Defences** | Built `_activate_traffic_shaping` (`origin="network_level"`, `tc` `tbf` rate smoothing + `netem` delay/jitter obfuscation with read-back verification and clean `tc.clear` reversal) and `_activate_dos_defense` (`DoSConnectionEnabled`, `DoSCircuitCreationEnabled`, `RelayBandwidthRate/Burst`, HS Intro DoS, optional `tc` rate cap, and runtime `tor --list-modules` PoW detection via `detect_tor_pow_support` in `backend/app/infrastructure/capabilities.py` exposing `tor_hs_pow`) | `tor --list-modules` detected `pow: yes` on both native and Docker Tor builds (missing binary cleanly returns `CAPABILITY_UNAVAILABLE`); live Docker S26 shaping and DoS defences activated and reverted cleanly (`reversal_verified = True`) |
+| **Protocol/Config Audit, Live `GETCONF` Drift Detector & Transparent Relay Health** | Extended `TorControlClient` (`backend/app/infrastructure/tor/controller.py`) with `get_conf` and `reset_conf`; recorded deployment-time `torrc_sha256` and Tor/PT `binary_hashes` on `LiveDeploymentState`; built `backend/app/defenses/audit.py` auditing disk `torrc` SHA-256, `audit_torrc` security rules, live `GETCONF` values against intended state (with active-defence override awareness), binary SHA-256 integrity, downgrade indicator heuristics (`mode="inferred"`), and transparent formula-documented relay health scores (`40*alive + 30*control + 20*bootstrap + 10*warn_penalty`) | Live Docker drift test: clean audit passed (`passed=True`, `drift_count=0`, `binary_mismatch_count=0`); external ControlSocket `SETCONF SafeLogging=0` on `client-01` triggered `drift_detected=True` and emitted `defence.config_drift_detected` on `/api/v1/events`; restoring `SafeLogging=1` cleared drift cleanly |
+| **S29 Phased Attack-vs-Defence Comparison Engine & Statistics** | Built `backend/app/defenses/stats.py` (seeded percentile bootstrap 95% CIs, Cliff's delta + Romano magnitude, Cohen's d, Mann-Whitney U, Welch's t-test, and strict pre-set threshold `evaluate_hypothesis` forcing `"inconclusive"` when `R < 5` or `p >= alpha` or `|delta| < threshold`), Alembic migration `0007_phase10_defences.py` (`defences` & `defence_comparisons`), `DefenceRepository`, and 4 phased comparison templates (`baseline`, `attack`, `attack_defence`, optional `defence_only`) | Unit tests verified exact seed reproducibility, Cliff's delta / Cohen's d / Mann-Whitney U / Welch's t accuracy, and forced `"inconclusive"` when `R < 5`; live Docker `R = 5` `s22_selective_drop_vs_isolation` produced full 4-phase trade-off table & CIs; live browser E2E `R = 5` `traffic_analysis_vs_cover_traffic` yielded **`HYPOTHESIS SUPPORTED`** (`delta wire_bytes_delta = +140,062.8 B [133,995.38, 149,307.64]`, `Cliff's delta = 1.000 (large)`, `Cohen's d = 18.921`, `Mann-Whitney p = 0.00794`) |
+| **Defence Laboratory UI, Panic Integration & OpenAPI Parity** | Built `frontend/src/pages/DefenceLaboratoryPage.tsx` (5 tabs: S24 Isolation, S25 Padding & Cover Traffic, S26 Shaping & DoS, Config Audit/Drift & Relay Health, S29 Attack vs. Defence with Recharts comparison chart; origin badges `TOR-NATIVE`/`NETWORK-LEVEL`/`ONYX-IMPLEMENTED`, mandatory Limitations, event-throttled refresh), unlocked `defence-laboratory` in `navigation.ts` (14 implemented / 3 gated), wired `deactivate_all_active` into shutdown & `/system/panic`, and regenerated `openapi.generated.ts` | `./scripts/gen_types.sh --check` clean; `scripts/check_no_fake_data.py` (`0` violations); `tsc --noEmit`, `eslint`, Vitest (`34/34`), `vite build`, and live browser E2E (`0` failed requests, `0` console errors, `0` uncaught page errors) |
+
+---
+
+## 2. Verification Evidence
+
+### 2.1 Automated End-to-End Harness (`scripts/verify_phase10.py`)
+
+Commands:
+```bash
+backend/.venv/bin/python scripts/verify_phase10.py --keep-up --keep-deployment
+```
+
+Observed results:
+1. **Guards, Backend Suites & Static Analysis:**
+   - `./scripts/gen_types.sh --check` → `OK`
+   - `scripts/check_no_fake_data.py` → `0` violations
+   - `ruff check app labd` → `All checks passed!`
+   - `mypy` (`47` source files across `app/core`, `labd`, `labd_client`, `app/attacks`, `app/defenses`, `routes/defences.py`, `repositories/defences.py`) → `Success: no issues found`
+   - `pytest -q` → **`83 passed`** (including `test_phase10_defences.py`: S29 bootstrap/Cliff's delta/Cohen's d/hypothesis tests, `labd` `fw.isolate_node`/`proc.set_auth_approved_routers` RPC fuzzing, runtime PoW detection, live `GETCONF` drift + `defence.config_drift_detected` emission, transparent relay health formula, S24/S25/S29 REST integration)
+2. **Frontend Suites & Production Build:**
+   - `npm run typecheck` (`tsc --noEmit`), `npm run lint` (`eslint .`), `npm test` (**`34/34`** Vitest passed across 9 files, including `defenceLaboratory.test.tsx`), and `npm run build` (`vite build`) all succeeded cleanly.
+3. **Live Docker Compose `--profile netlab` Acceptance Criteria (All 4 Binding Criteria + Panic Passed):**
+   - **Least-Privilege `labd`:** `backend`, `frontend`, and `labd` healthy; `CapEff = 0000000000203000`, `privileged_detected = false`.
+   - **Criterion 1a (S24 Network Isolation):** Isolated `guard-01` via nftables `isolate_in`/`isolate_out`; `recovery = 10941.46 ms`, `dropped_pkts = 53`, `new_circuits_via_target = 0`, `reversal_verified = True`.
+   - **Criterion 1b (S24 Authority Isolation):** Evicted `middle-01` via lab authority `approved-routers` (`!reject`) + `SIGNAL HUP`; `consensus_exclusion = 14667.35 ms`, `consensus_excluded = True`, `recovery = 428.73 ms`, `new_circuits_via_target = 0`, `reversal_verified = True`.
+   - **Criterion 2 (S25 ONYX Cover Traffic + Padding/Shaping/DoS):** `constant_rate` cover traffic produced `+183,172 B` (`+1482.45%`) measured wire overhead (`origin = "onyx_implemented"`, `not_a_tor_feature = True`); Tor-native padding, kernel shaping, and Tor DoS defences all activated and reverted cleanly.
+   - **Criterion 3 (Config Audit & Live Drift Detector):** Clean audit passed (`0` drift, `0` security errors, `0` binary mismatches); live ControlPort `SETCONF SafeLogging=0` on `client-01` triggered `drift_detected = True` and emitted `defence.config_drift_detected`; restoring `SafeLogging=1` cleared drift.
+   - **Criterion 4 (S29 Attack-vs-Defence Comparison, `R = 5`):** Produced 4-phase trade-off table (`baseline`, `attack`, `attack_defence`, `defence_only`) with percentile bootstrap 95% CIs, Cliff's delta, Cohen's d, Mann-Whitney U, Welch's t, and threshold-based conclusion.
+   - **Emergency Stop Panic:** `clean = True` (`ns=0, procs=0, caps=0, ox=0`).
+
+### 2.2 Live Browser E2E Verification (`http://127.0.0.1:8080/#defence-laboratory`)
+
+Verified interactively in a real browser against live Docker Compose `--profile netlab` (`lab-min-ns`) with **`0` console errors**, **`0` uncaught page errors**, and **`0` failed network requests**:
+1. **Header & KPIs:** Verified Operator authentication, `NAMESPACED DEPLOYED`, `TOR HS POW: SUPPORTED`, and all 4 KPI tiles.
+2. **S24 Node Isolation from UI:** Isolated `middle-01` via Network nftables Drop (`def_01a25d99fff53c6124580b37`, `isolation_apply_ms = 113.21`, `recovery_time_ms = 509.94`, `new_circuits_via_target = 0`), then deactivated cleanly (`REVERSAL VERIFIED`).
+3. **S25 ONYX Cover Traffic from UI:** Confirmed `ONYX-IMPLEMENTED` caveat banner, started `constant_rate` cover traffic (`def_01a25da3962d81741ab18a1b`, `+143,348 B` / `+1246.29%` measured wire overhead), and deactivated immediately without page reload (`REVERSAL VERIFIED`).
+4. **Config Audit & Transparent Relay Health from UI:** Confirmed `AUDIT PASSED` (`0` drift, `0` binary mismatches across `tor` and `obfs4proxy`) and rendered explicit health formula with 10 scored Tor nodes.
+5. **S29 Comparison (`R = 5`) from UI:** Executed `Bursty Traffic Exposure vs. S25 ONYX Cover Traffic` (`cmp_01a25d9c7275ee2729f51af9`), confirming **`HYPOTHESIS SUPPORTED`** (`delta wire_bytes_delta = +140,062.80 B [133,995.38, 149,307.64]`, `Cliff's delta = 1.000 (large)`, `Cohen's d = 18.921`, `Mann-Whitney p = 0.00794`) and rendered Recharts phase bar chart.
+
+### 2.3 Key Engineering Findings Resolved During Phase 10
+
+1. **Tor 0.4.9 `AuthDirReject` vs `approved-routers` Immediate Eviction:** `SETCONF AuthDirReject=<ip>/32` prevents future descriptor uploads but does not evict already-cached router descriptors from an authority's `routerlist`. Writing `!reject <40-hex-fp>` (or `!badexit <40-hex-fp>`) via closed `onyx-labd` RPC `proc.set_auth_approved_routers` followed by `SIGNAL HUP` immediately evicts the relay on the very next consensus vote (~10–15s in testing networks) and works uniformly by RSA fingerprint across both namespaced and loopback backends.
+2. **`TestingTorNetwork 1` Default Normalization in Live `GETCONF` Drift Auditing:** Under `TestingTorNetwork 1`, Tor defaults `ExitPolicyRejectPrivate` and `EnforceDistinctSubnets` to `0` (versus `1` on public Tor). Aligning `TOR_OPTION_DEFAULTS` in `backend/app/defenses/audit.py` with `TestingTorNetwork 1` eliminates false-positive drift alerts on non-exit relays while remaining sensitive to real ControlPort mutations.
+3. **Eliminating Background Fetch Storms Under High-Rate Tor Events:** Scoping `DefenceLaboratoryPage` event refreshes strictly to `category === "defence"` with a 400 ms debounce and an in-flight guard (`loadInFlightRef`) eliminated `net::ERR_INSUFFICIENT_RESOURCES` during cover-traffic bursts and ensured `Deactivate` buttons are immediately interactive upon mutation completion.
+
+---
+
+## 3. What Works vs. Remaining Work
+
+- **Works (Verified):** Complete Phase 10 Defence Laboratory — S24 node isolation (network nftables, process stop, authority consensus rejection) with recovery/consensus latency measurement & verified reversal; S25 Tor-native padding options & ONYX-implemented cover traffic with measured wire overhead and mandatory non-Tor caveat; S26 kernel `tbf`/`netem` uplink shaping; Tor DoS mitigation & runtime PoW detection (`tor --list-modules`); protocol/config audit with `torrc` SHA-256, binary integrity, live `GETCONF` drift detection (`defence.config_drift_detected`), downgrade heuristics, and transparent formula-documented relay health scoring; S29 phased Attack-vs-Defence comparison engine (`R` repetitions, seeded bootstrap 95% CIs, Cliff's delta, Cohen's d, Mann-Whitney U, Welch's t, threshold-based verdicts); and the unlocked Defence Laboratory UI.
+- **Remaining / Next Phase:** Proceed to **Phase 11 (Research Engine — statistics library, traffic correlation suite, website fingerprinting pipeline with strict session-split leakage prevention, anomaly detection S28, comparison engine, and Traffic Research UI)**.

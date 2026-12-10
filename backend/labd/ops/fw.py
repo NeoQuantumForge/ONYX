@@ -15,10 +15,13 @@ from labd.ops.tc import op_tc_apply, op_tc_clear
 from labd.schemas import (
     FwClearSelectiveDropParams,
     FwHealPartitionParams,
+    FwIsolateNodeParams,
+    FwIsolationStatsParams,
     FwLockdownParams,
     FwPartitionParams,
     FwSelectiveDropParams,
     FwSelectiveDropStatsParams,
+    FwUnisolateNodeParams,
     NetemSpec,
     TcApplyParams,
     TcClearParams,
@@ -424,6 +427,184 @@ def op_fw_selective_drop_stats(
     return {
         "ns": params.ns,
         "drop_id": params.drop_id,
+        "matched_rules": matched_rules,
+        "dropped_packets": packets,
+        "dropped_bytes": byte_count,
+    }
+
+
+def _ensure_inet_isolation_chains(
+    state: LabRuntimeState,
+    ns: str,
+    deployment_id: str,
+) -> None:
+    prefix = state.nsenter_prefix(ns)
+    nft = state.binary_path("nft")
+    if run_cmd([*prefix, nft, "list", "table", "inet", "onyx"], check=False).returncode != 0:
+        run_cmd([*prefix, nft, "add", "table", "inet", "onyx"])
+        state.journal.record(
+            kind="fw_table",
+            resource_id=f"{ns}:inet:onyx",
+            deployment_id=deployment_id,
+            action="create",
+            metadata={"ns": ns, "family": "inet", "table": "onyx"},
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "isolate_out"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "isolate_out",
+                "{ type filter hook output priority -20 ; policy accept ; }",
+            ]
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "isolate_in"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "isolate_in",
+                "{ type filter hook input priority -20 ; policy accept ; }",
+            ]
+        )
+
+
+def op_fw_isolate_node(state: LabRuntimeState, params: FwIsolateNodeParams) -> dict[str, Any]:
+    """Drop all non-loopback ingress and egress traffic on `eth0` in a lab node namespace (S24)."""
+    _ensure_inet_isolation_chains(state, params.ns, params.deployment_id)
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    comment_tag = f"iso:{params.isolation_id}"
+
+    # Idempotent: clear any prior rules with same isolation_id first
+    op_fw_unisolate_node(state, FwUnisolateNodeParams(ns=params.ns, isolation_id=params.isolation_id))
+
+    run_cmd(
+        [
+            *prefix,
+            nft,
+            "add",
+            "rule",
+            "inet",
+            "onyx",
+            "isolate_out",
+            "oifname",
+            '"eth0"',
+            "counter",
+            "drop",
+            "comment",
+            f'"{comment_tag}"',
+        ]
+    )
+    run_cmd(
+        [
+            *prefix,
+            nft,
+            "add",
+            "rule",
+            "inet",
+            "onyx",
+            "isolate_in",
+            "iifname",
+            '"eth0"',
+            "counter",
+            "drop",
+            "comment",
+            f'"{comment_tag}"',
+        ]
+    )
+    state.journal.record(
+        kind="fw_isolation",
+        resource_id=f"{params.ns}:{params.isolation_id}",
+        deployment_id=params.deployment_id,
+        action="create",
+        metadata={"ns": params.ns, "isolation_id": params.isolation_id},
+    )
+    return {
+        "ns": params.ns,
+        "isolation_id": params.isolation_id,
+        "rules_added": 2,
+        "isolated": True,
+    }
+
+
+def op_fw_unisolate_node(state: LabRuntimeState, params: FwUnisolateNodeParams) -> dict[str, Any]:
+    """Remove all node-isolation drop rules tagged `iso:<isolation_id>` from `inet onyx`."""
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    marker = f'comment "iso:{params.isolation_id}"'
+    removed = 0
+    for chain in ("isolate_out", "isolate_in"):
+        listing = run_cmd([*prefix, nft, "-a", "list", "chain", "inet", "onyx", chain], check=False)
+        if listing.returncode != 0:
+            continue
+        for line in listing.stdout.splitlines():
+            if marker not in line:
+                continue
+            m = re.search(r"# handle (\d+)", line)
+            if not m:
+                continue
+            handle = m.group(1)
+            del_res = run_cmd(
+                [*prefix, nft, "delete", "rule", "inet", "onyx", chain, "handle", handle],
+                check=False,
+            )
+            if del_res.returncode == 0:
+                removed += 1
+
+    dep_id = state.ns_deployments.get(params.ns, "unknown")
+    state.journal.record(
+        kind="fw_isolation",
+        resource_id=f"{params.ns}:{params.isolation_id}",
+        deployment_id=dep_id,
+        action="delete",
+        metadata={"ns": params.ns, "isolation_id": params.isolation_id, "removed": removed},
+    )
+    return {
+        "ns": params.ns,
+        "isolation_id": params.isolation_id,
+        "rules_removed": removed,
+        "isolated": False,
+    }
+
+
+def op_fw_isolation_stats(state: LabRuntimeState, params: FwIsolationStatsParams) -> dict[str, Any]:
+    """Read real kernel packet/byte drop counters for `iso:<isolation_id>` from nftables."""
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    tag = f"iso:{params.isolation_id}"
+    packets = 0
+    byte_count = 0
+    matched_rules = 0
+
+    res = run_cmd([*prefix, nft, "-j", "list", "table", "inet", "onyx"], check=False)
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            doc = json.loads(res.stdout)
+            for item in doc.get("nftables", []):
+                rule = item.get("rule") if isinstance(item, dict) else None
+                if not isinstance(rule, dict) or rule.get("comment") != tag:
+                    continue
+                matched_rules += 1
+                for expr in rule.get("expr", []):
+                    if isinstance(expr, dict) and isinstance(expr.get("counter"), dict):
+                        ctr = expr["counter"]
+                        packets += int(ctr.get("packets", 0))
+                        byte_count += int(ctr.get("bytes", 0))
+        except (ValueError, TypeError):
+            pass
+
+    return {
+        "ns": params.ns,
+        "isolation_id": params.isolation_id,
         "matched_rules": matched_rules,
         "dropped_packets": packets,
         "dropped_bytes": byte_count,

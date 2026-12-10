@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import ipaddress
 import os
 import re
@@ -100,7 +101,10 @@ class LiveDeploymentState:
     registry: CircuitStreamRegistry
     plans: dict[str, PlannedTorNode] = field(default_factory=dict)
     torrc_texts: dict[str, str] = field(default_factory=dict)
+    torrc_sha256: dict[str, str] = field(default_factory=dict)
     torrc_audits: dict[str, TorrcAuditReport] = field(default_factory=dict)
+    binary_hashes: dict[str, dict[str, str]] = field(default_factory=dict)
+    isolated_nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
     controllers: dict[str, TorControlClient] = field(default_factory=dict)
     node_status: dict[str, str] = field(default_factory=dict)
     node_bootstrap_pct: dict[str, int] = field(default_factory=dict)
@@ -200,6 +204,26 @@ class TorDeploymentManager:
         if caps.tools["obfs4proxy"].found and caps.tools["obfs4proxy"].path:
             return caps.tools["obfs4proxy"].path
         return None
+
+    def _compute_binary_hashes(self) -> dict[str, dict[str, str]]:
+        """Record SHA-256 digests of Tor & PT binaries at deployment time for integrity checks."""
+        caps = inspect_capabilities(self.settings)
+        hashes: dict[str, dict[str, str]] = {}
+        for tool_key in ("tor", "obfs4proxy", "lyrebird"):
+            probe = caps.tools.get(tool_key)
+            if probe is not None and probe.found and probe.path:
+                p = Path(probe.path)
+                if p.is_file():
+                    h = hashlib.sha256()
+                    with p.open("rb") as fh:
+                        for chunk in iter(lambda: fh.read(65536), b""):
+                            h.update(chunk)
+                    hashes[tool_key] = {
+                        "path": str(p),
+                        "sha256": h.hexdigest(),
+                        "version": probe.version or "",
+                    }
+        return hashes
 
     async def run_preflight(
         self,
@@ -551,7 +575,9 @@ class TorDeploymentManager:
                     plan.torrc_path.write_text(torrc_text, encoding="utf-8")
                     os.chmod(plan.torrc_path, 0o600)
                     state.torrc_texts[plan.node.id] = torrc_text
+                    state.torrc_sha256[plan.node.id] = hashlib.sha256(torrc_text.encode("utf-8")).hexdigest()
                     state.torrc_audits[plan.node.id] = audit
+                state.binary_hashes = self._compute_binary_hashes()
 
                 # 4. Launch authorities, relays, bridges, plain clients, and onion services
                 ordered_phase1 = (
@@ -626,6 +652,7 @@ class TorDeploymentManager:
                     cplan.torrc_path.write_text(torrc_text, encoding="utf-8")
                     os.chmod(cplan.torrc_path, 0o600)
                     state.torrc_texts[cplan.node.id] = torrc_text
+                    state.torrc_sha256[cplan.node.id] = hashlib.sha256(torrc_text.encode("utf-8")).hexdigest()
                     state.torrc_audits[cplan.node.id] = audit
                     await supervisor.start_tor_node(
                         node_id=cplan.node.id,
@@ -1071,7 +1098,9 @@ class TorDeploymentManager:
                 plan.torrc_path.write_text(torrc_text, encoding="utf-8")
                 os.chmod(plan.torrc_path, 0o640)
                 state.torrc_texts[plan.node.id] = torrc_text
+                state.torrc_sha256[plan.node.id] = hashlib.sha256(torrc_text.encode("utf-8")).hexdigest()
                 state.torrc_audits[plan.node.id] = audit
+            state.binary_hashes = self._compute_binary_hashes()
 
             ordered_phase1 = (
                 [p for p in non_bridge_clients if p.node.kind == NodeKind.DIR_AUTH]
@@ -1157,6 +1186,7 @@ class TorDeploymentManager:
                 cplan.torrc_path.write_text(torrc_text, encoding="utf-8")
                 os.chmod(cplan.torrc_path, 0o640)
                 state.torrc_texts[cplan.node.id] = torrc_text
+                state.torrc_sha256[cplan.node.id] = hashlib.sha256(torrc_text.encode("utf-8")).hexdigest()
                 state.torrc_audits[cplan.node.id] = audit
                 np = ns_plan.nodes[cplan.node.id]
                 proc_id = f"{dep_id}:{cplan.node.id}"

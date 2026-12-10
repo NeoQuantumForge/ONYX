@@ -566,6 +566,45 @@ class TorControlClient:
                 http_status=502,
             )
 
+    async def get_conf(self, keys: list[str], *, timeout_s: float = 10.0) -> dict[str, list[str]]:
+        """Query `GETCONF <k1> <k2> ...` and return a mapping of option name -> list of values."""
+        if not keys:
+            return {}
+        cmd = "GETCONF " + " ".join(keys)
+        reply = await self.send_command(cmd, timeout_s=timeout_s)
+        if not reply.ok:
+            raise OnyxError(
+                "TOR_CONTROL_ERROR",
+                f"GETCONF failed on '{self.node_id}': {' | '.join(reply.lines)}",
+                http_status=502,
+            )
+        result: dict[str, list[str]] = {k: [] for k in keys}
+        key_lookup = {k.lower(): k for k in keys}
+        for line in reply.lines:
+            raw = line.strip()
+            if not raw or raw == "OK":
+                continue
+            if "=" in raw:
+                k, v = raw.split("=", 1)
+                canonical = key_lookup.get(k.strip().lower(), k.strip())
+                result.setdefault(canonical, []).append(v.strip())
+            else:
+                canonical = key_lookup.get(raw.lower(), raw)
+                result.setdefault(canonical, [])
+        return result
+
+    async def reset_conf(self, keys: list[str], *, timeout_s: float = 10.0) -> None:
+        """Reset runtime options back to defaults via `RESETCONF <k1> <k2> ...`."""
+        if not keys:
+            return
+        reply = await self.send_command("RESETCONF " + " ".join(keys), timeout_s=timeout_s)
+        if not reply.ok:
+            raise OnyxError(
+                "TOR_CONTROL_ERROR",
+                f"RESETCONF failed on '{self.node_id}': {' | '.join(reply.lines)}",
+                http_status=502,
+            )
+
     async def extend_circuit(
         self,
         circ_id: str,

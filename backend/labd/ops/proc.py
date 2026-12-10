@@ -20,6 +20,7 @@ from labd.ops.common import (
 from labd.schemas import (
     ProcReadTorArtifactParams,
     ProcRunProbeParams,
+    ProcSetAuthApprovedRoutersParams,
     ProcSignalParams,
     ProcSpawnParams,
     ProcStatusParams,
@@ -483,4 +484,41 @@ def op_proc_read_tor_artifact(
     return {
         "found": True,
         "content": target.read_text(encoding="utf-8", errors="replace"),
+    }
+
+
+def op_proc_set_auth_approved_routers(
+    state: LabRuntimeState,
+    params: ProcSetAuthApprovedRoutersParams,
+) -> dict[str, Any]:
+    """Add or clear a `!reject` / `!badexit` RSA fingerprint in a lab authority's `approved-routers`."""
+    node_dir = state.safe_resolve_under_runtime(params.node_rel_dir)
+    data_dir = node_dir / "d"
+    if not data_dir.is_dir():
+        raise LabOpError("DATA_DIR_NOT_FOUND", f"Authority data dir '{data_dir}' does not exist.")
+
+    ar_path = data_dir / "approved-routers"
+    existing_lines: list[str] = []
+    if ar_path.is_file():
+        existing_lines = [
+            line.strip()
+            for line in ar_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip()
+        ]
+
+    fp = params.fingerprint.upper()
+    filtered = [line for line in existing_lines if fp not in line.upper()]
+    if params.action == "reject":
+        filtered.append(f"!reject {fp}")
+    elif params.action == "badexit":
+        filtered.append(f"!badexit {fp}")
+
+    content = ("\n".join(filtered) + "\n") if filtered else ""
+    ar_path.write_text(content, encoding="utf-8")
+    _chmod_if_owned(ar_path, 0o640)
+    return {
+        "node_rel_dir": params.node_rel_dir,
+        "action": params.action,
+        "fingerprint": fp,
+        "entry_count": len(filtered),
     }
