@@ -1366,6 +1366,230 @@ class CaptureTimelineResponse(BaseModel):
     as_of_seq: int
 
 
+# --- Phase 9: Attack Laboratory & Adversary Model Engine schemas ---
+
+
+class AdversaryObservationPointSchema(BaseModel):
+    node: str = Field(min_length=1, max_length=128)
+    vantage: Literal[
+        "client_uplink",
+        "relay_interfaces",
+        "server_uplink",
+        "exit_egress",
+        "bridge_port",
+        "link",
+        "loopback",
+    ]
+    data_sources: list[
+        Literal["pcap_metadata", "own_control_events", "own_logs", "interface_counters"]
+    ] = Field(min_length=1)
+
+
+class AdversaryProfileResponse(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    builtin: bool = False
+    controlled_nodes: list[str] = Field(default_factory=list)
+    observation_points: list[AdversaryObservationPointSchema] = Field(default_factory=list)
+    metadata_available: list[str] = Field(default_factory=list)
+    network_knowledge: Literal["none", "consensus", "full_topology"] = "consensus"
+    computational_resources: Literal["commodity", "cluster", "unbounded"] = "commodity"
+    observation_duration_s: int = 1800
+    capabilities: list[str] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    expected_observations: list[str] = Field(default_factory=list)
+    can_see: list[str] = Field(default_factory=list)
+    cannot_see: list[str] = Field(default_factory=list)
+
+
+class AdversaryProfileListResponse(BaseModel):
+    profiles: list[AdversaryProfileResponse]
+    count: int
+    as_of_seq: int
+
+
+class AdversaryProfileDetailResponse(BaseModel):
+    profile: AdversaryProfileResponse
+    as_of_seq: int
+
+
+class AdversaryProfileDeleteResponse(BaseModel):
+    deleted: bool
+    profile_id: str
+    as_of_seq: int
+
+
+class VisibilityCheckRequest(BaseModel):
+    deployment_id: str | None = None
+    capture_id: str | None = None
+    node: str | None = None
+    vantage: str | None = None
+    data_source: str = "pcap_metadata"
+    step: Literal["inference", "evaluation"] = "inference"
+    request_ground_truth: bool = False
+
+
+class VisibilityCheckResponse(BaseModel):
+    allowed: bool
+    profile_id: str
+    requested_source: str
+    reason: str
+    capture_id: str | None = None
+    node: str | None = None
+    node_id: str | None = None
+    node_name: str | None = None
+    vantage: str | None = None
+    step: str | None = None
+    as_of_seq: int
+
+
+class AdversaryObservationsResponse(BaseModel):
+    profile_id: str
+    deployment_id: str | None = None
+    permitted_observation_points: list[AdversaryObservationPointSchema] = Field(default_factory=list)
+    visible_captures: list[dict[str, Any]] = Field(default_factory=list)
+    excluded_capture_count: int = 0
+    visible_events: list[dict[str, Any]] = Field(default_factory=list)
+    excluded_event_count: int = 0
+    as_of_seq: int
+
+
+class AttackCatalogueItem(BaseModel):
+    scenario_id: str
+    slug: str
+    name: str
+    category: str
+    kind: str
+    objective: str
+    description: str
+    default_profile_id: str
+    prerequisites: list[str] = Field(default_factory=list)
+    required_backend: str
+    mode: str
+    measurements: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    default_config: dict[str, Any] = Field(default_factory=dict)
+
+
+class AttackCatalogueResponse(BaseModel):
+    scenarios: list[AttackCatalogueItem]
+    count: int
+    as_of_seq: int
+
+
+class AttackWatchdogLimits(BaseModel):
+    max_connections: int
+    max_rate_per_s: float
+    max_duration_s: int
+    watchdog_cpu_pct: float
+    watchdog_cpu_sustain_s: float
+    watchdog_min_ram_bytes: int
+
+
+class AttackWatchdogHostTelemetry(BaseModel):
+    cpu_percent: float
+    ram_available_bytes: int
+    ram_available_mib: float
+    timing_experiment_safe: bool
+
+
+class AttackWatchdogStatusResponse(BaseModel):
+    active_profile: str
+    limits: AttackWatchdogLimits
+    host_telemetry: AttackWatchdogHostTelemetry
+    active_attack_ids: list[str] = Field(default_factory=list)
+    as_of_seq: int
+
+
+class AttackStartRequest(BaseModel):
+    scenario_id: str = Field(min_length=2, max_length=32)
+    deployment_id: str | None = None
+    adversary_profile_id: str | None = None
+    target_node_ids: list[str] = Field(default_factory=list)
+    config: dict[str, Any] = Field(default_factory=dict)
+    run_id: str | None = None
+    phase: str = Field(default="attack", max_length=48)
+
+
+class AttackStopRequest(BaseModel):
+    reason: str = Field(default="operator_stopped", max_length=256)
+
+
+class AttackRecordResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    run_id: str | None = None
+    phase: str
+    scenario_id: str
+    kind: str
+    name: str
+    objective: str
+    adversary_profile_id: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+    safety_validation: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    mode: str
+    observations: dict[str, Any] = Field(default_factory=dict)
+    measurements: dict[str, Any] = Field(default_factory=dict)
+    results: dict[str, Any] = Field(default_factory=dict)
+    limitations: list[str] = Field(default_factory=list)
+    watchdog_tripped: bool = False
+    watchdog_reason: str | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    as_of_seq: int | None = None
+
+
+class AttackListResponse(BaseModel):
+    attacks: list[AttackRecordResponse]
+    count: int
+    as_of_seq: int
+
+
+class SybilModelPerCircuitResponse(BaseModel):
+    simulated_guard_prob: float
+    simulated_guard_ci_95: list[float]
+    analytic_guard_prob: float
+    guard_matches_analytic_within_ci: bool
+    simulated_exit_prob: float
+    simulated_exit_ci_95: list[float]
+    analytic_exit_prob: float
+    simulated_e2e_prob: float
+    simulated_e2e_ci_95: list[float]
+    analytic_e2e_prob: float
+    analytic_e2e_effective_prob: float
+    e2e_matches_analytic_within_ci: bool
+
+
+class SybilModelTimelinePoint(BaseModel):
+    rotation: int
+    day: float
+    simulated_guard_compromise_prob: float
+    simulated_guard_ci_low: float
+    simulated_guard_ci_high: float
+    analytic_guard_compromise_prob: float
+    simulated_e2e_compromise_prob: float
+    simulated_e2e_ci_low: float
+    simulated_e2e_ci_high: float
+
+
+class SybilModelResponse(BaseModel):
+    attack_id: str
+    provenance: dict[str, Any]
+    mode: Literal["simulated"]
+    parameters: dict[str, Any]
+    per_circuit: SybilModelPerCircuitResponse
+    over_time: list[SybilModelTimelinePoint]
+    final_rotation_matches_analytic_within_ci: bool
+    assumptions: list[str]
+    limitations: list[str]
+    as_of_seq: int
+
+
 __all__ = [
     "AdmissionBudget",
     "AuditTorrcRequest",

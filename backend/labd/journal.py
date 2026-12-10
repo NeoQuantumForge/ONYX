@@ -10,7 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-ResourceKind = Literal["ns", "bridge", "veth", "fw_table", "fw_partition", "proc", "cap"]
+ResourceKind = Literal[
+    "ns", "bridge", "veth", "fw_table", "fw_partition", "fw_selective_drop", "proc", "cap"
+]
 
 
 @dataclass(frozen=True)

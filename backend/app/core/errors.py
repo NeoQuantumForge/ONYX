@@ -83,6 +83,45 @@ class ProvenanceViolationError(OnyxError):
         )
 
 
+class AdversaryVisibilityViolationError(OnyxError):
+    """Raised when an adversary-scoped query or job requests data outside its observation points."""
+
+    def __init__(
+        self,
+        detail: str,
+        *,
+        profile_id: str,
+        requested_source: str,
+        requested_node: str | None = None,
+        requested_vantage: str | None = None,
+    ) -> None:
+        super().__init__(
+            "ADVERSARY_VISIBILITY_VIOLATION",
+            detail,
+            http_status=403,
+            title="Adversary Visibility Violation",
+            extra={
+                "profile_id": profile_id,
+                "requested_source": requested_source,
+                "requested_node": requested_node,
+                "requested_vantage": requested_vantage,
+            },
+        )
+
+
+class SafetyValidationError(OnyxError):
+    """Raised when an attack fails pre-execution safety validation (emits experiment.refused)."""
+
+    def __init__(self, detail: str, *, checks: list[dict[str, Any]]) -> None:
+        super().__init__(
+            "SAFETY_VALIDATION_FAILED",
+            detail,
+            http_status=422,
+            title="Attack Safety Validation Failed",
+            extra={"checks": checks},
+        )
+
+
 class AuthenticationError(OnyxError):
     """Raised when authentication or CSRF verification fails."""
 

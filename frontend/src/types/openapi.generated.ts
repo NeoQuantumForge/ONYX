@@ -6,6 +6,166 @@
  */
 
 export interface paths {
+    "/api/v1/adversary-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Adversary Profiles */
+        get: operations["list_adversary_profiles_api_v1_adversary_profiles_get"];
+        put?: never;
+        /** Create Adversary Profile */
+        post: operations["create_adversary_profile_api_v1_adversary_profiles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adversary-profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Adversary Profile */
+        get: operations["get_adversary_profile_api_v1_adversary_profiles__profile_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Adversary Profile */
+        delete: operations["delete_adversary_profile_api_v1_adversary_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Adversary Profile */
+        patch: operations["update_adversary_profile_api_v1_adversary_profiles__profile_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/adversary-profiles/{profile_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Adversary Observations */
+        get: operations["get_adversary_observations_api_v1_adversary_profiles__profile_id__observations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adversary-profiles/{profile_id}/visibility-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Adversary Visibility
+         * @description Enforce VisibilityContext: returns 200 if allowed or 403 ADVERSARY_VISIBILITY_VIOLATION.
+         */
+        post: operations["check_adversary_visibility_api_v1_adversary_profiles__profile_id__visibility_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Attacks */
+        get: operations["list_attacks_api_v1_attacks_get"];
+        put?: never;
+        /** Start Attack */
+        post: operations["start_attack_api_v1_attacks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attacks/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Attack Catalogue */
+        get: operations["get_attack_catalogue_api_v1_attacks_catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attacks/watchdog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Attack Watchdog Status */
+        get: operations["get_attack_watchdog_status_api_v1_attacks_watchdog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attacks/{attack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Attack */
+        get: operations["get_attack_api_v1_attacks__attack_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attacks/{attack_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Attack */
+        post: operations["stop_attack_api_v1_attacks__attack_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/exchange": {
         parameters: {
             query?: never;
@@ -452,6 +612,26 @@ export interface paths {
         get: operations["list_events_api_v1_events_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/sybil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Sybil Simulation
+         * @description Run seeded S21 Sybil Monte Carlo path-selection simulation (strictly mode=simulated).
+         */
+        post: operations["run_sybil_simulation_api_v1_models_sybil_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1235,6 +1415,369 @@ export interface components {
             profile: components["schemas"]["ResourceProfile"];
             /** Timing Experiment Safe */
             timing_experiment_safe: boolean;
+        };
+        /** AdversaryObservationPointSchema */
+        AdversaryObservationPointSchema: {
+            /** Data Sources */
+            data_sources: ("pcap_metadata" | "own_control_events" | "own_logs" | "interface_counters")[];
+            /** Node */
+            node: string;
+            /**
+             * Vantage
+             * @enum {string}
+             */
+            vantage: "client_uplink" | "relay_interfaces" | "server_uplink" | "exit_egress" | "bridge_port" | "link" | "loopback";
+        };
+        /** AdversaryObservationsResponse */
+        AdversaryObservationsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Excluded Capture Count
+             * @default 0
+             */
+            excluded_capture_count: number;
+            /**
+             * Excluded Event Count
+             * @default 0
+             */
+            excluded_event_count: number;
+            /** Permitted Observation Points */
+            permitted_observation_points?: components["schemas"]["AdversaryObservationPointSchema"][];
+            /** Profile Id */
+            profile_id: string;
+            /** Visible Captures */
+            visible_captures?: {
+                [key: string]: unknown;
+            }[];
+            /** Visible Events */
+            visible_events?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** AdversaryProfileDeleteResponse */
+        AdversaryProfileDeleteResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Deleted */
+            deleted: boolean;
+            /** Profile Id */
+            profile_id: string;
+        };
+        /** AdversaryProfileDetailResponse */
+        AdversaryProfileDetailResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            profile: components["schemas"]["AdversaryProfileResponse"];
+        };
+        /** AdversaryProfileListResponse */
+        AdversaryProfileListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Profiles */
+            profiles: components["schemas"]["AdversaryProfileResponse"][];
+        };
+        /**
+         * AdversaryProfileModel
+         * @description Canonical Adversary Model Engine profile (ATTACK_LABORATORY.md §2.1).
+         */
+        AdversaryProfileModel: {
+            /** Assumptions */
+            assumptions?: string[];
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /** Can See */
+            can_see?: string[];
+            /** Cannot See */
+            cannot_see?: string[];
+            /** Capabilities */
+            capabilities?: ("observe" | "drop_selective" | "delay" | "shutdown" | "load_exhaustion" | "partition" | "sybil_inject")[];
+            /**
+             * Computational Resources
+             * @default commodity
+             * @enum {string}
+             */
+            computational_resources: "commodity" | "cluster" | "unbounded";
+            /** Controlled Nodes */
+            controlled_nodes?: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Expected Observations */
+            expected_observations?: string[];
+            /** Id */
+            id: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Metadata Available */
+            metadata_available?: string[];
+            /** Name */
+            name: string;
+            /**
+             * Network Knowledge
+             * @default consensus
+             * @enum {string}
+             */
+            network_knowledge: "none" | "consensus" | "full_topology";
+            /**
+             * Observation Duration S
+             * @default 1800
+             */
+            observation_duration_s: number;
+            /** Observation Points */
+            observation_points?: components["schemas"]["ObservationPoint"][];
+        };
+        /** AdversaryProfileResponse */
+        AdversaryProfileResponse: {
+            /** Assumptions */
+            assumptions?: string[];
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin: boolean;
+            /** Can See */
+            can_see?: string[];
+            /** Cannot See */
+            cannot_see?: string[];
+            /** Capabilities */
+            capabilities?: string[];
+            /**
+             * Computational Resources
+             * @default commodity
+             * @enum {string}
+             */
+            computational_resources: "commodity" | "cluster" | "unbounded";
+            /** Controlled Nodes */
+            controlled_nodes?: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Expected Observations */
+            expected_observations?: string[];
+            /** Id */
+            id: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Metadata Available */
+            metadata_available?: string[];
+            /** Name */
+            name: string;
+            /**
+             * Network Knowledge
+             * @default consensus
+             * @enum {string}
+             */
+            network_knowledge: "none" | "consensus" | "full_topology";
+            /**
+             * Observation Duration S
+             * @default 1800
+             */
+            observation_duration_s: number;
+            /** Observation Points */
+            observation_points?: components["schemas"]["AdversaryObservationPointSchema"][];
+        };
+        /** AttackCatalogueItem */
+        AttackCatalogueItem: {
+            /** Category */
+            category: string;
+            /** Default Config */
+            default_config?: {
+                [key: string]: unknown;
+            };
+            /** Default Profile Id */
+            default_profile_id: string;
+            /** Description */
+            description: string;
+            /** Kind */
+            kind: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Measurements */
+            measurements?: string[];
+            /** Mode */
+            mode: string;
+            /** Name */
+            name: string;
+            /** Objective */
+            objective: string;
+            /** Prerequisites */
+            prerequisites?: string[];
+            /** Required Backend */
+            required_backend: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Slug */
+            slug: string;
+        };
+        /** AttackCatalogueResponse */
+        AttackCatalogueResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Scenarios */
+            scenarios: components["schemas"]["AttackCatalogueItem"][];
+        };
+        /** AttackListResponse */
+        AttackListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Attacks */
+            attacks: components["schemas"]["AttackRecordResponse"][];
+            /** Count */
+            count: number;
+        };
+        /** AttackRecordResponse */
+        AttackRecordResponse: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Measurements */
+            measurements?: {
+                [key: string]: unknown;
+            };
+            /** Mode */
+            mode: string;
+            /** Name */
+            name: string;
+            /** Objective */
+            objective: string;
+            /** Observations */
+            observations?: {
+                [key: string]: unknown;
+            };
+            /** Phase */
+            phase: string;
+            /** Results */
+            results?: {
+                [key: string]: unknown;
+            };
+            /** Run Id */
+            run_id?: string | null;
+            /** Safety Validation */
+            safety_validation?: {
+                [key: string]: unknown;
+            };
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Watchdog Reason */
+            watchdog_reason?: string | null;
+            /**
+             * Watchdog Tripped
+             * @default false
+             */
+            watchdog_tripped: boolean;
+        };
+        /** AttackStartRequest */
+        AttackStartRequest: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Phase
+             * @default attack
+             */
+            phase: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Target Node Ids */
+            target_node_ids?: string[];
+        };
+        /** AttackStopRequest */
+        AttackStopRequest: {
+            /**
+             * Reason
+             * @default operator_stopped
+             */
+            reason: string;
+        };
+        /** AttackWatchdogHostTelemetry */
+        AttackWatchdogHostTelemetry: {
+            /** Cpu Percent */
+            cpu_percent: number;
+            /** Ram Available Bytes */
+            ram_available_bytes: number;
+            /** Ram Available Mib */
+            ram_available_mib: number;
+            /** Timing Experiment Safe */
+            timing_experiment_safe: boolean;
+        };
+        /** AttackWatchdogLimits */
+        AttackWatchdogLimits: {
+            /** Max Connections */
+            max_connections: number;
+            /** Max Duration S */
+            max_duration_s: number;
+            /** Max Rate Per S */
+            max_rate_per_s: number;
+            /** Watchdog Cpu Pct */
+            watchdog_cpu_pct: number;
+            /** Watchdog Cpu Sustain S */
+            watchdog_cpu_sustain_s: number;
+            /** Watchdog Min Ram Bytes */
+            watchdog_min_ram_bytes: number;
+        };
+        /** AttackWatchdogStatusResponse */
+        AttackWatchdogStatusResponse: {
+            /** Active Attack Ids */
+            active_attack_ids?: string[];
+            /** Active Profile */
+            active_profile: string;
+            /** As Of Seq */
+            as_of_seq: number;
+            host_telemetry: components["schemas"]["AttackWatchdogHostTelemetry"];
+            limits: components["schemas"]["AttackWatchdogLimits"];
         };
         /** AuditTorrcRequest */
         AuditTorrcRequest: {
@@ -3361,6 +3904,21 @@ export interface components {
             /** Tags */
             tags?: string[] | null;
         };
+        /**
+         * ObservationPoint
+         * @description Single declared vantage point where an adversary profile is permitted to observe data.
+         */
+        ObservationPoint: {
+            /** Data Sources */
+            data_sources: ("pcap_metadata" | "own_control_events" | "own_logs" | "interface_counters")[];
+            /** Node */
+            node: string;
+            /**
+             * Vantage
+             * @enum {string}
+             */
+            vantage: "client_uplink" | "relay_interfaces" | "server_uplink" | "exit_egress" | "bridge_port" | "link" | "loopback";
+        };
         /** OnionRoleRelaySummary */
         OnionRoleRelaySummary: {
             /** Fingerprint */
@@ -3783,6 +4341,147 @@ export interface components {
             link_id?: string | null;
             /** Node Id */
             node_id?: string | null;
+        };
+        /** SybilModelPerCircuitResponse */
+        SybilModelPerCircuitResponse: {
+            /** Analytic E2E Effective Prob */
+            analytic_e2e_effective_prob: number;
+            /** Analytic E2E Prob */
+            analytic_e2e_prob: number;
+            /** Analytic Exit Prob */
+            analytic_exit_prob: number;
+            /** Analytic Guard Prob */
+            analytic_guard_prob: number;
+            /** E2E Matches Analytic Within Ci */
+            e2e_matches_analytic_within_ci: boolean;
+            /** Guard Matches Analytic Within Ci */
+            guard_matches_analytic_within_ci: boolean;
+            /** Simulated E2E Ci 95 */
+            simulated_e2e_ci_95: number[];
+            /** Simulated E2E Prob */
+            simulated_e2e_prob: number;
+            /** Simulated Exit Ci 95 */
+            simulated_exit_ci_95: number[];
+            /** Simulated Exit Prob */
+            simulated_exit_prob: number;
+            /** Simulated Guard Ci 95 */
+            simulated_guard_ci_95: number[];
+            /** Simulated Guard Prob */
+            simulated_guard_prob: number;
+        };
+        /** SybilModelResponse */
+        SybilModelResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Assumptions */
+            assumptions: string[];
+            /** Attack Id */
+            attack_id: string;
+            /** Final Rotation Matches Analytic Within Ci */
+            final_rotation_matches_analytic_within_ci: boolean;
+            /** Limitations */
+            limitations: string[];
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "simulated";
+            /** Over Time */
+            over_time: components["schemas"]["SybilModelTimelinePoint"][];
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            per_circuit: components["schemas"]["SybilModelPerCircuitResponse"];
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+        };
+        /** SybilModelTimelinePoint */
+        SybilModelTimelinePoint: {
+            /** Analytic Guard Compromise Prob */
+            analytic_guard_compromise_prob: number;
+            /** Day */
+            day: number;
+            /** Rotation */
+            rotation: number;
+            /** Simulated E2E Ci High */
+            simulated_e2e_ci_high: number;
+            /** Simulated E2E Ci Low */
+            simulated_e2e_ci_low: number;
+            /** Simulated E2E Compromise Prob */
+            simulated_e2e_compromise_prob: number;
+            /** Simulated Guard Ci High */
+            simulated_guard_ci_high: number;
+            /** Simulated Guard Ci Low */
+            simulated_guard_ci_low: number;
+            /** Simulated Guard Compromise Prob */
+            simulated_guard_compromise_prob: number;
+        };
+        /** SybilMonteCarloRequest */
+        SybilMonteCarloRequest: {
+            /**
+             * Adversary Shared Subnet Fraction
+             * @default 1
+             */
+            adversary_shared_subnet_fraction: number;
+            /**
+             * Bandwidth Distribution
+             * @default uniform
+             * @enum {string}
+             */
+            bandwidth_distribution: "uniform" | "pareto";
+            /**
+             * Circuits Per Day
+             * @default 10
+             */
+            circuits_per_day: number;
+            /**
+             * Enforce Distinct Subnets
+             * @default false
+             */
+            enforce_distinct_subnets: boolean;
+            /**
+             * Guard Lifetime Days
+             * @default 60
+             */
+            guard_lifetime_days: number;
+            /**
+             * Malicious Exit Share
+             * @default 0.15
+             */
+            malicious_exit_share: number;
+            /**
+             * Malicious Guard Share
+             * @default 0.15
+             */
+            malicious_guard_share: number;
+            /**
+             * Network Size
+             * @default 500
+             */
+            network_size: number;
+            /**
+             * Num Guards
+             * @default 1
+             */
+            num_guards: number;
+            /**
+             * Observation Days
+             * @default 360
+             */
+            observation_days: number;
+            /**
+             * Seed
+             * @default 212121
+             */
+            seed: number;
+            /**
+             * Trials
+             * @default 2000
+             */
+            trials: number;
         };
         /** TokenExchangeRequest */
         TokenExchangeRequest: {
@@ -4773,6 +5472,58 @@ export interface components {
             /** Rule Id */
             rule_id: string;
         };
+        /** VisibilityCheckRequest */
+        VisibilityCheckRequest: {
+            /** Capture Id */
+            capture_id?: string | null;
+            /**
+             * Data Source
+             * @default pcap_metadata
+             */
+            data_source: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Node */
+            node?: string | null;
+            /**
+             * Request Ground Truth
+             * @default false
+             */
+            request_ground_truth: boolean;
+            /**
+             * Step
+             * @default inference
+             * @enum {string}
+             */
+            step: "inference" | "evaluation";
+            /** Vantage */
+            vantage?: string | null;
+        };
+        /** VisibilityCheckResponse */
+        VisibilityCheckResponse: {
+            /** Allowed */
+            allowed: boolean;
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Capture Id */
+            capture_id?: string | null;
+            /** Node */
+            node?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Name */
+            node_name?: string | null;
+            /** Profile Id */
+            profile_id: string;
+            /** Reason */
+            reason: string;
+            /** Requested Source */
+            requested_source: string;
+            /** Step */
+            step?: string | null;
+            /** Vantage */
+            vantage?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -4782,6 +5533,398 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_adversary_profiles_api_v1_adversary_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryProfileListResponse"];
+                };
+            };
+        };
+    };
+    create_adversary_profile_api_v1_adversary_profiles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdversaryProfileModel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryProfileDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_adversary_profile_api_v1_adversary_profiles__profile_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryProfileDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_adversary_profile_api_v1_adversary_profiles__profile_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryProfileDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_adversary_profile_api_v1_adversary_profiles__profile_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdversaryProfileModel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryProfileDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_adversary_observations_api_v1_adversary_profiles__profile_id__observations_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdversaryObservationsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_adversary_visibility_api_v1_adversary_profiles__profile_id__visibility_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisibilityCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisibilityCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_attacks_api_v1_attacks_get: {
+        parameters: {
+            query?: {
+                deployment_id?: string | null;
+                scenario_id?: string | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_attack_api_v1_attacks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttackStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attack_catalogue_api_v1_attacks_catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackCatalogueResponse"];
+                };
+            };
+        };
+    };
+    get_attack_watchdog_status_api_v1_attacks_watchdog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackWatchdogStatusResponse"];
+                };
+            };
+        };
+    };
+    get_attack_api_v1_attacks__attack_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_attack_api_v1_attacks__attack_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AttackStopRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     exchange_bootstrap_token_api_v1_auth_exchange_post: {
         parameters: {
             query?: never;
@@ -5715,6 +6858,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_sybil_simulation_api_v1_models_sybil_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SybilMonteCarloRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SybilModelResponse"];
                 };
             };
             /** @description Validation Error */

@@ -89,6 +89,7 @@ class DatabaseManager:
             cursor.execute("PRAGMA synchronous=NORMAL;")
             cursor.execute("PRAGMA foreign_keys=ON;")
             cursor.execute("PRAGMA busy_timeout=30000;")
+            cursor.execute("PRAGMA temp_store=MEMORY;")
             cursor.close()
 
     @asynccontextmanager

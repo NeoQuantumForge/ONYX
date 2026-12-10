@@ -165,6 +165,30 @@ export type CapturePacketsResponse = Schema["CapturePacketsResponse"];
 export type CaptureTimelineOverlayEvent = Schema["CaptureTimelineOverlayEvent"];
 export type CaptureTimelineResponse = Schema["CaptureTimelineResponse"];
 
+// Phase 9: Attack Laboratory & Adversary Model Engine
+export type AdversaryObservationPoint = Schema["AdversaryObservationPointSchema"];
+export type AdversaryProfileModel = Schema["AdversaryProfileModel"];
+export type AdversaryProfileResponse = Schema["AdversaryProfileResponse"];
+export type AdversaryProfileListResponse = Schema["AdversaryProfileListResponse"];
+export type AdversaryProfileDetailResponse = Schema["AdversaryProfileDetailResponse"];
+export type AdversaryProfileDeleteResponse = Schema["AdversaryProfileDeleteResponse"];
+export type VisibilityCheckRequest = Schema["VisibilityCheckRequest"];
+export type VisibilityCheckResponse = Schema["VisibilityCheckResponse"];
+export type AdversaryObservationsResponse = Schema["AdversaryObservationsResponse"];
+export type AttackCatalogueItem = Schema["AttackCatalogueItem"];
+export type AttackCatalogueResponse = Schema["AttackCatalogueResponse"];
+export type AttackWatchdogLimits = Schema["AttackWatchdogLimits"];
+export type AttackWatchdogHostTelemetry = Schema["AttackWatchdogHostTelemetry"];
+export type AttackWatchdogStatusResponse = Schema["AttackWatchdogStatusResponse"];
+export type AttackStartRequest = Schema["AttackStartRequest"];
+export type AttackStopRequest = Schema["AttackStopRequest"];
+export type AttackRecordResponse = Schema["AttackRecordResponse"];
+export type AttackListResponse = Schema["AttackListResponse"];
+export type SybilMonteCarloRequest = Schema["SybilMonteCarloRequest"];
+export type SybilModelPerCircuitResponse = Schema["SybilModelPerCircuitResponse"];
+export type SybilModelTimelinePoint = Schema["SybilModelTimelinePoint"];
+export type SybilModelResponse = Schema["SybilModelResponse"];
+
 export type SectionId =
   | "overview"
   | "network-architect"

@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { AppShell } from "./components/AppShell";
 import { NAV_SECTIONS } from "./components/navigation";
+import { AdversaryConsolePage } from "./pages/AdversaryConsolePage";
+import { AttackLaboratoryPage } from "./pages/AttackLaboratoryPage";
 import { CircuitExplorerPage } from "./pages/CircuitExplorerPage";
 import { EventTimelinePage } from "./pages/EventTimelinePage";
 import { GlobeModePage } from "./pages/GlobeModePage";
@@ -62,6 +64,8 @@ export function App() {
       {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
       {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
       {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
+      {activeSection === "attack-laboratory" && <AttackLaboratoryPage />}
+      {activeSection === "adversary-console" && <AdversaryConsolePage />}
       {activeSection === "packet-intelligence" && <PacketIntelligencePage />}
       {activeSection === "performance-laboratory" && <PerformanceLaboratoryPage />}
       {activeSection === "event-timeline" && <EventTimelinePage />}

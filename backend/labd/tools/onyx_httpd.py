@@ -12,13 +12,41 @@ import argparse
 import asyncio
 import contextlib
 import json
+import random
+import re
 import signal
 import sys
 import urllib.parse
 from datetime import UTC, datetime
+from typing import Any
 
 _PAYLOAD_BLOCK = (b"ONYX-LAB-PAYLOAD-0123456789ABCDEF" * 2048)[:65536]
 _MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
+_SITE_INDEX_RE = re.compile(r"^/site/(\d{1,3})$")
+_SITE_ASSET_RE = re.compile(r"^/site/(\d{1,3})/asset/(\d{1,2})$")
+
+
+def _build_synthetic_site(site_id: int) -> tuple[bytes, list[dict[str, Any]]]:
+    """Deterministically generate a synthetic S20 lab webpage and its embedded asset manifest."""
+    rng = random.Random(900_000 + site_id * 7919)  # noqa: S311
+    html_bytes = rng.randint(4_096, 48_000)
+    asset_count = rng.randint(2, 8)
+    assets: list[dict[str, Any]] = []
+    tags: list[str] = []
+    for idx in range(asset_count):
+        asset_size = rng.randint(2_048, 65_536)
+        asset_path = f"/site/{site_id}/asset/{idx}?bytes={asset_size}"
+        assets.append({"path": asset_path, "bytes": asset_size})
+        tags.append(f'<script src="{asset_path}"></script>')
+    header_html = (
+        f"<!doctype html><html><head><title>ONYX Lab Site {site_id}</title>"
+        + "".join(tags)
+        + f"</head><body><h1>Synthetic Lab Page {site_id}</h1><pre>"
+    )
+    footer_html = "</pre></body></html>"
+    pad_len = max(64, html_bytes - len(header_html) - len(footer_html))
+    filler = (f"SITE{site_id:03d}-CONTENT-BLOCK-" * ((pad_len // 20) + 2))[:pad_len]
+    return (header_html + filler + footer_html).encode("utf-8"), assets
 
 
 class _UdpEchoProtocol(asyncio.DatagramProtocol):
@@ -56,6 +84,42 @@ async def _handle_http(
             qs = urllib.parse.parse_qs(parsed.query)
             raw_bytes = int((qs.get("bytes") or ["65536"])[0])
             size = max(1, min(raw_bytes, _MAX_PAYLOAD_BYTES))
+            header = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: application/octet-stream\r\n"
+                f"Content-Length: {size}\r\n"
+                f"X-ONYX-Lab-Server: {server_name}\r\n"
+                f"Connection: close\r\n\r\n"
+            ).encode("ascii")
+            writer.write(header)
+            await writer.drain()
+            remaining = size
+            while remaining > 0:
+                chunk_len = min(remaining, len(_PAYLOAD_BLOCK))
+                writer.write(_PAYLOAD_BLOCK[:chunk_len])
+                await writer.drain()
+                remaining -= chunk_len
+        elif _SITE_INDEX_RE.fullmatch(path):
+            site_id = int(_SITE_INDEX_RE.fullmatch(path).group(1))  # type: ignore[union-attr]
+            body, assets = _build_synthetic_site(site_id)
+            manifest_hdr = json.dumps(assets, separators=(",", ":"))
+            writer.write(
+                (
+                    f"HTTP/1.1 200 OK\r\n"
+                    f"Content-Type: text/html; charset=utf-8\r\n"
+                    f"Content-Length: {len(body)}\r\n"
+                    f"X-ONYX-Lab-Server: {server_name}\r\n"
+                    f"X-ONYX-Site-ID: {site_id}\r\n"
+                    f"X-ONYX-Site-Assets: {manifest_hdr}\r\n"
+                    f"Connection: close\r\n\r\n"
+                ).encode("ascii")
+                + body
+            )
+            await writer.drain()
+        elif _SITE_ASSET_RE.fullmatch(path):
+            qs = urllib.parse.parse_qs(parsed.query)
+            raw_bytes = int((qs.get("bytes") or ["8192"])[0])
+            size = max(1, min(raw_bytes, 4 * 1024 * 1024))
             header = (
                 f"HTTP/1.1 200 OK\r\n"
                 f"Content-Type: application/octet-stream\r\n"

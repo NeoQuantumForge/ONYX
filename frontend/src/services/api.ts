@@ -1,4 +1,14 @@
 import type {
+  AdversaryObservationsResponse,
+  AdversaryProfileDeleteResponse,
+  AdversaryProfileDetailResponse,
+  AdversaryProfileListResponse,
+  AdversaryProfileModel,
+  AttackCatalogueResponse,
+  AttackListResponse,
+  AttackRecordResponse,
+  AttackStartRequest,
+  AttackWatchdogStatusResponse,
   AuthStatusResponse,
   BridgeLineValidationReport,
   CapabilityReport,
@@ -55,6 +65,8 @@ import type {
   SocksProbeRequest,
   SocksProbeResponse,
   StreamListResponse,
+  SybilModelResponse,
+  SybilMonteCarloRequest,
   TokenExchangeResponse,
   TopologyCreateRequest,
   TopologyDeleteResponse,
@@ -80,6 +92,8 @@ import type {
   TrafficProbeResponse,
   TransportCatalogueResponse,
   TunnelObservatoryResponse,
+  VisibilityCheckRequest,
+  VisibilityCheckResponse,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
@@ -575,4 +589,85 @@ export const onyxApi = {
     requestJson<CaptureTimelineResponse>(`/captures/${captureId}/timeline`),
   getCaptureDownloadUrl: (captureId: string, format: "pcap" | "pcapng") =>
     `${API_BASE}/captures/${encodeURIComponent(captureId)}/download?format=${format}`,
+
+  // Phase 9: Adversary Model Engine & Attack Laboratory
+  listAdversaryProfiles: () =>
+    requestJson<AdversaryProfileListResponse>("/adversary-profiles"),
+  getAdversaryProfile: (profileId: string) =>
+    requestJson<AdversaryProfileDetailResponse>(
+      `/adversary-profiles/${encodeURIComponent(profileId)}`
+    ),
+  createAdversaryProfile: (payload: AdversaryProfileModel) =>
+    requestJson<AdversaryProfileDetailResponse>("/adversary-profiles", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAdversaryProfile: (profileId: string, payload: AdversaryProfileModel) =>
+    requestJson<AdversaryProfileDetailResponse>(
+      `/adversary-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
+  deleteAdversaryProfile: (profileId: string) =>
+    requestJson<AdversaryProfileDeleteResponse>(
+      `/adversary-profiles/${encodeURIComponent(profileId)}`,
+      {
+        method: "DELETE",
+      }
+    ),
+  checkAdversaryVisibility: (profileId: string, payload: VisibilityCheckRequest) =>
+    requestJson<VisibilityCheckResponse>(
+      `/adversary-profiles/${encodeURIComponent(profileId)}/visibility-check`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  getAdversaryObservations: (
+    profileId: string,
+    params?: { deployment_id?: string; limit?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<AdversaryObservationsResponse>(
+      `/adversary-profiles/${encodeURIComponent(profileId)}/observations${suffix}`
+    );
+  },
+  getAttackCatalogue: () => requestJson<AttackCatalogueResponse>("/attacks/catalogue"),
+  getAttackWatchdogStatus: () => requestJson<AttackWatchdogStatusResponse>("/attacks/watchdog"),
+  listAttacks: (params?: {
+    deployment_id?: string;
+    scenario_id?: string;
+    status?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.deployment_id) qs.set("deployment_id", params.deployment_id);
+    if (params?.scenario_id) qs.set("scenario_id", params.scenario_id);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<AttackListResponse>(`/attacks${suffix}`);
+  },
+  startAttack: (payload: AttackStartRequest) =>
+    requestJson<AttackRecordResponse>("/attacks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getAttack: (attackId: string) =>
+    requestJson<AttackRecordResponse>(`/attacks/${encodeURIComponent(attackId)}`),
+  stopAttack: (attackId: string, reason = "operator_stopped") =>
+    requestJson<AttackRecordResponse>(`/attacks/${encodeURIComponent(attackId)}/stop`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  runSybilModel: (payload: SybilMonteCarloRequest) =>
+    requestJson<SybilModelResponse>("/models/sybil", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

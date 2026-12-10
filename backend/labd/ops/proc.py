@@ -223,6 +223,41 @@ def op_proc_spawn(state: LabRuntimeState, params: ProcSpawnParams) -> dict[str, 
             "--stats-file",
             str(stats_file),
         ]
+    elif params.kind == "onyx-loadgen":
+        if not params.loadgen_config:
+            raise LabOpError(
+                "MISSING_LOADGEN_CONFIG",
+                "Spawning kind='onyx-loadgen' requires 'loadgen_config'.",
+            )
+        target_host = str(params.loadgen_config.get("target_host") or "")
+        validate_lab_ipv4(target_host, state.lab_cidr)
+        target_port = int(params.loadgen_config.get("target_port") or 0)
+        if target_port < 1 or target_port > 65535:
+            raise LabOpError("INVALID_LOADGEN_PORT", "loadgen_config.target_port must be 1..65535.")
+        max_conns = int(params.loadgen_config.get("max_connections", 100))
+        rate_s = float(params.loadgen_config.get("rate_per_s", 20.0))
+        dur_s = float(params.loadgen_config.get("duration_s", 30.0))
+        if max_conns < 1 or max_conns > 10_000 or rate_s <= 0 or rate_s > 1_000 or dur_s <= 0 or dur_s > 600:
+            raise LabOpError(
+                "LOADGEN_BOUNDS_EXCEEDED",
+                "loadgen_config exceeds hard laboratory safety limits "
+                "(max_connections<=10000, rate_per_s<=1000, duration_s<=600).",
+            )
+        stats_dir = state.runtime_dir / "loadgen"
+        stats_dir.mkdir(parents=True, exist_ok=True, mode=0o770)
+        _chmod_if_owned(stats_dir, 0o770)
+        safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", params.proc_id)
+        stats_file = stats_dir / f"{safe_name}.jsonl"
+        argv = [
+            *ns_prefix,
+            python_bin,
+            "-m",
+            "labd.tools.onyx_loadgen",
+            "--config-json",
+            json.dumps(params.loadgen_config),
+            "--stats-file",
+            str(stats_file),
+        ]
     else:
         raise LabOpError("UNSUPPORTED_PROC_KIND", f"Unsupported process kind '{params.kind}'.")
 
@@ -385,11 +420,39 @@ def op_proc_stop(state: LabRuntimeState, params: ProcStopParams) -> dict[str, An
     return {"proc_id": params.proc_id, "stopped": stopped}
 
 
+def _read_proc_resources(pid: int) -> tuple[int | None, int | None]:
+    """Read real RSS bytes and open FD count from /proc/<pid> (best-effort)."""
+    rss_bytes: int | None = None
+    open_fds: int | None = None
+    try:
+        status_path = Path(f"/proc/{pid}/status")
+        if status_path.is_file():
+            for line in status_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("VmRSS:"):
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        rss_bytes = int(parts[1]) * 1024
+                    break
+    except (OSError, ValueError):
+        pass
+    try:
+        fd_dir = Path(f"/proc/{pid}/fd")
+        if fd_dir.is_dir():
+            open_fds = sum(1 for _ in fd_dir.iterdir())
+    except OSError:
+        pass
+    return rss_bytes, open_fds
+
+
 def op_proc_status(state: LabRuntimeState, params: ProcStatusParams) -> dict[str, Any]:
     child = state.children.get(params.proc_id)
     if child is None:
         return {"proc_id": params.proc_id, "exists": False, "running": False, "pid": None}
     rc = child.popen.poll()
+    rss_bytes: int | None = None
+    open_fds: int | None = None
+    if rc is None:
+        rss_bytes, open_fds = _read_proc_resources(child.popen.pid)
     return {
         "proc_id": params.proc_id,
         "exists": True,
@@ -398,6 +461,8 @@ def op_proc_status(state: LabRuntimeState, params: ProcStatusParams) -> dict[str
         "returncode": rc,
         "kind": child.kind,
         "ns": child.ns,
+        "rss_bytes": rss_bytes,
+        "open_fds": open_fds,
         "stats_file": str(child.stats_file) if child.stats_file is not None else None,
     }
 

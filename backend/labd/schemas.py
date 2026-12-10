@@ -13,6 +13,7 @@ IFACE_NAME_PATTERN = re.compile(r"^(eth0|ox[a-z0-9]{1,13})$")
 BRIDGE_NAME_PATTERN = re.compile(r"^oxbr[a-z0-9]{1,11}$")
 DEPLOYMENT_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,48}$")
 PARTITION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
+DROP_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 PROC_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_.:-]{2,64}$")
 CAPTURE_ID_PATTERN = re.compile(r"^cap_[a-zA-Z0-9_-]{4,44}$")
 
@@ -324,6 +325,50 @@ class FwHealPartitionParams(_StrictModel):
         return validate_ns_name(v)
 
 
+class FwSelectiveDropParams(_StrictModel):
+    deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
+    ns: str
+    drop_id: str = Field(pattern=DROP_ID_PATTERN.pattern)
+    drop_probability: float = Field(ge=0.01, le=1.0)
+    direction: Literal["egress", "ingress", "both"] = "both"
+    peer_ip: str | None = None
+    min_bytes: int | None = Field(default=None, ge=20, le=65535)
+    max_bytes: int | None = Field(default=None, ge=20, le=65535)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+    @model_validator(mode="after")
+    def _v_bounds(self) -> FwSelectiveDropParams:
+        if self.peer_ip is not None:
+            ipaddress.IPv4Address(self.peer_ip)
+        if self.min_bytes is not None and self.max_bytes is not None and self.min_bytes > self.max_bytes:
+            raise ValueError("min_bytes must be <= max_bytes.")
+        return self
+
+
+class FwClearSelectiveDropParams(_StrictModel):
+    ns: str
+    drop_id: str = Field(pattern=DROP_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
+class FwSelectiveDropStatsParams(_StrictModel):
+    ns: str
+    drop_id: str = Field(pattern=DROP_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
 class ProcTorKeygenParams(_StrictModel):
     deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
     node_rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{1,80}$")
@@ -343,7 +388,7 @@ class ProcTorKeygenParams(_StrictModel):
 class ProcSpawnParams(_StrictModel):
     deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
     proc_id: str = Field(pattern=PROC_ID_PATTERN.pattern)
-    kind: Literal["tor", "onyx-httpd", "onyx-trafficgen"]
+    kind: Literal["tor", "onyx-httpd", "onyx-trafficgen", "onyx-loadgen"]
     ns: str
     torrc_rel_path: str | None = None
     log_rel_path: str | None = None
@@ -352,6 +397,7 @@ class ProcSpawnParams(_StrictModel):
     tcp_echo_port: int | None = Field(default=None, ge=1, le=65535)
     udp_echo_port: int | None = Field(default=None, ge=1, le=65535)
     generator_config: dict[str, Any] | None = None
+    loadgen_config: dict[str, Any] | None = None
 
     @field_validator("ns")
     @classmethod
@@ -528,6 +574,9 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "fw.egress_lockdown": FwLockdownParams,
     "fw.partition": FwPartitionParams,
     "fw.heal_partition": FwHealPartitionParams,
+    "fw.selective_drop": FwSelectiveDropParams,
+    "fw.clear_selective_drop": FwClearSelectiveDropParams,
+    "fw.selective_drop_stats": FwSelectiveDropStatsParams,
     "proc.tor_keygen": ProcTorKeygenParams,
     "proc.spawn": ProcSpawnParams,
     "proc.run_probe": ProcRunProbeParams,

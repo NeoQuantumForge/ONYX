@@ -271,6 +271,43 @@ class LabdClient:
     async def fw_heal_partition(self, ns: str, partition_id: str) -> dict[str, Any]:
         return await self.call("fw.heal_partition", {"ns": ns, "partition_id": partition_id})
 
+    async def fw_selective_drop(
+        self,
+        *,
+        deployment_id: str,
+        ns: str,
+        drop_id: str,
+        drop_probability: float,
+        direction: str = "both",
+        peer_ip: str | None = None,
+        min_bytes: int | None = None,
+        max_bytes: int | None = None,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "deployment_id": deployment_id,
+            "ns": ns,
+            "drop_id": drop_id,
+            "drop_probability": drop_probability,
+            "direction": direction,
+        }
+        if peer_ip is not None:
+            params["peer_ip"] = peer_ip
+        if min_bytes is not None:
+            params["min_bytes"] = min_bytes
+        if max_bytes is not None:
+            params["max_bytes"] = max_bytes
+        return await self.call("fw.selective_drop", params)
+
+    async def fw_clear_selective_drop(self, ns: str, drop_id: str) -> dict[str, Any]:
+        return await self.call("fw.clear_selective_drop", {"ns": ns, "drop_id": drop_id})
+
+    async def fw_selective_drop_stats(self, ns: str, drop_id: str) -> dict[str, Any]:
+        return await self.call(
+            "fw.selective_drop_stats",
+            {"ns": ns, "drop_id": drop_id},
+            timeout_s=5.0,
+        )
+
     async def proc_tor_keygen(
         self,
         *,

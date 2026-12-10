@@ -40,6 +40,12 @@ class ProfileGuidance(BaseModel):
     max_capture_quota_cap_bytes: int
     default_encrypted_snaplen: int
     allow_ml_workloads: bool
+    attack_max_connections: int
+    attack_max_rate_per_s: float
+    attack_max_duration_s: int
+    watchdog_cpu_pct: float = 90.0
+    watchdog_cpu_sustain_s: float = 30.0
+    watchdog_min_ram_bytes: int = 1024**3
 
 
 PROFILE_GUIDANCE: dict[ResourceProfile, ProfileGuidance] = {
@@ -51,6 +57,9 @@ PROFILE_GUIDANCE: dict[ResourceProfile, ProfileGuidance] = {
         max_capture_quota_cap_bytes=2 * 1024**3,
         default_encrypted_snaplen=128,
         allow_ml_workloads=False,
+        attack_max_connections=500,
+        attack_max_rate_per_s=50.0,
+        attack_max_duration_s=120,
     ),
     ResourceProfile.RESEARCH: ProfileGuidance(
         advisory_max_tor_processes=30,
@@ -60,6 +69,9 @@ PROFILE_GUIDANCE: dict[ResourceProfile, ProfileGuidance] = {
         max_capture_quota_cap_bytes=10 * 1024**3,
         default_encrypted_snaplen=256,
         allow_ml_workloads=True,
+        attack_max_connections=2_000,
+        attack_max_rate_per_s=200.0,
+        attack_max_duration_s=300,
     ),
     ResourceProfile.ADVANCED: ProfileGuidance(
         advisory_max_tor_processes=45,
@@ -69,6 +81,9 @@ PROFILE_GUIDANCE: dict[ResourceProfile, ProfileGuidance] = {
         max_capture_quota_cap_bytes=25 * 1024**3,
         default_encrypted_snaplen=256,
         allow_ml_workloads=True,
+        attack_max_connections=10_000,
+        attack_max_rate_per_s=1_000.0,
+        attack_max_duration_s=600,
     ),
 }
 

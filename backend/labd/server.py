@@ -22,7 +22,14 @@ from labd.ops.cap import (
     op_cap_validate_filter,
 )
 from labd.ops.common import LabOpError, LabRuntimeState
-from labd.ops.fw import op_fw_egress_lockdown, op_fw_heal_partition, op_fw_partition
+from labd.ops.fw import (
+    op_fw_clear_selective_drop,
+    op_fw_egress_lockdown,
+    op_fw_heal_partition,
+    op_fw_partition,
+    op_fw_selective_drop,
+    op_fw_selective_drop_stats,
+)
 from labd.ops.lab import (
     op_lab_cleanup,
     op_lab_info,
@@ -56,9 +63,12 @@ from labd.schemas import (
     CapStatusParams,
     CapStopParams,
     CapValidateFilterParams,
+    FwClearSelectiveDropParams,
     FwHealPartitionParams,
     FwLockdownParams,
     FwPartitionParams,
+    FwSelectiveDropParams,
+    FwSelectiveDropStatsParams,
     LabCleanupParams,
     LabPanicParams,
     LabVerifyIsolationParams,
@@ -97,6 +107,7 @@ _READONLY_METHODS = frozenset(
         "proc.read_tor_artifact",
         "cap.validate_filter",
         "cap.status",
+        "fw.selective_drop_stats",
     }
 )
 
@@ -229,6 +240,15 @@ def dispatch_rpc_sync(
         if m == "fw.heal_partition":
             assert isinstance(validated, FwHealPartitionParams)
             return op_fw_heal_partition(state, validated)
+        if m == "fw.selective_drop":
+            assert isinstance(validated, FwSelectiveDropParams)
+            return op_fw_selective_drop(state, validated)
+        if m == "fw.clear_selective_drop":
+            assert isinstance(validated, FwClearSelectiveDropParams)
+            return op_fw_clear_selective_drop(state, validated)
+        if m == "fw.selective_drop_stats":
+            assert isinstance(validated, FwSelectiveDropStatsParams)
+            return op_fw_selective_drop_stats(state, validated)
         if m == "proc.tor_keygen":
             assert isinstance(validated, ProcTorKeygenParams)
             return op_proc_tor_keygen(state, validated)

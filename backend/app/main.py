@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
+from app.api.routes import attacks as attacks_routes
 from app.api.routes import auth as auth_routes
 from app.api.routes import captures as captures_routes
 from app.api.routes import deployments as deployments_routes
@@ -24,6 +25,7 @@ from app.api.routes import topologies as topologies_routes
 from app.api.routes import tor as tor_routes
 from app.api.routes import traffic as traffic_routes
 from app.api.websocket import hub as ws_hub
+from app.attacks.service import AttackService
 from app.capture.service import CaptureService
 from app.core.config import ResourceProfile, Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -114,6 +116,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             labd_client=labd_client,
             emulation_service=emulation_service,
         )
+        attack_service = AttackService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            sampler=sampler,
+            tor_manager=tor_manager,
+            labd_client=labd_client,
+            emulation_service=emulation_service,
+            traffic_service=traffic_service,
+            capture_service=capture_service,
+        )
+        await attack_service.startup_initialize()
 
         application.state.settings = cfg
         application.state.runtime_fstype = runtime_fstype
@@ -128,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.emulation_service = emulation_service
         application.state.traffic_service = traffic_service
         application.state.capture_service = capture_service
+        application.state.attack_service = attack_service
 
         await bus.publish(
             event_type="system.startup",
@@ -155,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await attack_service.stop_all_active(actor="shutdown")
             await traffic_service.stop_all_generators()
             await capture_service.stop_all_active(actor="shutdown")
             await tor_manager.shutdown_all()
@@ -213,6 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(emulation_routes.router, prefix="/api/v1")
     application.include_router(traffic_routes.router, prefix="/api/v1")
     application.include_router(captures_routes.router, prefix="/api/v1")
+    application.include_router(attacks_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application

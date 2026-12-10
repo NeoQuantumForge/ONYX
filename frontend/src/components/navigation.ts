@@ -90,7 +90,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Attack Laboratory",
     group: "Security Labs",
     phase: 9,
-    implemented: false,
+    implemented: true,
     requiredCapability: "simulation_models",
     summary:
       "Controlled laboratory adversary scenarios: relay vantage designation, correlation, WF, Sybil, availability.",
@@ -110,7 +110,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Adversary Console",
     group: "Security Labs",
     phase: 9,
-    implemented: false,
+    implemented: true,
     requiredCapability: "simulation_models",
     summary:
       "Adversary Model Engine profile editor enforcing strict vantage-point data visibility boundaries.",

@@ -6,14 +6,22 @@ namespaces; never touches host firewall tables.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
-from labd.ops.common import LabRuntimeState, run_cmd
+from labd.ops.common import LabOpError, LabRuntimeState, run_cmd
+from labd.ops.tc import op_tc_apply, op_tc_clear
 from labd.schemas import (
+    FwClearSelectiveDropParams,
     FwHealPartitionParams,
     FwLockdownParams,
     FwPartitionParams,
+    FwSelectiveDropParams,
+    FwSelectiveDropStatsParams,
+    NetemSpec,
+    TcApplyParams,
+    TcClearParams,
     validate_lab_ipv4,
 )
 
@@ -39,9 +47,7 @@ def op_fw_egress_lockdown(state: LabRuntimeState, params: FwLockdownParams) -> d
         ]
     )
     run_cmd([*prefix, nft, "add", "rule", "inet", "onyx", "output", "oifname", '"lo"', "accept"])
-    run_cmd(
-        [*prefix, nft, "add", "rule", "inet", "onyx", "output", "ip", "daddr", params.lab_cidr, "accept"]
-    )
+    run_cmd([*prefix, nft, "add", "rule", "inet", "onyx", "output", "ip", "daddr", params.lab_cidr, "accept"])
     run_cmd(
         [
             *prefix,
@@ -205,4 +211,220 @@ def op_fw_heal_partition(state: LabRuntimeState, params: FwHealPartitionParams) 
         "partition_id": params.partition_id,
         "rules_removed": removed,
         "healed": True,
+    }
+
+
+def _ensure_inet_selective_drop_chains(
+    state: LabRuntimeState,
+    ns: str,
+    deployment_id: str,
+) -> None:
+    prefix = state.nsenter_prefix(ns)
+    nft = state.binary_path("nft")
+    if run_cmd([*prefix, nft, "list", "table", "inet", "onyx"], check=False).returncode != 0:
+        run_cmd([*prefix, nft, "add", "table", "inet", "onyx"])
+        state.journal.record(
+            kind="fw_table",
+            resource_id=f"{ns}:inet:onyx",
+            deployment_id=deployment_id,
+            action="create",
+            metadata={"ns": ns, "family": "inet", "table": "onyx"},
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "sdrop_out"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "sdrop_out",
+                "{ type filter hook output priority -10 ; policy accept ; }",
+            ]
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "sdrop_in"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "sdrop_in",
+                "{ type filter hook input priority -10 ; policy accept ; }",
+            ]
+        )
+
+
+def op_fw_selective_drop(state: LabRuntimeState, params: FwSelectiveDropParams) -> dict[str, Any]:
+    """Install kernel-level selective packet dropping (probability/peer/size) inside a lab namespace."""
+    peer_ip = validate_lab_ipv4(params.peer_ip, state.lab_cidr) if params.peer_ip is not None else None
+    _ensure_inet_selective_drop_chains(state, params.ns, params.deployment_id)
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    comment_tag = f"sdrop:{params.drop_id}"
+
+    # Remove any prior rule with the same drop_id for idempotency
+    op_fw_clear_selective_drop(state, FwClearSelectiveDropParams(ns=params.ns, drop_id=params.drop_id))
+
+    threshold = round(params.drop_probability * 10_000)
+    chains: list[tuple[str, str]] = []
+    if params.direction in ("egress", "both"):
+        chains.append(("sdrop_out", "daddr"))
+    if params.direction in ("ingress", "both"):
+        chains.append(("sdrop_in", "saddr"))
+
+    rules_added = 0
+    backend = "nftables"
+    try:
+        for chain, addr_dir in chains:
+            cmd = [*prefix, nft, "add", "rule", "inet", "onyx", chain]
+            if chain == "sdrop_out":
+                cmd.extend(["oifname", '"eth0"'])
+            else:
+                cmd.extend(["iifname", '"eth0"'])
+            if peer_ip is not None:
+                cmd.extend(["ip", addr_dir, peer_ip])
+            if params.min_bytes is not None:
+                cmd.extend(["ip", "length", ">=", str(params.min_bytes)])
+            if params.max_bytes is not None:
+                cmd.extend(["ip", "length", "<=", str(params.max_bytes)])
+            if threshold < 10_000:
+                cmd.extend(["numgen", "random", "mod", "10000", "<", str(max(1, threshold))])
+            cmd.extend(["counter", "drop", "comment", f'"{comment_tag}"'])
+            run_cmd(cmd)
+            rules_added += 1
+    except LabOpError:
+        # Fallback to tc netem loss random if kernel lacks nft_numgen
+        op_fw_clear_selective_drop(state, FwClearSelectiveDropParams(ns=params.ns, drop_id=params.drop_id))
+        op_tc_apply(
+            state,
+            TcApplyParams(
+                ns=params.ns,
+                iface="eth0",
+                spec=NetemSpec(
+                    loss_pct=round(params.drop_probability * 100.0, 3),
+                    peer_ip=peer_ip,
+                ),
+            ),
+        )
+        backend = "tc_fallback"
+        rules_added = 1
+
+    state.journal.record(
+        kind="fw_selective_drop",
+        resource_id=f"{params.ns}:{params.drop_id}",
+        deployment_id=params.deployment_id,
+        action="create",
+        metadata={
+            "ns": params.ns,
+            "drop_id": params.drop_id,
+            "drop_probability": params.drop_probability,
+            "direction": params.direction,
+            "peer_ip": peer_ip,
+            "min_bytes": params.min_bytes,
+            "max_bytes": params.max_bytes,
+            "backend": backend,
+        },
+    )
+    return {
+        "ns": params.ns,
+        "drop_id": params.drop_id,
+        "drop_probability": params.drop_probability,
+        "direction": params.direction,
+        "peer_ip": peer_ip,
+        "min_bytes": params.min_bytes,
+        "max_bytes": params.max_bytes,
+        "rules_added": rules_added,
+        "backend": backend,
+        "applied": True,
+    }
+
+
+def op_fw_clear_selective_drop(
+    state: LabRuntimeState,
+    params: FwClearSelectiveDropParams,
+) -> dict[str, Any]:
+    """Remove all selective-drop rules tagged with `sdrop:<drop_id>` from `inet onyx` (and tc fallback)."""
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    marker = f'comment "sdrop:{params.drop_id}"'
+    removed = 0
+    for chain in ("sdrop_out", "sdrop_in"):
+        listing = run_cmd([*prefix, nft, "-a", "list", "chain", "inet", "onyx", chain], check=False)
+        if listing.returncode != 0:
+            continue
+        for line in listing.stdout.splitlines():
+            if marker not in line:
+                continue
+            m = re.search(r"# handle (\d+)", line)
+            if not m:
+                continue
+            handle = m.group(1)
+            del_res = run_cmd(
+                [*prefix, nft, "delete", "rule", "inet", "onyx", chain, "handle", handle],
+                check=False,
+            )
+            if del_res.returncode == 0:
+                removed += 1
+
+    # Also check journal to clear tc_fallback if used
+    active = state.journal.reconstruct_active()
+    rec = active.get(("fw_selective_drop", f"{params.ns}:{params.drop_id}"))
+    if rec is not None and rec.metadata.get("backend") == "tc_fallback":
+        op_tc_clear(state, TcClearParams(ns=params.ns, iface="eth0"))
+
+    dep_id = state.ns_deployments.get(params.ns, "unknown")
+    state.journal.record(
+        kind="fw_selective_drop",
+        resource_id=f"{params.ns}:{params.drop_id}",
+        deployment_id=dep_id,
+        action="delete",
+        metadata={"ns": params.ns, "drop_id": params.drop_id, "removed": removed},
+    )
+    return {
+        "ns": params.ns,
+        "drop_id": params.drop_id,
+        "rules_removed": removed,
+        "cleared": True,
+    }
+
+
+def op_fw_selective_drop_stats(
+    state: LabRuntimeState,
+    params: FwSelectiveDropStatsParams,
+) -> dict[str, Any]:
+    """Read real kernel packet/byte drop counters for `sdrop:<drop_id>` from nftables."""
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    tag = f"sdrop:{params.drop_id}"
+    packets = 0
+    byte_count = 0
+    matched_rules = 0
+
+    res = run_cmd([*prefix, nft, "-j", "list", "table", "inet", "onyx"], check=False)
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            doc = json.loads(res.stdout)
+            for item in doc.get("nftables", []):
+                rule = item.get("rule") if isinstance(item, dict) else None
+                if not isinstance(rule, dict) or rule.get("comment") != tag:
+                    continue
+                matched_rules += 1
+                for expr in rule.get("expr", []):
+                    if isinstance(expr, dict) and isinstance(expr.get("counter"), dict):
+                        ctr = expr["counter"]
+                        packets += int(ctr.get("packets", 0))
+                        byte_count += int(ctr.get("bytes", 0))
+        except (ValueError, TypeError):
+            pass
+
+    return {
+        "ns": params.ns,
+        "drop_id": params.drop_id,
+        "matched_rules": matched_rules,
+        "dropped_packets": packets,
+        "dropped_bytes": byte_count,
     }

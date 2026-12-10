@@ -367,3 +367,51 @@ class CaptureRecord(Base):
         Index("ix_captures_created_at", "created_at"),
         Index("ix_captures_source_status", "source", "status"),
     )
+
+
+class AdversaryProfileRecord(Base):
+    """Persisted Adversary Model Engine profile (built-in or researcher-authored)."""
+
+    __tablename__ = "adversary_profiles"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class AttackRecord(Base):
+    """Executed or active Attack Laboratory scenario record (S13-S23)."""
+
+    __tablename__ = "attacks"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    phase: Mapped[str] = mapped_column(String(48), nullable=False, default="attack")
+    scenario_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    objective: Mapped[str] = mapped_column(Text, nullable=False)
+    adversary_profile_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    safety_validation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="real")
+    observations: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    measurements: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    results: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    limitations: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    watchdog_tripped: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    watchdog_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_attacks_created_at", "created_at"),
+        Index("ix_attacks_deployment_status", "deployment_id", "status"),
+    )
