@@ -1,7 +1,6 @@
 # ONYX — User Guide
 
-> This guide describes the **planned** behaviour of each section. Sections become available phase by phase. Until a section
-> is implemented, the UI shows "Not implemented in this phase" instead of placeholder data.
+All **17 workspace sections** are active and bound to live backend telemetry, real private Tor infrastructure, kernel network emulation (`onyx-labd`), packet dissection, statistical/ML analytics, experiment orchestration, and 18-section reporting.
 
 ## 1. Core concepts
 
@@ -11,128 +10,106 @@
 | **Deployment** | A topology revision turned into running infrastructure (Tor daemons, namespaces, links). |
 | **Experiment** | A repeatable definition: topology revision, phases, conditions, traffic, adversary, defences, captures, seed. |
 | **Run** | One execution of an experiment, with its events, measurements, captures and results. |
-| **Phase** | A time window inside a run (for example baseline, attack, attack+defence) with its own settings. |
-| **Mode badge** | `REAL` = produced by real software or the kernel; `SIM` = produced by a model; `INFERRED` = produced by analysis. A ⚙ marker means artificial network conditions were active. |
-| **Tor backend** | *Loopback*: all daemons on 127.0.0.1, no network conditions. *Namespaced*: each daemon gets its own network namespace; needs the lab daemon. |
+| **Phase** | A time window inside a run (for example `baseline`, `attack`, `defence`, `restore`) with its own settings. |
+| **Mode badge** | `REAL` = produced by real software or the kernel; `SIM` = produced by a model; `INFERRED` = produced by analysis. An `EMULATED` marker means artificial kernel `tc`/`nftables` conditions were active. |
+| **Tor backend** | *Loopback*: all daemons on `127.0.0.1`, no per-node network conditions. *Namespaced*: each daemon gets its own Linux network namespace; requires `onyx-labd`. |
 
 ## 2. Interface layout
 
-- **Header**: current topology and experiment, connection status, resource profile, and the red **Emergency Stop** button (always visible).
-- **Left navigation**: the 17 sections below.
-- **Right inspector**: details of the selected node, link, circuit, event or capture. The selection is shared between sections.
-- **Bottom drawer**: live event stream (a compact view of the Event Timeline).
+- **Header**: ONYX version, active topology and experiment, live WebSocket status (`seq #`), active resource profile, **Data Scope** provenance modal, collapsible **Inspector** toggle, **Operator / Unlock** session control, and the red **Emergency Stop** button (always visible).
+- **Left navigation**: all 17 active workspace sections organized into five functional groups.
+- **Right inspector**: details of the selected node, link, circuit, event, or capability (selection is shared across sections).
+- **Bottom drawer**: expandable live event stream showing ordered, provenance-badged events in real time.
+
+![ONYX Overview Dashboard](screenshots/01_overview.png)
+
+Click **Data Scope** in the top header at any time to inspect the authoritative **About This Data — Provenance & Laboratory Isolation Scope** reference modal:
+
+![ONYX Data Scope & Provenance Modal](screenshots/02_data_scope_provenance.png)
 
 ## 3. Sections
 
 ### 3.1 Overview
-Shows totals and active nodes, Tor processes, active circuits, throughput, packet rate, average latency, packet loss, network health,
-current experiment, attack/defence status, host CPU/RAM/disk, and recent events. Every tile shows its source when you hover over it.
-Tiles show "—" when no data source is active. They never show invented values.
+Displays live control-plane & database health, host CPU/RAM telemetry (`monitor:psutil`), dynamic Tor process admission budget, loaded topology summary, live Tor daemon & circuit counts, `onyx-labd` kernel emulation readiness, Packet Intelligence capability status, active experiment/job counters, POSIX runtime filesystem checks, recent ordered events, and live capability & host tool tables. Every tile exposes its data source on hover and never displays fabricated metrics.
 
 ### 3.2 Network Architect
-1. Create a topology (**New**) or start from a template (`lab-min`, `lab-small`).
-2. Drag nodes from the palette: clients, relays (guard/middle/exit roles), bridges, directory authorities, onion services, servers,
-   routers, observers, adversary nodes, simulated infrastructure.
-3. Connect nodes by dragging between handles. Select a link to set its conditions (delay, jitter, loss, duplication, reordering, rate, direction).
-4. Configure a node in the inspector: name, kind, execution type (`tor_process`, `lab_host`, `simulated`), interfaces/addresses, role,
-   bandwidth, conditions, transport (bridges), target service (onion services).
-5. Click **Validate**. Errors block deployment, and warnings explain the risks (for example "fewer than 3 directory authorities").
-6. **Save revision** creates an immutable snapshot. **Duplicate**, **Export** (JSON/YAML) and **Import** are in the toolbar.
-7. **Deploy** starts the infrastructure for the current revision. Node borders show status: grey defined, blue starting, green running,
-   amber degraded, purple isolated, red failed.
-
-Introduction and rendezvous points are roles that Tor assigns to relays at runtime. In a deployed network they appear as badges on relays
-when Tor reports them. In the palette they exist only as simulated or teaching nodes.
+1. Create a topology (**New**) or load a preset (`lab-min`, `lab-small`, `lab-min-ns`, `lab-small-ns`).
+2. Drag nodes from the palette: clients, relays (guard/middle/exit roles), bridges, directory authorities, onion services, servers, routers, observers, adversary nodes, and simulated infrastructure.
+3. Connect nodes by dragging between handles. Select a link to configure kernel `tc netem`/`tbf` conditions (delay, jitter, loss, duplication, reordering, rate, direction).
+4. Configure node properties in the inspector: name, kind, execution type (`tor_process`, `lab_host`, `simulated`), role, bandwidth, transport, or target service.
+5. Click **Validate** to check L3/Tor/isolation rules; **Save revision** creates an immutable snapshot with `If-Match` optimistic concurrency. **Duplicate**, **Export** (JSON/YAML), and **Import** preserve lossless SHA-256 round-trips.
 
 ### 3.3 Globe Mode
-Shows the same topology on a 3D Earth. Drag to rotate and scroll to zoom. Click a node to select it; the selection carries over to Architect Mode.
-Arcs animate only when traffic is measured on that link. Circuits are highlighted using the hops reported by Tor. Compromised (simulated),
-isolated, failed and partitioned elements use the same colours as in Architect Mode. The **ILLUSTRATIVE GEOGRAPHY** watermark means that lab nodes'
-positions were placed by you and are not real locations. Set positions in the inspector (latitude/longitude) or by dragging on the globe.
+Displays the active topology on an offline-textured 3D Earth (React Three Fiber) with instanced node glyphs and synchronized runtime status. Click any node to share selection with Architect Mode. The **ILLUSTRATIVE GEOGRAPHY** disclosure confirms that lab coordinates are user-assigned and never represent real-world relay locations.
 
 ### 3.4 Tor Infrastructure
-Shows the installation status (Tor/Chutney/PT versions), per-daemon status, bootstrap progress, consensus contents (relays and the flags they actually
-received), recent Tor log warnings, and the generated torrc for each node (read-only, secrets removed) with deviations from public-network defaults highlighted.
-Actions: start/stop a deployment, restart a node, send NEWNYM to a client.
+Shows installed Tor/PT versions, per-daemon bootstrap progress (`0–100%`), consensus contents with actual assigned flags (`Guard`, `Exit`, `HSDir`, `Fast`, `Running`), recent Tor log warnings, and audited redacted `torrc` files highlighting lab-only deviations from public Tor defaults. Supports deploying/stopping networks, restarting nodes, and sending `SIGNAL NEWNYM`.
 
 ### 3.5 Circuit Explorer
-A table of circuits (filter by client, status, purpose, relay), plus a detail view with the status timeline, ordered hops, attached streams, build time,
-per-circuit throughput, and the link conditions on each hop. Onion-service circuits are grouped by purpose (client intro/rend, service intro/rend).
-**Directed circuit** lets you build a circuit with a chosen path for lab experiments; such runs are marked "path selection overridden".
-Fields that Tor does not provide are shown as unavailable.
+Lists real circuits observed via Tor's ControlSocket (`CIRC`/`STREAM`/`CIRC_BW`), filterable by client, status, purpose, relay, or path selection. Inspect ordered hops mapped to topology nodes, attached streams, build time, and v3 onion-service introduction/rendezvous roles. Controller-directed circuits are explicitly tagged `path_selection = directed`.
 
 ### 3.6 Attack Laboratory
-Choose a scenario (S13–S23), then an adversary profile. The panel shows the objective, the required infrastructure, capabilities, observation points,
-available metadata, assumptions and limitations. **Validate** runs the safety checks; **Start** runs the attack inside the current run's attack phase.
-Results show measured impact with mode badges. Compromised nodes carry a "SIMULATED COMPROMISE" label everywhere.
+Run controlled laboratory scenarios (`S13–S23`) bound to validated adversary profiles: relay vantage compromise (`SIMULATED COMPROMISE` badge everywhere), selective packet dropping (`S22`), resource-bounded availability testing with automatic watchdog shutdown (`S23`), and deployed + Monte Carlo Sybil models (`S21`).
 
 ### 3.7 Defence Laboratory
-Choose a defence: isolation (network / process / authority rejection), Tor padding options, ONYX cover traffic, shaping, rate limiting, DoS defences,
-configuration audit. Each defence shows where it comes from (Tor-native, network-level, ONYX-implemented). The **Attack vs Defence** wizard builds a
-phased comparison experiment with repetitions and lets you set decision thresholds in advance.
+Apply and measure Tor-native, network-level, and ONYX-implemented defences: node isolation (network / process / authority rejection with recovery timing), Tor connection/circuit padding, ONYX cover traffic, shaping, DoS defences, live Tor configuration drift auditing, and phased **Attack vs Defence (`S29`)** comparisons with confidence intervals and effect sizes.
 
 ### 3.8 Protocol Laboratory
-Inspect and validate Tor and transport configurations: option allow-list, bridge lines, transport availability (obfs4 supported; WebTunnel and
-Snowflake marked experimental with their requirements), and comparisons of transport configurations under the same network conditions.
+Inspect the curated Tor option allow-list, test bridge lines against private lab-CIDR containment, audit `torrc` files for public-network leakage, compare pluggable transport feasibility (`none`, `obfs4`, `webtunnel`, `snowflake`, `meek`), and use the **WebTunnel Offline Stretch — Lab-CA PKI & TLS 1.3 Fronting Planner** to provision an OpenSSL Lab Root CA (`0600` private keys in `ONYX_RUNTIME_DIR/pki`), issue SAN-verified leaf certificates, and generate lab-contained WebTunnel bridge lines & reverse-proxy snippets:
+
+![ONYX Protocol Laboratory & WebTunnel Lab-CA Planner](screenshots/03_protocol_lab_webtunnel.png)
 
 ### 3.9 Tunnel Observatory
-*(Interpretation pending owner confirmation.)* A transport-level view of bridges and pluggable-transport connections: live connections to bridge and PT ports,
-handshake and traffic signatures from captures (packet size and timing distributions), and side-by-side plain vs obfs4 signatures. Obfuscation changes
-observable features; it does not make traffic invisible.
+Transport-layer view of bridges and pluggable-transport channels: live bridge/PT `ORCONN` connections, live SOCKS5h transport probes, and capture-backed packet-size/timing comparisons between plain TLS bridges and `obfs4` bridges.
 
 ### 3.10 Packet Intelligence
-Start a capture by choosing a node and a vantage point (client uplink, relay interfaces, server uplink, exit egress, bridge port, link, loopback), with an
-optional BPF filter and limits. Browse summaries (protocol hierarchy, conversations, flows), a paged packet table with display filters, size histograms
-(IP / TCP payload / TLS record shown separately), TCP statistics, throughput and burst analysis. Import and export PCAP/PCAPNG. Captures are linked to
-runs and appear on the timeline. Tor content is encrypted and is never shown; cell counts are labelled as estimates.
+Capture live namespace traffic via `onyx-labd` (`dumpcap` PCAPNG with ring buffers, quotas, and `tcpdump -d` BPF validation) or import offline PCAP/PCAPNG files (streaming upload capped at 128 MiB). Inspect protocol hierarchy, flows, paged packet tables with TShark display filters, kernel counter agreement (`≤ 2%`), separated size histograms (`frame.len`, `ip.len`, `tcp.len`, `tls.record.length`), and approximate Tor cell estimates (`INFERRED`).
 
 ### 3.11 Traffic Research
-Run analyses on stored data: correlation (Pearson, Spearman, cross-correlation with confidence intervals), packet-size and timing analysis, website
-fingerprinting (dataset builder, train/test split, metrics, confusion matrix), and anomaly detection. Each result lists its input artefacts (with hashes),
-parameters, seed and limitations.
+Run reproducible statistical and ML analyses on stored captures and measurements: descriptive statistics & bootstrap CIs, multi-method correlation (`Pearson`, `Spearman`, cross-correlation with lag recovery, DTW), website fingerprinting with strict session-disjoint train/test splits and chance/majority/bytes baselines, anomaly detection, and multi-group comparisons. Every result records its input artefact SHA-256 hashes and seed.
 
 ### 3.12 Performance Laboratory
-Live and historical charts for RTT, TTFB through Tor, throughput (goodput and wire), loss, jitter, packet rate, circuit build time, recovery time and
-resource use. Apply or clear link conditions during a run; every change is marked on the charts.
+Monitor live and historical RTT, Tor TTFB, goodput/wire throughput, packet loss, jitter, circuit build time, and host resource load. Apply or clear live `tc netem`/`tbf` link conditions, `nftables` partitions, and node failure/recovery with Preflight Check #7 containment verification.
 
 ### 3.13 Adversary Console
-Create and edit adversary profiles: controlled nodes, observation points, available metadata, observation duration, network knowledge, resources,
-capabilities, assumptions, expected observations. Profiles are validated so that an adversary cannot be given data its observation points could not see.
+Create, edit, and validate adversary profiles (controlled nodes, observation vantages, observable metadata, assumptions). ONYX enforces strict vantage visibility boundaries (`ADVERSARY_VISIBILITY_VIOLATION` if an analysis attempts to read captures outside the profile's vantages).
 
 ### 3.14 Experiment Builder
-Build an experiment step by step: objective → topology revision → infrastructure (backend, profile) → phases (duration, conditions, traffic, attack,
-defence, captures) → analyses → repetitions and seed. Start from catalogue templates S01–S30. Actions: save (new version), duplicate, validate, run,
-stop, re-run, compare runs.
+Instantiate repeatable multi-phase experiments from the **S01–S30** schema-validated YAML scenario catalogue, manage immutable experiment versions with `If-Match` concurrency and YAML/JSON round-trip import/export, schedule seeded repetitions, replay recorded timelines via **Recorded Playback**, trigger **Re-Run**, and compute Holm–Bonferroni multi-run statistical comparisons:
+
+![ONYX Experiment Builder — S01–S30 Catalogue](screenshots/04_experiment_builder_catalogue.png)
+
+![ONYX Experiment Builder — Runs & Scheduler](screenshots/05_experiment_builder_runs.png)
 
 ### 3.15 Event Timeline
-All events in order, with filters (category, severity, mode, node, experiment, run). Zoom into a time range to line up conditions, Tor events and capture
-metrics. **Playback** replays a recorded run's timeline in Architect and Globe Modes.
+Inspect the global monotonic `seq`-ordered event stream across all subsystems with category, severity, mode, and search filters, backed by WebSocket gapless replay (`since_seq`).
 
 ### 3.16 Reports
-Generate PDF, CSV or JSON reports for one or more runs, and download the associated PCAP/PCAPNG files. Reports group content by mode and always include
-methodology, limitations and environment details.
+Generate **18-section provenance-grouped research reports** in PDF (ReportLab + matplotlib figures), Draft 2020-12 schema-validated JSON, and RFC 4180 schema-validated CSV, plus verified PCAP/PCAPNG + `MANIFEST.json` ZIP bundles with `X-ONYX-Artifact-SHA256` headers:
+
+![ONYX Reports — 18-Section Provenance & Integrity Inspector](screenshots/06_reports_18_sections.png)
 
 ### 3.17 Settings
-Resource profile (Lightweight / Research / Advanced), paths, capture quotas, Tor and transport binary paths, lab daemon status and self-test, API token
-rotation, data retention.
+Manage operator authentication (including one-click **Rotate Bootstrap Token** which rotates the `0600` token on disk, invalidates prior sessions, and refreshes the active operator cookie/CSRF), switch operating resource profiles (`lightweight` / `research` / `advanced`), run the live `onyx-labd` self-test (Preflight Check #4), and inspect host reproducibility & internal diagnostics snapshots:
 
-## 4. Worked example: does packet loss slow circuit construction?
+![ONYX Settings — Token Rotation & Lab Daemon Status](screenshots/07_settings_token_rotation.png)
 
-1. Architect: load `lab-small`, set the backend to *Namespaced*, then **Validate** and **Save revision**.
-2. Experiment Builder: start from template **S09 Packet loss**. Phases: `baseline` (300 s, no loss) → `loss-2` (2 % loss on client links) →
-   `loss-5` (5 %) → `restore`. Repetitions: 5.
-3. Run. Watch circuits in the Circuit Explorer and link conditions highlighted in Globe Mode.
-4. Traffic Research → Comparison: circuit build time and goodput per phase, with confidence intervals and effect sizes.
-5. Reports → PDF. The report states that the conditions were emulated with netem in a private lab network.
+## 4. Scripted End-to-End Demonstrations
 
-## 5. Emergency stop
+Run all four curated end-to-end research demos (S02 Tor circuits + playback, S06 `+100 ms` kernel netem + 18-section PDF/JSON/CSV reports, Sybil Monte Carlo + WebTunnel Lab-CA PKI, and Research lag correlation + Emergency Stop panic) against a running Docker `--profile netlab` stack:
 
-Press **Emergency Stop** in the header (or run `python -m app.cli panic` in a terminal). ONYX stops all lab processes, removes emulated conditions,
-firewall rules and namespaces, and shows a list of anything it could not remove. Experiment data already recorded is kept.
+```bash
+docker compose --profile netlab up -d --build
+backend/.venv/bin/python scripts/demo_scenarios.py --base-url http://127.0.0.1:8080
+```
 
-## 6. Interpreting results responsibly
+## 5. Emergency Stop
 
-- Results describe this laboratory: a small private network with synthetic traffic and synchronised clocks.
-- Correlation and classification results are statistical evidence under stated assumptions. They are not proof of identity.
-- A simulated attack succeeding in the lab does not show that it would succeed against the public Tor network.
-- Read the **Limitations** section of every result and report.
+Click **Emergency Stop** in the header (or run `python -m app.cli panic` / `sudo ./scripts/onyx-labd.sh panic`). ONYX immediately halts active experiments, jobs, attacks, defences, generators, captures, and Tor deployments, removes all `onyx-*` namespaces, `ox*` interfaces, and `inet onyx` nftables tables, and verifies clean teardown via `labd` inventory while preserving recorded research data.
+
+## 6. Interpreting Results Responsibly
+
+- All results describe this local isolated laboratory (small private `TestingTorNetwork`, synthetic traffic, shared host clock).
+- Correlation, fingerprinting, and anomaly outputs are statistical inferences under stated assumptions — never proof of real-world identity.
+- A simulated compromise or lab attack succeeding inside ONYX does not demonstrate an attack against the public Tor network.
+- Always review the **Limitations** and **Provenance** sections of every analysis result and exported report.

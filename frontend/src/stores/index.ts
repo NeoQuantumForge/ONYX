@@ -6,3 +6,4 @@ export { useTopologyStore } from "./topologyStore";
 export { useRuntimeStore } from "./runtimeStore";
 export { useTorStore } from "./torStore";
 export { useExperimentStore } from "./experimentStore";
+export { useGeoStore } from "./geoStore";

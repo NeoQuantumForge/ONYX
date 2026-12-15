@@ -247,6 +247,16 @@ async def trigger_emergency_stop(
     reason = body.reason if body is not None else "Operator triggered emergency stop"
 
     stopped_jobs = await jobs.cancel_all()
+    report_svc = getattr(request.app.state, "report_service", None)
+    if report_svc is not None:
+        stopped_jobs += await report_svc.cancel_all_tasks()
+    experiment_svc = getattr(request.app.state, "experiment_service", None)
+    if experiment_svc is not None:
+        stopped_jobs += await experiment_svc.shutdown()
+        experiment_svc.scheduler.start()
+    research_svc = getattr(request.app.state, "research_service", None)
+    if research_svc is not None:
+        stopped_jobs += await research_svc.cancel_all_tasks()
     defence_svc = getattr(request.app.state, "defence_service", None)
     stopped_defences = 0
     if defence_svc is not None:
@@ -266,6 +276,10 @@ async def trigger_emergency_stop(
     stopped_captures = 0
     if capture_svc is not None:
         stopped_captures = await capture_svc.stop_all_active(actor=actor)
+
+    geo_svc = getattr(request.app.state, "geo_service", None)
+    if geo_svc is not None:
+        await geo_svc.reset_all(actor=actor)
 
     tor_manager = getattr(request.app.state, "tor_manager", None)
     stopped_deployments = 0

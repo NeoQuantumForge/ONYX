@@ -23,9 +23,7 @@ DEFAULT_LAB_CIDR = "10.66.0.0/16"
 
 def validate_ns_name(value: str) -> str:
     if not NS_NAME_PATTERN.fullmatch(value):
-        raise ValueError(
-            f"Namespace '{value}' must match ^onyx-[a-z0-9]{{4,12}}-[a-z0-9]{{1,12}}$."
-        )
+        raise ValueError(f"Namespace '{value}' must match ^onyx-[a-z0-9]{{4,12}}-[a-z0-9]{{1,12}}$.")
     return value
 
 
@@ -401,6 +399,35 @@ class FwIsolationStatsParams(_StrictModel):
         return validate_ns_name(v)
 
 
+class FwCountryDpiParams(_StrictModel):
+    deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
+    ns: str
+    country_code: str = Field(pattern=r"^[A-Z]{2}$")
+    mode: Literal[
+        "off",
+        "tls_directory_block",
+        "active_probing_obfs4_block",
+        "full_blackout",
+    ]
+    bypass_method: Literal["none", "webtunnel", "satellite_bridge"] = "none"
+    webtunnel_port: int = Field(default=8443, ge=1, le=65535)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
+class FwClearCountryDpiParams(_StrictModel):
+    ns: str
+    country_code: str = Field(pattern=r"^[A-Z]{2}$")
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
 class ProcTorKeygenParams(_StrictModel):
     deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
     node_rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{1,80}$")
@@ -630,6 +657,8 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "fw.isolate_node": FwIsolateNodeParams,
     "fw.unisolate_node": FwUnisolateNodeParams,
     "fw.isolation_stats": FwIsolationStatsParams,
+    "fw.apply_country_dpi": FwCountryDpiParams,
+    "fw.clear_country_dpi": FwClearCountryDpiParams,
     "proc.tor_keygen": ProcTorKeygenParams,
     "proc.spawn": ProcSpawnParams,
     "proc.run_probe": ProcRunProbeParams,

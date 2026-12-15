@@ -1,0 +1,66 @@
+scenario_id: S18
+catalogue_ref: S18-packet-size-analysis
+category: adversarial_research
+name: Packet-size analysis
+objective: Compare IP packet lengths, TCP payload sizes, and TLS 1.3 record sizes
+  separately across vantages using 2-sample KS tests.
+description: Captures Tor client uplink and server uplink traffic and runs multi-layer
+  packet-size distribution comparison.
+methodology: Capture at client_uplink and server_uplink; separate ip.len, tcp.len,
+  tls.record.length; run KS and Cliff's delta tests.
+prerequisites:
+- N
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 181818
+repetitions: 1
+phases:
+- name: size_capture
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 32768
+    probe_count: 4
+    clients: 1
+  captures:
+  - vantage: client_uplink
+    nodes:
+    - first_client
+    bpf_filter: ''
+    snaplen: 256
+  - vantage: server_uplink
+    nodes:
+    - first_server
+    bpf_filter: ''
+    snaplen: 256
+analysis:
+- kind: comparison
+  params:
+    mode: captures
+measurements:
+- ip_len_bytes
+- tcp_len_bytes
+- tls_record_len_bytes
+- ks_stat
+limitations:
+- NIC GSO/TSO offload settings materially alter observed TCP/IP segment sizes and
+  are recorded per capture.

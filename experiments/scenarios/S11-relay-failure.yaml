@@ -1,0 +1,79 @@
+scenario_id: S11
+catalogue_ref: S11-relay-failure
+category: network_conditions
+name: Relay failure
+objective: Quantify active circuit disruption and client rebuild latency when an active
+  relay process fails abruptly.
+description: Terminates a middle/guard relay during active Tor traffic and observes
+  circuit teardown, rebuild, and recovery.
+methodology: Baseline -> fail a relay node -> observe failed circuits & client rebuild
+  -> recover relay.
+prerequisites:
+- L
+topology:
+  template: lab-min
+  tor_backend: loopback
+  clients: 1
+infrastructure:
+  tor_backend: loopback
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 111111
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: relay_kill_recovery
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults:
+  - kind: node_fail
+    target_nodes:
+    - first_middle
+    set_a: []
+    set_b: []
+    method: process_kill
+    heal_after_s: 6
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: circuit_build
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: circ_build_ms
+measurements:
+- affected_circuits
+- recovery_time_ms
+- circ_build_ms
+limitations:
+- Process kill (SIGTERM/SIGKILL) does not represent silent packet blackholing or grey
+  failures.

@@ -25,6 +25,7 @@ from app.protocols.validation import (
     TorOptionSpec,
     TorOptionsValidationReport,
 )
+from app.protocols.webtunnel import LabCaSummary, WebTunnelOfflinePlan
 
 
 class DatabaseHealthResponse(BaseModel):
@@ -125,6 +126,14 @@ class TokenExchangeResponse(BaseModel):
     authenticated: bool
     actor: str
     csrf_token: str
+
+
+class TokenRotateResponse(BaseModel):
+    rotated: bool
+    authenticated: bool
+    actor: str
+    csrf_token: str
+    token_file_hint: str
 
 
 class LogoutResponse(BaseModel):
@@ -1841,6 +1850,146 @@ class DefenceComparisonListResponse(BaseModel):
     as_of_seq: int
 
 
+# ---------------------------------------------------------------------------
+# Phase 11: Research Engine (Statistics, Correlation, Fingerprinting, Anomaly, Comparison)
+# ---------------------------------------------------------------------------
+
+
+class AnalysisJobCreateRequest(BaseModel):
+    kind: Literal["statistics", "correlation", "fingerprinting", "anomaly", "comparison"]
+    params: dict[str, Any] = Field(default_factory=dict)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    deployment_id: str | None = None
+    run_id: str | None = None
+    adversary_profile_id: str | None = None
+
+
+class AnalysisInputRef(BaseModel):
+    kind: str
+    ref_id: str
+    label: str
+    path: str | None = None
+    sha256: str
+    vantage: str | None = None
+    packets: int | None = None
+    scenario_id: str | None = None
+    node_id: str | None = None
+    window_s: float | None = None
+
+
+class AnalysisJobResponse(BaseModel):
+    id: str
+    kind: Literal["statistics", "correlation", "fingerprinting", "anomaly", "comparison"]
+    status: Literal["queued", "running", "completed", "failed"]
+    deployment_id: str | None = None
+    run_id: str | None = None
+    adversary_profile_id: str | None = None
+    inputs: list[dict[str, Any]] = Field(default_factory=list)
+    input_manifest_sha256: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    seed: int
+    result_id: str | None = None
+    error: str | None = None
+    created_at: str
+    started_at: str | None = None
+    ended_at: str | None = None
+    as_of_seq: int | None = None
+
+
+class AnalysisJobListResponse(BaseModel):
+    jobs: list[AnalysisJobResponse]
+    count: int
+    as_of_seq: int
+
+
+class AnalysisResultResponse(BaseModel):
+    id: str
+    job_id: str
+    kind: Literal["statistics", "correlation", "fingerprinting", "anomaly", "comparison"]
+    mode: Literal["inferred"] = "inferred"
+    inputs: list[dict[str, Any]] = Field(default_factory=list)
+    input_manifest_sha256: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    seed: int
+    environment: dict[str, Any] = Field(default_factory=dict)
+    result: dict[str, Any] = Field(default_factory=dict)
+    limitations: list[str] = Field(default_factory=list)
+    created_at: str
+    as_of_seq: int | None = None
+
+
+class AnalysisResultListResponse(BaseModel):
+    results: list[AnalysisResultResponse]
+    count: int
+    as_of_seq: int
+
+
+class AnalysisReproduceResponse(BaseModel):
+    original_result_id: str
+    reproduced_job_id: str
+    reproduced_result_id: str
+    input_manifest_match: bool
+    result_exact_match: bool
+    original_input_manifest_sha256: str
+    reproduced_input_manifest_sha256: str
+    original_result_sha256: str
+    reproduced_result_sha256: str
+    reproduced_result: AnalysisResultResponse
+    as_of_seq: int
+
+
+class AnalysisDatasetItem(BaseModel):
+    attack_id: str
+    scenario_id: str
+    name: str
+    deployment_id: str | None = None
+    adversary_profile_id: str | None = None
+    manifest_path: str
+    manifest_sha256: str
+    manifest_exists: bool
+    captures_count: int
+    sessions_count: int
+    successful_sessions: int
+    total_packets: int
+    created_at: str
+
+
+class AnalysisCaptureOption(BaseModel):
+    capture_id: str
+    deployment_id: str | None = None
+    node_id: str | None = None
+    node_name: str | None = None
+    vantage: str
+    source: str
+    packets: int
+    wire_bytes: int
+    sha256: str | None = None
+    has_parquet: bool
+    created_at: str
+
+
+class AnalysisDatasetsResponse(BaseModel):
+    datasets: list[AnalysisDatasetItem]
+    captures: list[AnalysisCaptureOption]
+    datasets_count: int
+    captures_count: int
+    as_of_seq: int
+
+
+class WebTunnelPlanRequest(BaseModel):
+    bridge_ip: str = Field(default="127.0.0.1", min_length=3, max_length=64)
+    https_port: int = Field(default=8443, ge=1024, le=65535)
+    backend_port: int = Field(default=15000, ge=1024, le=65535)
+    fingerprint: str | None = Field(default=None, min_length=40, max_length=41)
+    secret_path: str | None = Field(default=None, min_length=8, max_length=96)
+    lab_cidr: str | None = None
+    provision_pki: bool = True
+
+
+class WebTunnelPlanResponse(WebTunnelOfflinePlan):
+    as_of_seq: int
+
+
 __all__ = [
     "AdmissionBudget",
     "AuditTorrcRequest",
@@ -1875,6 +2024,7 @@ __all__ = [
     "InferredRendezvousJoinResponse",
     "InitialNodeInput",
     "JobRunnerDiagnostics",
+    "LabCaSummary",
     "LinkConditions",
     "LinkCreateRequest",
     "LinkDeleteResponse",
@@ -1903,6 +2053,7 @@ __all__ = [
     "StreamItemResponse",
     "StreamListResponse",
     "TokenExchangeResponse",
+    "TokenRotateResponse",
     "ToolProbe",
     "TopologyCreateRequest",
     "TopologyDeleteResponse",
@@ -1938,4 +2089,312 @@ __all__ = [
     "ValidateBridgeLineRequest",
     "ValidateTorOptionsRequest",
     "ValidationIssue",
+    "WebTunnelOfflinePlan",
+    "WebTunnelPlanRequest",
+    "WebTunnelPlanResponse",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Phase 12: Experiment Management, Catalogue S01-S30, Playback, Comparisons & Reports
+# ---------------------------------------------------------------------------
+
+
+class CatalogueScenarioResponse(BaseModel):
+    scenario_id: str
+    catalogue_ref: str
+    category: str
+    name: str
+    objective: str
+    description: str
+    methodology: str
+    prerequisites: list[str]
+    topology: dict[str, Any]
+    infrastructure: dict[str, Any]
+    adversary_profile: str | None = None
+    seed: int
+    repetitions: int
+    phases: list[dict[str, Any]]
+    analysis: list[dict[str, Any]] = Field(default_factory=list)
+    measurements: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    ready: bool
+    missing_prerequisites: list[str] = Field(default_factory=list)
+    readiness_reasons: list[str] = Field(default_factory=list)
+    yaml: str | None = None
+    as_of_seq: int | None = None
+
+
+class CatalogueScenarioListResponse(BaseModel):
+    scenarios: list[CatalogueScenarioResponse]
+    count: int
+    as_of_seq: int
+
+
+class ExperimentCreateRequest(BaseModel):
+    definition: dict[str, Any]
+    change_note: str | None = Field(default="Initial version", max_length=256)
+
+
+class ExperimentFromTemplateRequest(BaseModel):
+    scenario_ref: str = Field(min_length=2, max_length=96)
+    topology_id: str | None = None
+    topology_revision: int | None = Field(default=None, ge=1)
+    name: str | None = Field(default=None, max_length=160)
+    repetitions: int | None = Field(default=None, ge=1, le=100)
+    seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    phase_duration_override_s: int | None = Field(default=None, ge=5, le=86_400)
+
+
+class ExperimentUpdateRequest(BaseModel):
+    definition: dict[str, Any]
+    expected_version: int | None = Field(default=None, ge=1)
+    change_note: str | None = Field(default=None, max_length=256)
+
+
+class ExperimentDuplicateRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=160)
+
+
+class ExperimentImportRequest(BaseModel):
+    content: str = Field(min_length=2)
+    format: Literal["yaml", "json"] = "yaml"
+    topology_id_override: str | None = None
+
+
+class ExperimentResponse(BaseModel):
+    id: str
+    name: str
+    objective: str
+    description: str
+    version: int
+    catalogue_ref: str | None = None
+    topology_id: str
+    topology_revision: int
+    adversary_profile_id: str | None = None
+    resource_profile: str
+    seed: int
+    repetitions: int
+    status: str
+    definition: dict[str, Any]
+    definition_sha256: str
+    created_at: datetime
+    updated_at: datetime
+    as_of_seq: int | None = None
+
+
+class ExperimentListResponse(BaseModel):
+    experiments: list[ExperimentResponse]
+    count: int
+    as_of_seq: int
+
+
+class ExperimentVersionResponse(BaseModel):
+    experiment_id: str
+    version: int
+    sha256: str
+    change_note: str | None = None
+    definition: dict[str, Any]
+    created_at: datetime
+    as_of_seq: int | None = None
+
+
+class ExperimentVersionListResponse(BaseModel):
+    experiment_id: str
+    versions: list[ExperimentVersionResponse]
+    count: int
+    as_of_seq: int
+
+
+class ExperimentValidationIssueResponse(BaseModel):
+    level: Literal["error", "warning"]
+    code: str
+    message: str
+    path: str | None = None
+
+
+class ExperimentValidationResponse(BaseModel):
+    experiment_id: str
+    version: int
+    valid: bool
+    error_count: int
+    warning_count: int
+    issues: list[ExperimentValidationIssueResponse]
+    checked_at: datetime
+    as_of_seq: int
+
+
+class RunStartRequest(BaseModel):
+    repetitions: int | None = Field(default=None, ge=1, le=100)
+    seed: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    scheduled_for: datetime | None = None
+    reuse_deployment_id: str | None = None
+
+
+class RunRerunRequest(BaseModel):
+    repetitions: int = Field(default=1, ge=1, le=100)
+    scheduled_for: datetime | None = None
+
+
+class RunResponse(BaseModel):
+    id: str
+    experiment_id: str
+    experiment_version: int
+    batch_id: str | None = None
+    parent_run_id: str | None = None
+    repetition: int
+    total_repetitions: int
+    seed: int
+    status: str
+    current_phase: str | None = None
+    deployment_id: str | None = None
+    environment: dict[str, Any]
+    preflight: dict[str, Any] | None = None
+    phase_windows: list[dict[str, Any]]
+    artifacts: dict[str, Any]
+    summary: dict[str, Any]
+    cleanup_status: str
+    error: str | None = None
+    scheduled_for: datetime | None = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    as_of_seq: int | None = None
+
+
+class SchedulerStatusResponse(BaseModel):
+    running_run_ids: list[str]
+    queued_run_ids: list[str]
+    active_count: int
+    queued_count: int
+    max_concurrent: int
+    profile: str
+
+
+class RunBatchStartResponse(BaseModel):
+    batch_id: str
+    experiment_id: str
+    experiment_version: int
+    runs: list[RunResponse]
+    scheduler: SchedulerStatusResponse
+    as_of_seq: int
+
+
+class RunListResponse(BaseModel):
+    runs: list[RunResponse]
+    count: int
+    scheduler: SchedulerStatusResponse
+    as_of_seq: int
+
+
+class RunMeasurementItemResponse(BaseModel):
+    id: str
+    deployment_id: str | None = None
+    run_id: str | None = None
+    phase: str | None = None
+    metric: str
+    value: float
+    unit: str
+    ts: datetime
+    mono_ns: int
+    subject: dict[str, Any]
+    mode: str
+    conditions_emulated: bool
+    source: str
+    method: str
+
+
+class RunMeasurementsResponse(BaseModel):
+    run_id: str
+    measurements: list[RunMeasurementItemResponse]
+    count: int
+    as_of_seq: int
+
+
+class RunEventsResponse(BaseModel):
+    run_id: str
+    events: list[dict[str, Any]]
+    count: int
+    as_of_seq: int
+
+
+class RunPlaybackResponse(BaseModel):
+    run_id: str
+    experiment_id: str
+    experiment_name: str
+    experiment_version: int
+    repetition: int
+    seed: int
+    status: str
+    origin_mono_ns: int
+    duration_ms: float
+    event_count: int
+    measurement_count: int
+    phase_markers: list[dict[str, Any]]
+    keyframes: list[dict[str, Any]]
+    events: list[dict[str, Any]]
+    measurements: list[dict[str, Any]]
+    series_by_metric: dict[str, list[dict[str, Any]]]
+    topology_snapshot: dict[str, Any] | None = None
+    as_of_seq: int
+
+
+class RunComparisonCreateRequest(BaseModel):
+    run_ids: list[str] = Field(min_length=2, max_length=20)
+    name: str | None = Field(default=None, max_length=160)
+    metrics: list[str] | None = None
+    seed: int = Field(default=424242, ge=0, le=2_147_483_647)
+
+
+class RunComparisonResponse(BaseModel):
+    id: str
+    name: str
+    run_ids: list[str]
+    experiment_ids: list[str]
+    metrics: list[str]
+    seed: int
+    mode: Literal["inferred"] = "inferred"
+    result: dict[str, Any]
+    created_at: datetime
+    as_of_seq: int | None = None
+
+
+class RunComparisonListResponse(BaseModel):
+    comparisons: list[RunComparisonResponse]
+    count: int
+    as_of_seq: int
+
+
+class ReportCreateRequest(BaseModel):
+    run_ids: list[str] = Field(min_length=1, max_length=20)
+    format: Literal["pdf", "csv", "json"] = "pdf"
+    title: str | None = Field(default=None, max_length=200)
+    comparison_id: str | None = None
+
+
+class ReportResponse(BaseModel):
+    id: str
+    title: str
+    run_ids: list[str]
+    comparison_id: str | None = None
+    format: Literal["pdf", "csv", "json"]
+    status: str
+    path: str
+    size_bytes: int
+    sha256: str | None = None
+    schema_version: str
+    sections_included: list[dict[str, Any]]
+    pcap_bundle: list[dict[str, Any]]
+    metadata: dict[str, Any]
+    error: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    as_of_seq: int | None = None
+
+
+class ReportListResponse(BaseModel):
+    reports: list[ReportResponse]
+    count: int
+    as_of_seq: int
+

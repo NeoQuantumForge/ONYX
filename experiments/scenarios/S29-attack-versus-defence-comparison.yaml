@@ -1,0 +1,129 @@
+scenario_id: S29
+catalogue_ref: S29-attack-versus-defence-comparison
+category: defensive_research
+name: Attack-versus-defence comparison
+objective: Run a phased baseline / attack / attack+defence / defence-only comparison
+  across R repetitions with CIs, effect sizes, and pre-set decision thresholds.
+description: Orchestrates a disciplined 4-phase comparative experiment reporting trade-offs
+  against pre-registered thresholds.
+methodology: Execute baseline, attack, attack+defence, and defence-only phases across
+  R repetitions; compute bootstrap CIs, Cliff's delta, Cohen's d, and threshold verdict.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_selective_dropper
+seed: 292929
+repetitions: 5
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: attack
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S22
+    target_nodes:
+    - first_middle
+    config:
+      drop_pct: 10.0
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: attack_plus_defence
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S22
+    target_nodes:
+    - first_middle
+    config:
+      drop_pct: 10.0
+  defence:
+    kind: network_isolation
+    target_nodes:
+    - first_middle
+    config: {}
+    hypothesis: ''
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: defence_only
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence:
+    kind: network_isolation
+    target_nodes:
+    - first_middle
+    config: {}
+    hypothesis: ''
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- ttfb_ms
+- cliffs_delta
+- cohens_d
+- ci_95
+limitations:
+- Conclusions are only emitted against pre-registered thresholds; runs with R < 5
+  are forced inconclusive.

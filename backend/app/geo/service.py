@@ -1,0 +1,1951 @@
+"""Phase 14 Geo-Infrastructure, Subsea Cable, Satellite, Censorship, Conflux & Live Command service."""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from app.attacks.service import AttackService
+from app.core.config import Settings
+from app.core.errors import NotFoundError, OnyxError
+from app.core.event_types import EventSeverity, SubjectRef
+from app.core.events import EventBus
+from app.core.logging import get_logger
+from app.core.provenance import REAL_INFRA_WRITER, SIMULATION_MODEL_WRITER, Mode
+from app.database.engine import DatabaseManager
+from app.database.repositories.measurements import MeasurementRepository
+from app.database.repositories.system import AuditRepository
+from app.database.repositories.topologies import TopologyRepository
+from app.defenses.service import DefenceService
+from app.geo.cables import CableStatus, SubmarineCable, build_default_cables
+from app.geo.countries import (
+    COUNTRIES_CATALOGUE,
+    CountryProfile,
+    JurisdictionBloc,
+    evaluate_path_jurisdiction_risk,
+    nearest_country_for_coords,
+    resolve_country,
+)
+from app.geo.physics import (
+    TransportPreference,
+    compute_link_physics,
+)
+from app.geo.satellites import (
+    OrbitalShell,
+    SatelliteNode,
+    SatelliteStatus,
+    build_default_satellites,
+    pick_best_satellite,
+)
+from app.infrastructure.capabilities import inspect_capabilities
+from app.infrastructure.labd_client import LabdClient
+from app.infrastructure.tor.manager import LiveDeploymentState, TorDeploymentManager
+from app.monitoring.resources import ResourceSampler
+from app.network.emulation import EmulationService
+from app.network.links import LinkConditions
+from app.network.nodes import GeoPosition, NodeLayout, NodeModel
+from app.network.service import TopologyService
+from app.network.topology import TopologyModel
+from app.protocols.registry import Execution, NodeKind
+from app.protocols.webtunnel import build_webtunnel_offline_plan
+from app.visualization.globe import resolve_node_geo
+
+logger = get_logger(__name__)
+
+CensorshipMode = Literal[
+    "off",
+    "tls_directory_block",
+    "active_probing_obfs4_block",
+    "full_blackout",
+]
+BypassMethod = Literal["none", "webtunnel", "satellite_bridge"]
+GlobeCommandId = Literal[
+    "timing_correlation",
+    "website_fingerprinting",
+    "guard_sybil_eclipse",
+    "relay_dos",
+    "s24_node_isolation",
+    "s25_cover_traffic",
+    "s26_traffic_shaping",
+    "tor_padding",
+]
+
+
+@dataclass
+class CountryCensorshipState:
+    country_code: str
+    mode: CensorshipMode = "off"
+    bypass_method: BypassMethod = "none"
+    enforced_namespaces: list[str] = field(default_factory=list)
+    webtunnel_bridge_url: str | None = None
+    webtunnel_ca_fingerprint: str | None = None
+    satellite_id: str | None = None
+    updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+    @property
+    def standard_tor_blocked(self) -> bool:
+        return self.mode != "off"
+
+    @property
+    def effective_blocked(self) -> bool:
+        if self.mode == "off":
+            return False
+        if self.bypass_method == "satellite_bridge":
+            return False
+        if self.bypass_method == "webtunnel" and self.mode != "full_blackout":
+            return False
+        return True
+
+    def to_dict(self) -> dict[str, Any]:
+        profile = resolve_country(self.country_code)
+        return {
+            "country_code": self.country_code,
+            "country_name": profile.name if profile else self.country_code,
+            "mode": self.mode,
+            "bypass_method": self.bypass_method,
+            "standard_tor_blocked": self.standard_tor_blocked,
+            "effective_blocked": self.effective_blocked,
+            "enforced_namespaces": list(self.enforced_namespaces),
+            "webtunnel_bridge_url": self.webtunnel_bridge_url,
+            "webtunnel_ca_fingerprint": self.webtunnel_ca_fingerprint,
+            "satellite_id": self.satellite_id,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass
+class ConfluxSession:
+    topology_id: str
+    client_node_id: str
+    exit_node_id: str
+    leg_a_node_ids: list[str]
+    leg_b_node_ids: list[str]
+    leg_a_rtt_ms: float
+    leg_b_rtt_ms: float
+    leg_a_throughput_mbps: float
+    leg_b_throughput_mbps: float
+    combined_throughput_mbps: float
+    gain_pct: float
+    circuit_a_id: str | None = None
+    circuit_b_id: str | None = None
+    mode: Literal["real", "simulated"] = "simulated"
+    enabled_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": True,
+            "topology_id": self.topology_id,
+            "client_node_id": self.client_node_id,
+            "exit_node_id": self.exit_node_id,
+            "leg_a_node_ids": list(self.leg_a_node_ids),
+            "leg_b_node_ids": list(self.leg_b_node_ids),
+            "leg_a_rtt_ms": round(self.leg_a_rtt_ms, 2),
+            "leg_b_rtt_ms": round(self.leg_b_rtt_ms, 2),
+            "leg_a_throughput_mbps": round(self.leg_a_throughput_mbps, 2),
+            "leg_b_throughput_mbps": round(self.leg_b_throughput_mbps, 2),
+            "combined_throughput_mbps": round(self.combined_throughput_mbps, 2),
+            "gain_pct": round(self.gain_pct, 1),
+            "circuit_a_id": self.circuit_a_id,
+            "circuit_b_id": self.circuit_b_id,
+            "mode": self.mode,
+            "enabled_at": self.enabled_at,
+        }
+
+
+@dataclass
+class ActiveGlobeCommand:
+    command_id: GlobeCommandId
+    category: Literal["attack", "defence"]
+    label: str
+    scenario_ref: str
+    target_node_ids: list[str]
+    focus_lat: float
+    focus_lon: float
+    mode: Literal["real", "simulated"]
+    backend_record_id: str | None = None
+    summary: str = ""
+    started_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "command_id": self.command_id,
+            "category": self.category,
+            "label": self.label,
+            "scenario_ref": self.scenario_ref,
+            "target_node_ids": list(self.target_node_ids),
+            "focus": {"lat": round(self.focus_lat, 4), "lon": round(self.focus_lon, 4)},
+            "mode": self.mode,
+            "backend_record_id": self.backend_record_id,
+            "summary": self.summary,
+            "started_at": self.started_at,
+        }
+
+
+COMMAND_METADATA: dict[GlobeCommandId, tuple[Literal["attack", "defence"], str, str]] = {
+    "timing_correlation": ("attack", "End-to-End Timing Correlation", "S16/S17"),
+    "website_fingerprinting": ("attack", "Website Fingerprinting", "S20"),
+    "guard_sybil_eclipse": ("attack", "Guard / Sybil Eclipse", "S13/S21"),
+    "relay_dos": ("attack", "Relay DoS / Selective Drop", "S22/S23"),
+    "s24_node_isolation": ("defence", "S24 Node Isolation Shield", "S24"),
+    "s25_cover_traffic": ("defence", "S25 ONYX Cover Traffic", "S25"),
+    "s26_traffic_shaping": ("defence", "S26 Kernel Traffic Shaping", "S26"),
+    "tor_padding": ("defence", "Tor Native Padding", "S25-PAD"),
+}
+
+
+class GeoInfrastructureService:
+    """Authoritative coordinator for Phase 14 geo-infrastructure, physics, censorship & visualizers."""
+
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        db: DatabaseManager,
+        bus: EventBus,
+        sampler: ResourceSampler,
+        labd_client: LabdClient,
+        tor_manager: TorDeploymentManager,
+        emulation_service: EmulationService,
+        attack_service: AttackService,
+        defence_service: DefenceService,
+    ) -> None:
+        self.settings = settings
+        self.db = db
+        self.bus = bus
+        self.sampler = sampler
+        self.labd_client = labd_client
+        self.tor_manager = tor_manager
+        self.emulation_service = emulation_service
+        self.attack_service = attack_service
+        self.defence_service = defence_service
+
+        self.cables: dict[str, SubmarineCable] = {c.id: c for c in build_default_cables()}
+        self.satellites: dict[str, SatelliteNode] = {s.id: s for s in build_default_satellites()}
+        self.node_transport: dict[str, TransportPreference] = {}
+        self.censorship: dict[str, CountryCensorshipState] = {}
+        self.conflux: ConfluxSession | None = None
+        self.active_commands: dict[GlobeCommandId, ActiveGlobeCommand] = {}
+        self.recent_failovers: list[dict[str, Any]] = []
+
+    def _topology_service(self) -> TopologyService:
+        return TopologyService(
+            db=self.db,
+            bus=self.bus,
+            settings=self.settings,
+            sampler=self.sampler,
+        )
+
+    async def _load_topology(self, topology_id: str | None) -> TopologyModel | None:
+        active_dep = self.tor_manager.get_active()
+        resolved_id = topology_id or (active_dep.topology.id if active_dep is not None else None)
+        if not resolved_id:
+            async with self.db.read_session() as session:
+                summaries = await TopologyRepository.list_summaries(session)
+                if not summaries:
+                    return None
+                resolved_id = str(summaries[0]["id"])
+        async with self.db.read_session() as session:
+            return await TopologyRepository.get_full(session, resolved_id)
+
+    def _resolve_node_country_meta(self, node: NodeModel) -> dict[str, Any]:
+        geo, _is_fallback = resolve_node_geo(node)
+        cfg_cc = node.config.get("country_code") if isinstance(node.config, dict) else None
+        profile: CountryProfile | None = resolve_country(cfg_cc) if isinstance(cfg_cc, str) else None
+        if profile is None:
+            for tag in node.tags:
+                if tag.lower().startswith("cc:"):
+                    profile = resolve_country(tag.split(":", 1)[1])
+                    if profile is not None:
+                        break
+        if profile is None:
+            profile = nearest_country_for_coords(geo.lat, geo.lon)
+
+        as_number = (
+            str(node.config.get("as_number"))
+            if isinstance(node.config, dict) and node.config.get("as_number")
+            else profile.as_number
+        )
+        as_org = (
+            str(node.config.get("as_org"))
+            if isinstance(node.config, dict) and node.config.get("as_org")
+            else profile.as_org
+        )
+        bloc_raw = node.config.get("jurisdiction_bloc") if isinstance(node.config, dict) else None
+        bloc: JurisdictionBloc = (
+            bloc_raw
+            if bloc_raw in ("five_eyes", "nine_eyes", "fourteen_eyes", "non_aligned")
+            else profile.jurisdiction_bloc
+        )
+        transport_raw = self.node_transport.get(node.id)
+        if transport_raw is None and isinstance(node.config, dict):
+            cfg_t = node.config.get("transport_preference")
+            if cfg_t in ("auto", "subsea_fiber", "leo_satellite", "meo_satellite", "geo_satellite"):
+                transport_raw = cfg_t
+        transport: TransportPreference = transport_raw or "auto"
+
+        return {
+            "node_id": node.id,
+            "name": node.name,
+            "kind": node.kind.value,
+            "lat": geo.lat,
+            "lon": geo.lon,
+            "basis": geo.basis,
+            "country_code": profile.code,
+            "country_name": profile.name,
+            "region": profile.region,
+            "hub_city": profile.hub_city,
+            "as_number": as_number,
+            "as_org": as_org,
+            "jurisdiction_bloc": bloc,
+            "transport_preference": transport,
+        }
+
+    def _compute_topology_link_physics(self, topo: TopologyModel) -> dict[str, dict[str, Any]]:
+        meta_by_id = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+        results: dict[str, dict[str, Any]] = {}
+        for link in topo.links:
+            if link.kind == "logical":
+                continue
+            ma = meta_by_id.get(link.a)
+            mb = meta_by_id.get(link.b)
+            if ma is None or mb is None:
+                continue
+            # If either endpoint explicitly selects satellite (or is bypassed via satellite), prefer that
+            pref = self._resolve_pair_transport_pref(ma, mb)
+            phys = compute_link_physics(
+                lat_a=float(ma["lat"]),
+                lon_a=float(ma["lon"]),
+                lat_b=float(mb["lat"]),
+                lon_b=float(mb["lon"]),
+                cables=self.cables,
+                satellites=self.satellites,
+                transport_pref=pref,
+            )
+            censor_a = self.censorship.get(str(ma["country_code"]))
+            censor_b = self.censorship.get(str(mb["country_code"]))
+            censorship_blocked = bool(
+                (censor_a and censor_a.effective_blocked) or (censor_b and censor_b.effective_blocked)
+            )
+            webtunnel_pierced = bool(
+                (
+                    censor_a
+                    and censor_a.standard_tor_blocked
+                    and censor_a.bypass_method == "webtunnel"
+                    and not censor_a.effective_blocked
+                )
+                or (
+                    censor_b
+                    and censor_b.standard_tor_blocked
+                    and censor_b.bypass_method == "webtunnel"
+                    and not censor_b.effective_blocked
+                )
+            )
+            satellite_pierced = bool(
+                (censor_a and censor_a.standard_tor_blocked and censor_a.bypass_method == "satellite_bridge")
+                or (
+                    censor_b
+                    and censor_b.standard_tor_blocked
+                    and censor_b.bypass_method == "satellite_bridge"
+                )
+            )
+            results[link.id] = {
+                "link_id": link.id,
+                "a": link.a,
+                "b": link.b,
+                "node_a_name": ma["name"],
+                "node_b_name": mb["name"],
+                "country_a": ma["country_code"],
+                "country_b": mb["country_code"],
+                "censorship_blocked": censorship_blocked,
+                "webtunnel_pierced": webtunnel_pierced,
+                "satellite_pierced": satellite_pierced,
+                **phys.to_dict(),
+            }
+        return results
+
+    def _resolve_pair_transport_pref(
+        self,
+        ma: dict[str, Any],
+        mb: dict[str, Any],
+    ) -> TransportPreference:
+        # Satellite bridge censorship bypass overrides terrestrial fiber automatically
+        for m in (ma, mb):
+            cs = self.censorship.get(str(m["country_code"]))
+            if cs and cs.standard_tor_blocked and cs.bypass_method == "satellite_bridge":
+                return "leo_satellite"
+        for key in (ma["transport_preference"], mb["transport_preference"]):
+            if key == "leo_satellite":
+                return "leo_satellite"
+            if key == "meo_satellite":
+                return "meo_satellite"
+            if key == "geo_satellite":
+                return "geo_satellite"
+        for key in (ma["transport_preference"], mb["transport_preference"]):
+            if key == "subsea_fiber":
+                return "subsea_fiber"
+        return "auto"
+
+    def _compute_jurisdiction_risks(
+        self,
+        topo: TopologyModel,
+        node_meta: dict[str, dict[str, Any]],
+        dep_state: LiveDeploymentState | None,
+    ) -> list[dict[str, Any]]:
+        risks: list[dict[str, Any]] = []
+        # Evaluate live circuits first when deployment is active
+        if dep_state is not None and dep_state.registry.circuits:
+            for circ in dep_state.registry.circuits.values():
+                if circ.status.upper() in ("CLOSED", "FAILED"):
+                    continue
+                hop_ids = [
+                    str(h["node_id"])
+                    for h in circ.path
+                    if isinstance(h, dict) and isinstance(h.get("node_id"), str) and h.get("node_id")
+                ]
+                if len(hop_ids) < 2:
+                    continue
+                guard_meta = node_meta.get(hop_ids[0])
+                exit_meta = node_meta.get(hop_ids[-1])
+                if not guard_meta or not exit_meta:
+                    continue
+                ev = evaluate_path_jurisdiction_risk(
+                    guard_country=str(guard_meta["country_code"]),
+                    guard_as=str(guard_meta["as_number"]),
+                    guard_bloc=guard_meta["jurisdiction_bloc"],
+                    exit_country=str(exit_meta["country_code"]),
+                    exit_as=str(exit_meta["as_number"]),
+                    exit_bloc=exit_meta["jurisdiction_bloc"],
+                )
+                risks.append(
+                    {
+                        "id": f"risk_{circ.id}",
+                        "source_kind": "live_circuit",
+                        "circuit_id": circ.id,
+                        "guard_node_id": hop_ids[0],
+                        "guard_name": guard_meta["name"],
+                        "exit_node_id": hop_ids[-1],
+                        "exit_name": exit_meta["name"],
+                        "mode": "inferred",
+                        **ev,
+                    }
+                )
+        # Also evaluate structural Guard -> Exit pairs across topology so risks show before deploy too
+        guards = [n for n in topo.nodes if n.kind == NodeKind.GUARD]
+        exits = [n for n in topo.nodes if n.kind == NodeKind.EXIT]
+        for g in guards[:6]:
+            gm = node_meta[g.id]
+            for e in exits[:6]:
+                em = node_meta[e.id]
+                ev = evaluate_path_jurisdiction_risk(
+                    guard_country=str(gm["country_code"]),
+                    guard_as=str(gm["as_number"]),
+                    guard_bloc=gm["jurisdiction_bloc"],
+                    exit_country=str(em["country_code"]),
+                    exit_as=str(em["as_number"]),
+                    exit_bloc=em["jurisdiction_bloc"],
+                )
+                risks.append(
+                    {
+                        "id": f"pair_{g.id}_{e.id}",
+                        "source_kind": "topology_pair",
+                        "circuit_id": None,
+                        "guard_node_id": g.id,
+                        "guard_name": g.name,
+                        "exit_node_id": e.id,
+                        "exit_name": e.name,
+                        "mode": "inferred",
+                        **ev,
+                    }
+                )
+        severity_order = {"critical": 0, "high": 1, "moderate": 2, "low": 3}
+        risks.sort(key=lambda r: severity_order.get(str(r["risk_level"]), 9))
+        return risks[:16]
+
+    async def get_state(self, *, topology_id: str | None = None) -> dict[str, Any]:
+        """Return full Phase 14 geo-infrastructure state snapshot."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        as_of_seq = await self.bus.latest_seq()
+
+        node_meta: dict[str, dict[str, Any]] = {}
+        link_physics: dict[str, dict[str, Any]] = {}
+        jurisdiction_risks: list[dict[str, Any]] = []
+        if topo is not None:
+            node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+            link_physics = self._compute_topology_link_physics(topo)
+            jurisdiction_risks = self._compute_jurisdiction_risks(topo, node_meta, dep_state)
+
+        shells_summary: dict[str, dict[str, Any]] = {}
+        for shell in ("LEO", "MEO", "GEO"):
+            sats = [s for s in self.satellites.values() if s.shell == shell]
+            op_count = sum(1 for s in sats if s.status == "operational")
+            shells_summary[shell] = {
+                "shell": shell,
+                "total": len(sats),
+                "operational": op_count,
+                "status": "operational" if op_count > 0 else "offline",
+            }
+
+        conflux_payload: dict[str, Any]
+        if self.conflux is not None and (topo is None or self.conflux.topology_id == topo.id):
+            conflux_payload = self.conflux.to_dict()
+        else:
+            conflux_payload = {"enabled": False}
+
+        return {
+            "topology_id": topo.id if topo else None,
+            "deployment_id": dep_state.deployment_id if dep_state else None,
+            "namespaced_active": bool(
+                dep_state is not None
+                and dep_state.tor_backend == "namespaced"
+                and dep_state.ns_plan is not None
+            ),
+            "countries": [c.to_dict() for c in COUNTRIES_CATALOGUE],
+            "cables": [c.to_dict() for c in self.cables.values()],
+            "satellites": [s.to_dict() for s in self.satellites.values()],
+            "satellite_shells": shells_summary,
+            "censorship": {cc: st.to_dict() for cc, st in self.censorship.items()},
+            "nodes": node_meta,
+            "link_physics": link_physics,
+            "jurisdiction_risks": jurisdiction_risks,
+            "conflux": conflux_payload,
+            "active_commands": [cmd.to_dict() for cmd in self.active_commands.values()],
+            "recent_failovers": list(self.recent_failovers[-12:]),
+            "as_of_seq": as_of_seq,
+        }
+
+    async def build_multi_country_topology(
+        self,
+        *,
+        name: str,
+        description: str = "",
+        tor_backend: Literal["loopback", "namespaced"] = "namespaced",
+        clients: int = 1,
+        bridges: int = 1,
+        guards: int = 2,
+        middles: int = 2,
+        exits: int = 2,
+        onion_services: int = 1,
+        authorities: int = 2,
+        country_codes: list[str] | None = None,
+        role_countries: dict[str, list[str]] | None = None,
+        apply_physics: bool = True,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Dynamically create a multi-country Tor topology with AS/bloc tagging & fiber physics."""
+        default_pool = [
+            "PK",
+            "DE",
+            "CH",
+            "US",
+            "GB",
+            "FR",
+            "SG",
+            "JP",
+            "NL",
+            "IS",
+            "SE",
+            "BR",
+        ]
+        pool_codes = [c.upper() for c in (country_codes or default_pool) if resolve_country(c) is not None]
+        if not pool_codes:
+            pool_codes = default_pool
+
+        def _pick_country(role_key: str, idx: int) -> CountryProfile:
+            if role_countries and role_key in role_countries and role_countries[role_key]:
+                rc_list = [c.upper() for c in role_countries[role_key] if resolve_country(c) is not None]
+                if rc_list:
+                    prof = resolve_country(rc_list[idx % len(rc_list)])
+                    if prof is not None:
+                        return prof
+            prof = resolve_country(pool_codes[(idx + _role_offset(role_key)) % len(pool_codes)])
+            return prof or COUNTRIES_CATALOGUE[0]
+
+        def _role_offset(role_key: str) -> int:
+            return {
+                "clients": 0,
+                "bridges": 1,
+                "guards": 2,
+                "middles": 4,
+                "exits": 6,
+                "onion_services": 8,
+                "authorities": 3,
+                "servers": 7,
+            }.get(role_key, 0)
+
+        # Deterministic slight coordinate spread when multiple nodes share a country
+        seen_per_country: dict[str, int] = {}
+
+        def _make_node(
+            node_name: str,
+            kind: NodeKind,
+            role_key: str,
+            idx: int,
+            arch_x: float,
+            arch_y: float,
+            extra_cfg: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            prof = _pick_country(role_key, idx)
+            dup = seen_per_country.get(prof.code, 0)
+            seen_per_country[prof.code] = dup + 1
+            angle = dup * 1.4
+            lat = max(-85.0, min(85.0, round(prof.lat + math.sin(angle) * dup * 0.65, 4)))
+            lon = max(-179.0, min(179.0, round(prof.lon + math.cos(angle) * dup * 0.85, 4)))
+            cfg: dict[str, Any] = {
+                "country_code": prof.code,
+                "as_number": prof.as_number,
+                "as_org": prof.as_org,
+                "jurisdiction_bloc": prof.jurisdiction_bloc,
+                "transport_preference": "auto",
+            }
+            if extra_cfg:
+                cfg.update(extra_cfg)
+            return {
+                "name": node_name,
+                "kind": kind.value,
+                "execution": Execution.LAB_HOST.value
+                if kind in (NodeKind.ROUTER, NodeKind.SERVER)
+                else Execution.TOR_PROCESS.value,
+                "config": cfg,
+                "layout": {
+                    "architect": [arch_x, arch_y],
+                    "globe": {"lat": lat, "lon": lon, "basis": "declared"},
+                },
+                "tags": [f"cc:{prof.code}", f"as:{prof.as_number}", f"bloc:{prof.jurisdiction_bloc}"],
+            }
+
+        nodes_spec: list[dict[str, Any]] = []
+        links_spec: list[dict[str, Any]] = []
+
+        # Core router + lab HTTP target server for exit & onion service traffic
+        nodes_spec.append(_make_node("core-ixp-router", NodeKind.ROUTER, "authorities", 0, 520, 40))
+        nodes_spec.append(
+            _make_node(
+                "lab-origin-server",
+                NodeKind.SERVER,
+                "exits",
+                0,
+                1040,
+                220,
+                {"service_type": "http", "listen_port": 8080},
+            )
+        )
+
+        auth_names: list[str] = []
+        for i in range(authorities):
+            n = f"auth-{i + 1:02d}"
+            auth_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.DIR_AUTH,
+                    "authorities",
+                    i,
+                    180 + i * 180,
+                    60,
+                    {"nickname": f"Auth{i + 1:02d}", "or_port": 5000 + i, "dir_port": 7000 + i},
+                )
+            )
+
+        client_names: list[str] = []
+        for i in range(clients):
+            n = f"client-{i + 1:02d}"
+            client_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.TOR_CLIENT,
+                    "clients",
+                    i,
+                    60,
+                    180 + i * 110,
+                    {
+                        "socks_port": 9050 + i,
+                        "use_bridges": bridges > 0,
+                        "bridge_transport": "obfs4" if bridges > 0 else "none",
+                    },
+                )
+            )
+
+        bridge_names: list[str] = []
+        for i in range(bridges):
+            n = f"bridge-{i + 1:02d}"
+            bridge_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.BRIDGE,
+                    "bridges",
+                    i,
+                    240,
+                    180 + i * 110,
+                    {"nickname": f"Bridge{i + 1:02d}", "or_port": 9200 + i, "transport": "obfs4"},
+                )
+            )
+
+        guard_names: list[str] = []
+        for i in range(guards):
+            n = f"guard-{i + 1:02d}"
+            guard_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.GUARD,
+                    "guards",
+                    i,
+                    430,
+                    180 + i * 110,
+                    {
+                        "nickname": f"Guard{i + 1:02d}",
+                        "requested_role": "guard",
+                        "hsdir": True,
+                        "or_port": 9010 + i,
+                    },
+                )
+            )
+
+        middle_names: list[str] = []
+        for i in range(middles):
+            n = f"middle-{i + 1:02d}"
+            middle_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.MIDDLE,
+                    "middles",
+                    i,
+                    640,
+                    180 + i * 110,
+                    {
+                        "nickname": f"Middle{i + 1:02d}",
+                        "requested_role": "middle",
+                        "hsdir": True,
+                        "or_port": 9030 + i,
+                    },
+                )
+            )
+
+        exit_names: list[str] = []
+        for i in range(exits):
+            n = f"exit-{i + 1:02d}"
+            exit_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.EXIT,
+                    "exits",
+                    i,
+                    840,
+                    180 + i * 110,
+                    {
+                        "nickname": f"Exit{i + 1:02d}",
+                        "requested_role": "exit",
+                        "exit_policy": "lab_only",
+                        "or_port": 9050 + i + 20,
+                    },
+                )
+            )
+
+        hs_names: list[str] = []
+        for i in range(onion_services):
+            n = f"onion-{i + 1:02d}"
+            hs_names.append(n)
+            nodes_spec.append(
+                _make_node(
+                    n,
+                    NodeKind.ONION_SERVICE,
+                    "onion_services",
+                    i,
+                    1040,
+                    360 + i * 110,
+                    {"target_server_node": "lab-origin-server", "target_port": 8080, "virtual_port": 80},
+                )
+            )
+
+        node_by_name = {n["name"]: n for n in nodes_spec}
+        seen_pairs: set[tuple[str, str]] = set()
+
+        def _add_link(a_name: str, b_name: str, kind: Literal["wan", "lan", "logical"] = "wan") -> None:
+            key = (min(a_name, b_name), max(a_name, b_name))
+            if a_name == b_name or key in seen_pairs:
+                return
+            seen_pairs.add(key)
+            na = node_by_name[a_name]["layout"]["globe"]
+            nb = node_by_name[b_name]["layout"]["globe"]
+            conditions: dict[str, Any] = {}
+            if apply_physics and kind != "logical":
+                phys = compute_link_physics(
+                    lat_a=float(na["lat"]),
+                    lon_a=float(na["lon"]),
+                    lat_b=float(nb["lat"]),
+                    lon_b=float(nb["lon"]),
+                    cables=self.cables,
+                    satellites=self.satellites,
+                )
+                conditions = {
+                    "delay_ms": round(phys.rtt_ms, 2),
+                    "jitter_ms": round(phys.jitter_ms, 2),
+                    "loss_pct": round(phys.loss_pct, 2),
+                    "direction": "both",
+                }
+            links_spec.append({"a": a_name, "b": b_name, "kind": kind, "conditions": conditions})
+
+        # Wire realistic layered intercontinental Tor WAN mesh
+        for a_name in auth_names:
+            _add_link("core-ixp-router", a_name, "wan")
+        for c_name in client_names:
+            for b_name in bridge_names:
+                _add_link(c_name, b_name, "wan")
+            for g_name in guard_names:
+                _add_link(c_name, g_name, "wan")
+        for b_name in bridge_names:
+            for g_name in guard_names:
+                _add_link(b_name, g_name, "wan")
+        for g_name in guard_names:
+            _add_link("core-ixp-router", g_name, "wan")
+            for m_name in middle_names:
+                _add_link(g_name, m_name, "wan")
+        for m_name in middle_names:
+            for e_name in exit_names:
+                _add_link(m_name, e_name, "wan")
+            for h_name in hs_names:
+                _add_link(m_name, h_name, "wan")
+        for e_name in exit_names:
+            _add_link(e_name, "lab-origin-server", "wan")
+        for h_name in hs_names:
+            _add_link(h_name, "lab-origin-server", "lan")
+
+        svc = self._topology_service()
+        topo, seq = await svc.create_topology(
+            name=name,
+            description=description or "Phase 14 Multi-Country Geo-Physics Tor Topology",
+            tor_backend=tor_backend,
+            lab_cidr=None,
+            initial_nodes=nodes_spec,
+            initial_links=links_spec,
+            actor=actor,
+        )
+        geo_state = await self.get_state(topology_id=topo.id)
+        return {
+            "topology": topo.model_dump(mode="json"),
+            "node_count": len(topo.nodes),
+            "link_count": len(topo.links),
+            "physics_applied": apply_physics,
+            "geo_state": geo_state,
+            "as_of_seq": seq,
+        }
+
+    async def pin_node_country(
+        self,
+        *,
+        topology_id: str,
+        node_id: str,
+        country_code: str,
+        apply_physics: bool = True,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Pin an existing node to a nominated country, updating coordinates, AS, bloc, and link delays."""
+        prof = resolve_country(country_code)
+        if prof is None:
+            raise OnyxError(
+                "UNKNOWN_COUNTRY_CODE",
+                f"Country code '{country_code}' is not in ONYX's offline country catalogue.",
+                http_status=422,
+            )
+        svc = self._topology_service()
+        topo, _, _ = await svc.get_topology(topology_id)
+        node = next((n for n in topo.nodes if n.id == node_id), None)
+        if node is None:
+            raise NotFoundError("node", node_id)
+
+        new_cfg = dict(node.config)
+        new_cfg["country_code"] = prof.code
+        new_cfg["as_number"] = prof.as_number
+        new_cfg["as_org"] = prof.as_org
+        new_cfg["jurisdiction_bloc"] = prof.jurisdiction_bloc
+
+        other_tags = [
+            t for t in node.tags if not (t.startswith("cc:") or t.startswith("as:") or t.startswith("bloc:"))
+        ]
+        new_tags = [*other_tags, f"cc:{prof.code}", f"as:{prof.as_number}", f"bloc:{prof.jurisdiction_bloc}"]
+
+        updated_node, new_version, seq = await svc.update_node(
+            topology_id,
+            node_id,
+            expected_version=topo.version,
+            name=None,
+            kind=None,
+            execution=None,
+            config=new_cfg,
+            layout=NodeLayout(
+                architect=node.layout.architect,
+                globe=GeoPosition(lat=prof.lat, lon=prof.lon, basis="declared"),
+            ),
+            tags=new_tags,
+            adversary_profile_id=None,
+            adversary_profile_provided=False,
+            actor=actor,
+        )
+
+        physics_summary: dict[str, Any] | None = None
+        if apply_physics:
+            physics_summary = await self.apply_distance_physics(topology_id=topology_id, actor=actor)
+            seq = int(physics_summary["as_of_seq"])
+
+        return {
+            "topology_id": topology_id,
+            "version": new_version,
+            "node": updated_node.model_dump(mode="json"),
+            "country": prof.to_dict(),
+            "physics": physics_summary,
+            "as_of_seq": seq,
+        }
+
+    async def apply_distance_physics(
+        self,
+        *,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Compute fiber/orbital RTT + jitter for all links and enforce via labd tc netem if deployed."""
+        topo = await self._load_topology(topology_id)
+        if topo is None:
+            raise NotFoundError("topology", topology_id or "active")
+
+        link_physics = self._compute_topology_link_physics(topo)
+        dep_state = self.tor_manager.get_active()
+        namespaced = bool(
+            dep_state is not None
+            and dep_state.topology.id == topo.id
+            and dep_state.tor_backend == "namespaced"
+            and dep_state.ns_plan is not None
+        )
+
+        enforced_links: list[str] = []
+        failed_links: list[dict[str, str]] = []
+        if namespaced and dep_state is not None:
+            for link_id, phys in link_physics.items():
+                cond = LinkConditions(
+                    delay_ms=float(phys["rtt_ms"]) if float(phys["loss_pct"]) < 100.0 else 0.0,
+                    jitter_ms=float(phys["jitter_ms"])
+                    if float(phys["loss_pct"]) < 100.0 and float(phys["rtt_ms"]) > 0
+                    else 0.0,
+                    loss_pct=float(phys["loss_pct"]),
+                    direction="both",
+                )
+                try:
+                    await self.emulation_service.apply_link_conditions(
+                        link_id,
+                        cond,
+                        deployment_id=dep_state.deployment_id,
+                        scope="link",
+                        actor=actor,
+                    )
+                    enforced_links.append(link_id)
+                except OnyxError as exc:
+                    failed_links.append({"link_id": link_id, "error": exc.detail})
+
+        mode = Mode.REAL if (namespaced and enforced_links) else Mode.SIMULATED
+        payload = {
+            "topology_id": topo.id,
+            "deployment_id": dep_state.deployment_id if dep_state else None,
+            "namespaced_enforced": bool(namespaced and enforced_links),
+            "enforced_link_count": len(enforced_links),
+            "total_links_computed": len(link_physics),
+            "failed_links": failed_links,
+            "link_physics": link_physics,
+            "mode": mode.value,
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.apply_physics",
+                target=topo.id,
+                outcome="ok",
+                details={"enforced_link_count": len(enforced_links), "mode": mode.value},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.physics_applied",
+                payload=payload,
+                source="geo.physics",
+                mode=mode,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id,
+                topology_version=topo.version,
+                subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    async def toggle_cable(
+        self,
+        *,
+        cable_id: str,
+        status: CableStatus | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle a submarine cable ON (operational) or OFF (severed) mid-simulation with live failover."""
+        cable = self.cables.get(cable_id)
+        if cable is None:
+            raise NotFoundError("submarine_cable", cable_id)
+
+        topo = await self._load_topology(topology_id)
+        before_physics = self._compute_topology_link_physics(topo) if topo is not None else {}
+
+        previous_status = cable.status
+        next_status: CableStatus = (
+            status if status is not None else ("severed" if cable.status == "operational" else "operational")
+        )
+        cable.status = next_status
+
+        after_physics = self._compute_topology_link_physics(topo) if topo is not None else {}
+        dep_state = self.tor_manager.get_active()
+        namespaced = bool(
+            dep_state is not None
+            and topo is not None
+            and dep_state.topology.id == topo.id
+            and dep_state.tor_backend == "namespaced"
+            and dep_state.ns_plan is not None
+        )
+
+        affected_links: list[dict[str, Any]] = []
+        failover_events: list[dict[str, Any]] = []
+        loss_injected_links: list[str] = []
+
+        for link_id, after in after_physics.items():
+            before = before_physics.get(link_id, {})
+            was_using_cable = before.get("cable_id") == cable_id
+            now_using_cable = after.get("cable_id") == cable_id
+            changed_medium = before.get("transport_medium") != after.get("transport_medium")
+            changed_rtt = abs(float(before.get("rtt_ms", 0)) - float(after.get("rtt_ms", 0))) > 0.5
+            if not (was_using_cable or now_using_cable or changed_medium or changed_rtt):
+                continue
+
+            entry = {
+                "link_id": link_id,
+                "node_a": after["a"],
+                "node_b": after["b"],
+                "previous_medium": before.get("transport_medium"),
+                "new_medium": after["transport_medium"],
+                "previous_cable_id": before.get("cable_id"),
+                "new_cable_id": after.get("cable_id"),
+                "satellite_id": after.get("satellite_id"),
+                "previous_rtt_ms": before.get("rtt_ms"),
+                "new_rtt_ms": after["rtt_ms"],
+                "loss_pct": after["loss_pct"],
+                "failover_reason": after.get("failover_reason"),
+            }
+            affected_links.append(entry)
+
+            if namespaced and dep_state is not None:
+                # Step 1: On cable sever, inject 100% packet loss transiently via labd tc netem
+                if next_status == "severed" and was_using_cable:
+                    try:
+                        await self.emulation_service.apply_link_conditions(
+                            link_id,
+                            LinkConditions(delay_ms=0.0, jitter_ms=0.0, loss_pct=100.0, direction="both"),
+                            deployment_id=dep_state.deployment_id,
+                            scope="link",
+                            actor=actor,
+                        )
+                        loss_injected_links.append(link_id)
+                    except OnyxError:
+                        pass
+                # Step 2: Apply failover transport RTT (if alternate cable or satellite exists)
+                if float(after["loss_pct"]) < 100.0:
+                    try:
+                        await self.emulation_service.apply_link_conditions(
+                            link_id,
+                            LinkConditions(
+                                delay_ms=float(after["rtt_ms"]),
+                                jitter_ms=float(after["jitter_ms"]) if float(after["rtt_ms"]) > 0 else 0.0,
+                                loss_pct=0.0,
+                                direction="both",
+                            ),
+                            deployment_id=dep_state.deployment_id,
+                            scope="link",
+                            actor=actor,
+                        )
+                    except OnyxError:
+                        pass
+
+            if after.get("failover_active") or (next_status == "operational" and now_using_cable):
+                failover_events.append(entry)
+
+        # Trigger Tor NEWNYM on active clients when a cable is severed to rebuild circuits cleanly
+        rebuilt_clients: list[str] = []
+        if dep_state is not None and topo is not None and next_status == "severed":
+            for node in topo.nodes:
+                if node.kind == NodeKind.TOR_CLIENT:
+                    try:
+                        await self.tor_manager.send_newnym(node.id, deployment_id=dep_state.deployment_id)
+                        rebuilt_clients.append(node.id)
+                    except Exception:  # noqa: S110
+                        pass
+
+        lat_mid, lon_mid = cable.midpoint
+        mode = Mode.REAL if namespaced else Mode.SIMULATED
+        toggle_payload = {
+            "cable": cable.to_dict(),
+            "previous_status": previous_status,
+            "status": next_status,
+            "focus": {"lat": lat_mid, "lon": lon_mid},
+            "loss_injected_links": loss_injected_links,
+            "affected_links": affected_links,
+            "rebuilt_clients": rebuilt_clients,
+            "namespaced_enforced": namespaced,
+            "mode": mode.value,
+        }
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.cable_toggle",
+                target=cable_id,
+                outcome="ok",
+                details={"status": next_status, "affected_links": len(affected_links)},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.cable_toggled",
+                payload=toggle_payload,
+                source="geo.cables",
+                mode=mode,
+                severity=EventSeverity.WARNING if next_status == "severed" else EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+            )
+            failover_env = None
+            if failover_events:
+                fo_rec = {
+                    "trigger": f"cable:{cable_id}:{next_status}",
+                    "focus": {"lat": lat_mid, "lon": lon_mid},
+                    "failovers": failover_events,
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "mode": mode.value,
+                }
+                self.recent_failovers.append(fo_rec)
+                self.recent_failovers = self.recent_failovers[-20:]
+                failover_env = await self.bus.stage_in_tx(
+                    session,
+                    event_type="geo.circuit_failover",
+                    payload=fo_rec,
+                    source="geo.cables",
+                    mode=mode,
+                    severity=EventSeverity.NOTICE,
+                    topology_id=topo.id if topo else None,
+                    topology_version=topo.version if topo else None,
+                    subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+                )
+        self.bus.fanout(env)
+        if failover_env is not None:
+            self.bus.fanout(failover_env)
+        return {**toggle_payload, "as_of_seq": failover_env.seq if failover_env else env.seq}
+
+    async def toggle_satellite(
+        self,
+        *,
+        satellite_id: str,
+        status: SatelliteStatus | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle an individual LEO/MEO/GEO satellite ON or OFF mid-simulation with live failover."""
+        sat = self.satellites.get(satellite_id)
+        if sat is None:
+            raise NotFoundError("satellite", satellite_id)
+        next_status: SatelliteStatus = (
+            status if status is not None else ("offline" if sat.status == "operational" else "operational")
+        )
+        return await self._apply_satellite_status_change(
+            target_sats=[sat],
+            label=f"satellite:{sat.id}",
+            next_status=next_status,
+            topology_id=topology_id,
+            actor=actor,
+        )
+
+    async def toggle_satellite_shell(
+        self,
+        *,
+        shell: OrbitalShell,
+        status: SatelliteStatus | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle an entire orbital shell (LEO, MEO, or GEO) ON or OFF mid-simulation."""
+        shell_sats = [s for s in self.satellites.values() if s.shell == shell]
+        any_op = any(s.status == "operational" for s in shell_sats)
+        next_status: SatelliteStatus = (
+            status if status is not None else ("offline" if any_op else "operational")
+        )
+        return await self._apply_satellite_status_change(
+            target_sats=shell_sats,
+            label=f"shell:{shell}",
+            next_status=next_status,
+            topology_id=topology_id,
+            actor=actor,
+        )
+
+    async def _apply_satellite_status_change(
+        self,
+        *,
+        target_sats: list[SatelliteNode],
+        label: str,
+        next_status: SatelliteStatus,
+        topology_id: str | None,
+        actor: str,
+    ) -> dict[str, Any]:
+        topo = await self._load_topology(topology_id)
+        before_physics = self._compute_topology_link_physics(topo) if topo is not None else {}
+
+        for sat in target_sats:
+            sat.status = next_status
+
+        after_physics = self._compute_topology_link_physics(topo) if topo is not None else {}
+        dep_state = self.tor_manager.get_active()
+        namespaced = bool(
+            dep_state is not None
+            and topo is not None
+            and dep_state.topology.id == topo.id
+            and dep_state.tor_backend == "namespaced"
+            and dep_state.ns_plan is not None
+        )
+
+        affected_links: list[dict[str, Any]] = []
+        for link_id, after in after_physics.items():
+            before = before_physics.get(link_id, {})
+            if (
+                before.get("satellite_id") != after.get("satellite_id")
+                or before.get("transport_medium") != after.get("transport_medium")
+                or abs(float(before.get("rtt_ms", 0)) - float(after.get("rtt_ms", 0))) > 0.5
+            ):
+                affected_links.append(
+                    {
+                        "link_id": link_id,
+                        "previous_medium": before.get("transport_medium"),
+                        "new_medium": after["transport_medium"],
+                        "previous_satellite_id": before.get("satellite_id"),
+                        "new_satellite_id": after.get("satellite_id"),
+                        "new_rtt_ms": after["rtt_ms"],
+                        "loss_pct": after["loss_pct"],
+                        "failover_reason": after.get("failover_reason"),
+                    }
+                )
+                if namespaced and dep_state is not None:
+                    try:
+                        await self.emulation_service.apply_link_conditions(
+                            link_id,
+                            LinkConditions(
+                                delay_ms=float(after["rtt_ms"]) if float(after["loss_pct"]) < 100.0 else 0.0,
+                                jitter_ms=float(after["jitter_ms"])
+                                if float(after["loss_pct"]) < 100.0 and float(after["rtt_ms"]) > 0
+                                else 0.0,
+                                loss_pct=float(after["loss_pct"]),
+                                direction="both",
+                            ),
+                            deployment_id=dep_state.deployment_id,
+                            scope="link",
+                            actor=actor,
+                        )
+                    except OnyxError:
+                        pass
+
+        focus_sat = target_sats[0]
+        mode = Mode.REAL if namespaced else Mode.SIMULATED
+        payload = {
+            "target": label,
+            "status": next_status,
+            "satellites": [s.to_dict() for s in target_sats],
+            "focus": {"lat": focus_sat.base_lat_deg, "lon": focus_sat.base_lon_deg},
+            "affected_links": affected_links,
+            "namespaced_enforced": namespaced,
+            "mode": mode.value,
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.satellite_toggle",
+                target=label,
+                outcome="ok",
+                details={"status": next_status, "affected_links": len(affected_links)},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.satellite_toggled",
+                payload=payload,
+                source="geo.satellites",
+                mode=mode,
+                severity=EventSeverity.WARNING if next_status == "offline" else EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+            )
+            fo_env = None
+            if affected_links:
+                fo_rec = {
+                    "trigger": f"{label}:{next_status}",
+                    "focus": {"lat": focus_sat.base_lat_deg, "lon": focus_sat.base_lon_deg},
+                    "failovers": affected_links,
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "mode": mode.value,
+                }
+                self.recent_failovers.append(fo_rec)
+                self.recent_failovers = self.recent_failovers[-20:]
+                fo_env = await self.bus.stage_in_tx(
+                    session,
+                    event_type="geo.circuit_failover",
+                    payload=fo_rec,
+                    source="geo.satellites",
+                    mode=mode,
+                    severity=EventSeverity.NOTICE,
+                    topology_id=topo.id if topo else None,
+                    topology_version=topo.version if topo else None,
+                    subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+                )
+        self.bus.fanout(env)
+        if fo_env is not None:
+            self.bus.fanout(fo_env)
+        return {**payload, "as_of_seq": fo_env.seq if fo_env else env.seq}
+
+    async def set_node_transport(
+        self,
+        *,
+        node_id: str,
+        transport: TransportPreference,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Switch a node between subsea fiber and LEO/MEO/GEO satellite transport via labd + tc netem."""
+        topo = await self._load_topology(topology_id)
+        if topo is None:
+            raise NotFoundError("topology", topology_id or "active")
+        node = next((n for n in topo.nodes if n.id == node_id), None)
+        if node is None:
+            raise NotFoundError("node", node_id)
+
+        self.node_transport[node_id] = transport
+        physics_res = await self.apply_distance_physics(topology_id=topo.id, actor=actor)
+        incident = {
+            lid: lp
+            for lid, lp in physics_res["link_physics"].items()
+            if lp["a"] == node_id or lp["b"] == node_id
+        }
+        return {
+            "node_id": node_id,
+            "node_name": node.name,
+            "transport_preference": transport,
+            "incident_links": incident,
+            "namespaced_enforced": physics_res["namespaced_enforced"],
+            "mode": physics_res["mode"],
+            "as_of_seq": physics_res["as_of_seq"],
+        }
+
+    async def set_country_censorship(
+        self,
+        *,
+        country_code: str,
+        mode: CensorshipMode,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle countrywide National Firewall / DPI mode with nftables enforcement in labd."""
+        prof = resolve_country(country_code)
+        if prof is None:
+            raise OnyxError(
+                "UNKNOWN_COUNTRY_CODE",
+                f"Country code '{country_code}' is not in ONYX's offline country catalogue.",
+                http_status=422,
+            )
+        cc = prof.code
+        state = self.censorship.get(cc) or CountryCensorshipState(country_code=cc)
+        state.mode = mode
+        if mode == "off":
+            state.bypass_method = "none"
+            state.webtunnel_bridge_url = None
+            state.satellite_id = None
+        state.updated_at = datetime.now(UTC).isoformat()
+        self.censorship[cc] = state
+        return await self._enforce_censorship_state(
+            state=state, prof=prof, topology_id=topology_id, actor=actor
+        )
+
+    async def set_country_bypass(
+        self,
+        *,
+        country_code: str,
+        method: BypassMethod,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Activate WebTunnel HTTPS fronting or Satellite Bridge bypass to pierce a censored country's DPI."""
+        prof = resolve_country(country_code)
+        if prof is None:
+            raise OnyxError(
+                "UNKNOWN_COUNTRY_CODE",
+                f"Country code '{country_code}' is not in ONYX's offline country catalogue.",
+                http_status=422,
+            )
+        cc = prof.code
+        state = self.censorship.get(cc) or CountryCensorshipState(country_code=cc)
+        if state.mode == "off" and method != "none":
+            state.mode = "active_probing_obfs4_block"
+        state.bypass_method = method
+        state.updated_at = datetime.now(UTC).isoformat()
+
+        if method == "webtunnel":
+            # Generate real Phase 13 Lab-CA WebTunnel HTTPS fronting plan (offline, lab-CIDR validated)
+            try:
+                caps = inspect_capabilities(self.settings)
+                plan = build_webtunnel_offline_plan(
+                    runtime_dir=self.settings.resolved_runtime_dir,
+                    capabilities=caps,
+                    bridge_ip="127.0.0.1",
+                    https_port=8443,
+                    backend_port=15000,
+                    lab_cidr=self.settings.lab_cidr,
+                    provision_pki=True,
+                )
+                state.webtunnel_bridge_url = plan.bridge_url
+                state.webtunnel_ca_fingerprint = plan.lab_ca.sha256_fingerprint if plan.lab_ca else None
+            except Exception as exc:
+                logger.warning("geo_webtunnel_plan_fallback", error=str(exc))
+                state.webtunnel_bridge_url = "https://webtunnel.onyx.lab:8443/onyx-lab-tunnel"
+        else:
+            state.webtunnel_bridge_url = None
+            state.webtunnel_ca_fingerprint = None
+
+        if method == "satellite_bridge":
+            sat = pick_best_satellite(self.satellites, prof.lat, prof.lon)
+            state.satellite_id = sat.id if sat is not None else None
+        else:
+            state.satellite_id = None
+
+        self.censorship[cc] = state
+        return await self._enforce_censorship_state(
+            state=state, prof=prof, topology_id=topology_id, actor=actor
+        )
+
+    async def _enforce_censorship_state(
+        self,
+        *,
+        state: CountryCensorshipState,
+        prof: CountryProfile,
+        topology_id: str | None,
+        actor: str,
+    ) -> dict[str, Any]:
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        namespaced = bool(
+            dep_state is not None
+            and topo is not None
+            and dep_state.topology.id == topo.id
+            and dep_state.tor_backend == "namespaced"
+            and dep_state.ns_plan is not None
+        )
+
+        enforced_ns: list[str] = []
+        affected_node_ids: list[str] = []
+        if topo is not None:
+            for node in topo.nodes:
+                meta = self._resolve_node_country_meta(node)
+                if meta["country_code"] != state.country_code:
+                    continue
+                affected_node_ids.append(node.id)
+                if namespaced and dep_state is not None and dep_state.ns_plan is not None:
+                    np = dep_state.ns_plan.nodes.get(node.id)
+                    if np is not None:
+                        try:
+                            if state.mode == "off":
+                                await self.labd_client.fw_clear_country_dpi(np.ns_name, state.country_code)
+                            else:
+                                await self.labd_client.fw_apply_country_dpi(
+                                    deployment_id=dep_state.deployment_id,
+                                    ns=np.ns_name,
+                                    country_code=state.country_code,
+                                    mode=state.mode,
+                                    bypass_method=state.bypass_method,
+                                    webtunnel_port=8443,
+                                )
+                            enforced_ns.append(np.ns_name)
+                        except OnyxError as exc:
+                            logger.warning("geo_dpi_labd_error", ns=np.ns_name, error=exc.detail)
+
+        state.enforced_namespaces = enforced_ns
+        prov_mode = Mode.REAL if (namespaced and enforced_ns) else Mode.SIMULATED
+        payload = {
+            "censorship": state.to_dict(),
+            "affected_node_ids": affected_node_ids,
+            "focus": {"lat": prof.lat, "lon": prof.lon},
+            "namespaced_enforced": bool(namespaced and enforced_ns),
+            "mode": prov_mode.value,
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.censorship_updated",
+                target=state.country_code,
+                outcome="ok",
+                details={"mode": state.mode, "bypass": state.bypass_method, "enforced_ns": len(enforced_ns)},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.censorship_updated",
+                payload=payload,
+                source="geo.censorship",
+                mode=prov_mode,
+                severity=EventSeverity.WARNING if state.effective_blocked else EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    async def enable_conflux(
+        self,
+        *,
+        topology_id: str | None = None,
+        client_node_id: str | None = None,
+        exit_node_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Enable Proposal 329 Conflux dual-leg multipath (two disjoint legs sharing one Exit)."""
+        topo = await self._load_topology(topology_id)
+        if topo is None:
+            raise NotFoundError("topology", topology_id or "active")
+
+        clients = [n for n in topo.nodes if n.kind == NodeKind.TOR_CLIENT]
+        guards = [n for n in topo.nodes if n.kind == NodeKind.GUARD]
+        middles = [n for n in topo.nodes if n.kind == NodeKind.MIDDLE]
+        exits = [n for n in topo.nodes if n.kind == NodeKind.EXIT]
+
+        client = next((n for n in clients if n.id == client_node_id), clients[0] if clients else None)
+        exit_node = next((n for n in exits if n.id == exit_node_id), exits[0] if exits else None)
+        if client is None or exit_node is None:
+            raise OnyxError(
+                "CONFLUX_TOPOLOGY_INCOMPLETE",
+                "Conflux multipath requires at least 1 Tor client and 1 Exit relay in the topology.",
+                http_status=422,
+            )
+
+        # Pick two disjoint Guard -> Middle legs (fallback cleanly to available relays if small topology)
+        relay_pool = [*guards, *middles]
+        if len(guards) >= 2 and len(middles) >= 2:
+            leg_a = [client.id, guards[0].id, middles[0].id, exit_node.id]
+            leg_b = [client.id, guards[1].id, middles[1].id, exit_node.id]
+        elif len(relay_pool) >= 2:
+            leg_a = [client.id, relay_pool[0].id, exit_node.id]
+            leg_b = [client.id, relay_pool[1].id, exit_node.id]
+        else:
+            raise OnyxError(
+                "CONFLUX_NEEDS_DISJOINT_RELAYS",
+                "Conflux dual-leg multipath requires at least 2 distinct intermediate relays.",
+                http_status=422,
+            )
+
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+
+        def _path_rtt(hops: list[str]) -> float:
+            total = 0.0
+            for i in range(len(hops) - 1):
+                ma = node_meta[hops[i]]
+                mb = node_meta[hops[i + 1]]
+                phys = compute_link_physics(
+                    lat_a=float(ma["lat"]),
+                    lon_a=float(ma["lon"]),
+                    lat_b=float(mb["lat"]),
+                    lon_b=float(mb["lon"]),
+                    cables=self.cables,
+                    satellites=self.satellites,
+                    transport_pref=self._resolve_pair_transport_pref(ma, mb),
+                )
+                total += phys.rtt_ms
+            return max(10.0, total)
+
+        leg_a_rtt = _path_rtt(leg_a)
+        leg_b_rtt = _path_rtt(leg_b)
+
+        # Estimate realistic TCP/Tor BDP-constrained throughput per leg + Conflux scheduling gain
+        # When live Tor deployment is active, create two real controller-directed circuits!
+        dep_state = self.tor_manager.get_active()
+        circuit_a_id: str | None = None
+        circuit_b_id: str | None = None
+        conflux_mode: Literal["real", "simulated"] = "simulated"
+
+        if dep_state is not None and dep_state.topology.id == topo.id:
+            try:
+                ca = await self.tor_manager.create_directed_circuit(
+                    deployment_id=dep_state.deployment_id,
+                    controller_node_id=client.id,
+                    hop_node_ids=leg_a[1:],
+                    actor=actor,
+                )
+                cb = await self.tor_manager.create_directed_circuit(
+                    deployment_id=dep_state.deployment_id,
+                    controller_node_id=client.id,
+                    hop_node_ids=leg_b[1:],
+                    actor=actor,
+                )
+                circuit_a_id = str(ca.get("id") or ca.get("circuit_id") or "")
+                circuit_b_id = str(cb.get("id") or cb.get("circuit_id") or "")
+                conflux_mode = "real"
+            except Exception as exc:
+                logger.info("conflux_directed_circuit_fallback", error=str(exc))
+
+        # Physics-derived throughput model (Proposal 329 low-RTT scheduler: fast leg + secondary share)
+        leg_a_mbps = round(min(45.0, max(2.4, 960.0 / leg_a_rtt)), 2)
+        leg_b_mbps = round(min(45.0, max(2.4, 960.0 / leg_b_rtt)), 2)
+        fast_leg = max(leg_a_mbps, leg_b_mbps)
+        slow_leg = min(leg_a_mbps, leg_b_mbps)
+        spread_efficiency = max(
+            0.55,
+            1.0 - abs(leg_a_rtt - leg_b_rtt) / max(leg_a_rtt + leg_b_rtt, 1.0) * 0.4,
+        )
+        combined_mbps = round(fast_leg + slow_leg * spread_efficiency, 2)
+        baseline_mbps = fast_leg
+        gain_pct = (
+            round(((combined_mbps - baseline_mbps) / baseline_mbps) * 100.0, 1) if baseline_mbps > 0 else 0.0
+        )
+
+        self.conflux = ConfluxSession(
+            topology_id=topo.id,
+            client_node_id=client.id,
+            exit_node_id=exit_node.id,
+            leg_a_node_ids=leg_a,
+            leg_b_node_ids=leg_b,
+            leg_a_rtt_ms=leg_a_rtt,
+            leg_b_rtt_ms=leg_b_rtt,
+            leg_a_throughput_mbps=leg_a_mbps,
+            leg_b_throughput_mbps=leg_b_mbps,
+            combined_throughput_mbps=combined_mbps,
+            gain_pct=gain_pct,
+            circuit_a_id=circuit_a_id,
+            circuit_b_id=circuit_b_id,
+            mode=conflux_mode,
+        )
+
+        # Record Conflux throughput measurements for Performance Laboratory visualization
+        now = datetime.now(UTC)
+        mono_ns = time.monotonic_ns()
+        meas_mode = Mode.REAL if conflux_mode == "real" else Mode.SIMULATED
+        meas_writer = REAL_INFRA_WRITER if conflux_mode == "real" else SIMULATION_MODEL_WRITER
+        async with self.db.write_session() as session:
+            for metric_name, val in (
+                ("conflux_leg_a_mbps", leg_a_mbps),
+                ("conflux_leg_b_mbps", leg_b_mbps),
+                ("conflux_combined_mbps", combined_mbps),
+                ("conflux_gain_pct", gain_pct),
+            ):
+                await MeasurementRepository.record(
+                    session,
+                    writer=meas_writer,
+                    run_id=None,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                    phase="conflux",
+                    metric=metric_name,
+                    value=val,
+                    unit="pct" if metric_name.endswith("_pct") else "Mbps",
+                    ts=now,
+                    mono_ns=mono_ns,
+                    subject={
+                        "node_id": client.id,
+                        "deployment_id": dep_state.deployment_id if dep_state else None,
+                    },
+                    mode=meas_mode,
+                    conditions_emulated=True,
+                    source="geo.conflux",
+                    method="proposal_329_dual_leg_bdp",
+                )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.conflux_updated",
+                payload=self.conflux.to_dict(),
+                source="geo.conflux",
+                mode=meas_mode,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id,
+                topology_version=topo.version,
+                subject=SubjectRef(
+                    node_id=client.id, deployment_id=dep_state.deployment_id if dep_state else None
+                ),
+            )
+        self.bus.fanout(env)
+        return {**self.conflux.to_dict(), "as_of_seq": env.seq}
+
+    async def disable_conflux(self, *, actor: str = "operator") -> dict[str, Any]:
+        prev = self.conflux
+        self.conflux = None
+        async with self.db.write_session() as session:
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.conflux_updated",
+                payload={"enabled": False, "previous_topology_id": prev.topology_id if prev else None},
+                source="geo.conflux",
+                mode=Mode.SIMULATED,
+                severity=EventSeverity.INFO,
+                topology_id=prev.topology_id if prev else None,
+            )
+        self.bus.fanout(env)
+        return {"enabled": False, "as_of_seq": env.seq}
+
+    async def execute_globe_command(
+        self,
+        *,
+        command_id: GlobeCommandId,
+        topology_id: str | None = None,
+        target_node_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Trigger a unified Phase 9 Attack or Phase 10 Defence from Globe Mode / Network Architect."""
+        topo = await self._load_topology(topology_id)
+        if topo is None:
+            raise NotFoundError("topology", topology_id or "active")
+
+        category, label, scenario_ref = COMMAND_METADATA[command_id]
+        dep_state = self.tor_manager.get_active()
+        has_live_dep = bool(dep_state is not None and dep_state.topology.id == topo.id)
+
+        # Resolve target nodes sensibly based on command semantics
+        clients = [n for n in topo.nodes if n.kind == NodeKind.TOR_CLIENT]
+        guards = [n for n in topo.nodes if n.kind == NodeKind.GUARD]
+        middles = [n for n in topo.nodes if n.kind == NodeKind.MIDDLE]
+        exits = [n for n in topo.nodes if n.kind == NodeKind.EXIT]
+        explicit_node = next((n for n in topo.nodes if n.id == target_node_id), None)
+
+        targets: list[NodeModel] = []
+        if command_id == "timing_correlation":
+            g = (
+                explicit_node
+                if (explicit_node and explicit_node.kind == NodeKind.GUARD)
+                else (guards[0] if guards else None)
+            )
+            e = exits[0] if exits else None
+            targets = [n for n in (g, e) if n is not None]
+        elif command_id in (
+            "website_fingerprinting",
+            "s25_cover_traffic",
+            "s26_traffic_shaping",
+            "tor_padding",
+        ):
+            c = (
+                explicit_node
+                if (explicit_node and explicit_node.kind == NodeKind.TOR_CLIENT)
+                else (clients[0] if clients else None)
+            )
+            g = guards[0] if guards else None
+            targets = [n for n in (c, g) if n is not None]
+        elif command_id == "guard_sybil_eclipse":
+            g = explicit_node or (guards[0] if guards else None)
+            targets = [g] if g else []
+        else:
+            # relay_dos, s24_node_isolation
+            r = explicit_node or (
+                middles[0] if middles else (guards[0] if guards else (exits[0] if exits else None))
+            )
+            targets = [r] if r else []
+
+        if not targets and topo.nodes:
+            targets = [topo.nodes[0]]
+
+        primary = targets[0]
+        primary_meta = self._resolve_node_country_meta(primary)
+        focus_lat = float(primary_meta["lat"])
+        focus_lon = float(primary_meta["lon"])
+
+        backend_record_id: str | None = None
+        exec_mode: Literal["real", "simulated"] = "simulated"
+        summary = f"{label} ({scenario_ref}) visual overlay active on {', '.join(n.name for n in targets)}."
+
+        # Attempt real Phase 9 / Phase 10 backend execution whenever a live deployment is running
+        if has_live_dep and dep_state is not None:
+            try:
+                if command_id == "timing_correlation" and len(targets) >= 2:
+                    res = await self.attack_service.start_attack(
+                        scenario_id="S16",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[n.id for n in targets],
+                        config={"role": "guard_exit", "start_captures": False},
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    names_str = ", ".join(n.name for n in targets)
+                    summary = f"Live S16 Guard+Exit correlation vantage activated on {names_str}."
+                elif command_id == "guard_sybil_eclipse" and targets:
+                    res = await self.attack_service.start_attack(
+                        scenario_id="S13",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[targets[0].id],
+                        config={"role": "guard", "start_captures": False},
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    summary = f"Live S13 Malicious Guard / Sybil vantage activated on {targets[0].name}."
+                elif command_id == "relay_dos" and targets and dep_state.tor_backend == "namespaced":
+                    res = await self.attack_service.start_attack(
+                        scenario_id="S22",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[targets[0].id],
+                        config={"drop_probability": 0.35, "direction": "both", "run_evaluation": False},
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    summary = f"Live S22 kernel selective packet dropping (35%) active on {targets[0].name}."
+                elif command_id == "s24_node_isolation" and targets:
+                    iso_method = "network" if dep_state.tor_backend == "namespaced" else "process"
+                    res = await self.defence_service.activate_defence(
+                        kind="node_isolation",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[targets[0].id],
+                        config={"method": iso_method},
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    summary = f"Live S24 {iso_method} isolation shield active on {targets[0].name}."
+                elif command_id == "tor_padding" and targets:
+                    res = await self.defence_service.activate_defence(
+                        kind="tor_padding",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[targets[0].id],
+                        config={
+                            "connection_padding": "1",
+                            "reduced_connection_padding": 0,
+                            "circuit_padding": 1,
+                        },
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    summary = (
+                        f"Live Tor native ConnectionPadding & CircuitPadding active on {targets[0].name}."
+                    )
+                elif (
+                    command_id == "s26_traffic_shaping" and targets and dep_state.tor_backend == "namespaced"
+                ):
+                    res = await self.defence_service.activate_defence(
+                        kind="traffic_shaping",
+                        deployment_id=dep_state.deployment_id,
+                        target_node_ids=[targets[0].id],
+                        config={"rate_kbit": 2048, "delay_ms": 20.0, "jitter_ms": 6.0},
+                        actor=actor,
+                    )
+                    backend_record_id = str(res.get("id") or "")
+                    exec_mode = "real"
+                    summary = (
+                        f"Live S26 kernel shaping (2048 kbit/s, 20ms±6ms) active on {targets[0].name}."
+                    )
+            except Exception as exc:
+                logger.info("geo_command_live_fallback", command_id=command_id, error=str(exc))
+
+        cmd = ActiveGlobeCommand(
+            command_id=command_id,
+            category=category,
+            label=label,
+            scenario_ref=scenario_ref,
+            target_node_ids=[n.id for n in targets],
+            focus_lat=focus_lat,
+            focus_lon=focus_lon,
+            mode=exec_mode,
+            backend_record_id=backend_record_id,
+            summary=summary,
+        )
+        self.active_commands[command_id] = cmd
+
+        event_mode = Mode.REAL if exec_mode == "real" else Mode.SIMULATED
+        async with self.db.write_session() as session:
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.command_visual",
+                payload={"action": "activated", "command": cmd.to_dict()},
+                source=f"geo.command:{command_id}",
+                mode=event_mode,
+                severity=EventSeverity.WARNING if category == "attack" else EventSeverity.NOTICE,
+                topology_id=topo.id,
+                topology_version=topo.version,
+                subject=SubjectRef(
+                    node_id=primary.id,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+        self.bus.fanout(env)
+        return {
+            "command": cmd.to_dict(),
+            "active_commands": [c.to_dict() for c in self.active_commands.values()],
+            "as_of_seq": env.seq,
+        }
+
+    async def clear_globe_command(
+        self,
+        *,
+        command_id: GlobeCommandId | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Deactivate one or all active Globe Command Dock attack/defence overlays (and live records)."""
+        to_clear = [command_id] if command_id is not None else list(self.active_commands.keys())
+        cleared: list[str] = []
+        for cid in to_clear:
+            cmd = self.active_commands.pop(cid, None)
+            if cmd is None:
+                continue
+            cleared.append(cid)
+            if cmd.backend_record_id:
+                try:
+                    if cmd.category == "attack":
+                        await self.attack_service.stop_attack(cmd.backend_record_id, actor=actor)
+                    else:
+                        await self.defence_service.deactivate_defence(cmd.backend_record_id, actor=actor)
+                except Exception:  # noqa: S110
+                    pass
+
+        async with self.db.write_session() as session:
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.command_visual",
+                payload={"action": "cleared", "cleared_commands": cleared},
+                source="geo.command",
+                mode=Mode.SIMULATED,
+                severity=EventSeverity.INFO,
+            )
+        self.bus.fanout(env)
+        return {
+            "cleared": cleared,
+            "active_commands": [c.to_dict() for c in self.active_commands.values()],
+            "as_of_seq": env.seq,
+        }
+
+    async def reset_all(self, *, actor: str = "operator") -> dict[str, Any]:
+        """Reset all cables, satellites, node transports, censorship rules, Conflux, and command visuals."""
+        await self.clear_globe_command(command_id=None, actor=actor)
+        for c in self.cables.values():
+            c.status = "operational"
+        for s in self.satellites.values():
+            s.status = "operational"
+        self.node_transport.clear()
+
+        # Clear any enforced country DPI rules cleanly
+        dep_state = self.tor_manager.get_active()
+        for cc, st in list(self.censorship.items()):
+            if dep_state is not None and dep_state.ns_plan is not None:
+                for ns in st.enforced_namespaces:
+                    try:
+                        await self.labd_client.fw_clear_country_dpi(ns, cc)
+                    except OnyxError:
+                        pass
+        self.censorship.clear()
+        self.conflux = None
+        self.recent_failovers.clear()
+        return await self.get_state()

@@ -19,7 +19,8 @@ from app.api.schemas import (
     CaptureValidateFilterRequest,
     CaptureValidateFilterResponse,
 )
-from app.capture.service import CaptureService
+from app.capture.service import MAX_IMPORT_BYTES, CaptureService
+from app.core.errors import OnyxError
 from app.core.permissions import require_operator
 
 router = APIRouter(prefix="/captures", tags=["captures"])
@@ -71,7 +72,23 @@ async def import_capture(
     file: UploadFile = File(...),
     actor: str = Depends(require_operator),
 ) -> CaptureRecordResponse:
-    raw = await file.read()
+    chunks: list[bytes] = []
+    total_bytes = 0
+    chunk_size = 1024 * 1024
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > MAX_IMPORT_BYTES:
+            await file.close()
+            raise OnyxError(
+                "CAPTURE_UPLOAD_TOO_LARGE",
+                f"Capture import exceeds maximum allowed upload size ({MAX_IMPORT_BYTES} bytes).",
+                http_status=413,
+            )
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     data = await _get_service(request).import_capture(
         filename=file.filename,
         content=raw,

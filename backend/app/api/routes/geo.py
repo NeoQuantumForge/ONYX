@@ -1,0 +1,386 @@
+"""Phase 14 Geo-Infrastructure, Subsea Cables, Satellites, Censorship, Conflux & Command Dock REST API."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.permissions import require_operator
+from app.geo.cables import CableStatus, export_submarine_cables_geojson
+from app.geo.countries import COUNTRIES_CATALOGUE
+from app.geo.physics import TransportPreference
+from app.geo.satellites import OrbitalShell, SatelliteStatus
+from app.geo.service import (
+    BypassMethod,
+    CensorshipMode,
+    GeoInfrastructureService,
+    GlobeCommandId,
+)
+
+router = APIRouter(prefix="/geo", tags=["geo"])
+
+
+class _StrictReq(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class GeoBuildTopologyRequest(_StrictReq):
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field(default="", max_length=1000)
+    tor_backend: Literal["loopback", "namespaced"] = "namespaced"
+    clients: int = Field(default=1, ge=1, le=12)
+    bridges: int = Field(default=1, ge=0, le=8)
+    guards: int = Field(default=2, ge=1, le=12)
+    middles: int = Field(default=2, ge=1, le=12)
+    exits: int = Field(default=2, ge=1, le=12)
+    onion_services: int = Field(default=1, ge=0, le=6)
+    authorities: int = Field(default=2, ge=1, le=5)
+    country_codes: list[str] | None = Field(default=None, max_length=48)
+    role_countries: dict[str, list[str]] | None = None
+    apply_physics: bool = True
+
+
+class GeoPinNodeCountryRequest(_StrictReq):
+    country_code: str = Field(pattern=r"^[A-Za-z]{2}$")
+    apply_physics: bool = True
+
+
+class GeoCableToggleRequest(_StrictReq):
+    status: CableStatus | None = None
+    topology_id: str | None = None
+
+
+class GeoSatelliteToggleRequest(_StrictReq):
+    status: SatelliteStatus | None = None
+    topology_id: str | None = None
+
+
+class GeoNodeTransportRequest(_StrictReq):
+    transport: TransportPreference
+    topology_id: str | None = None
+
+
+class GeoCensorshipRequest(_StrictReq):
+    mode: CensorshipMode
+    topology_id: str | None = None
+
+
+class GeoCensorshipBypassRequest(_StrictReq):
+    method: BypassMethod
+    topology_id: str | None = None
+
+
+class GeoConfluxEnableRequest(_StrictReq):
+    topology_id: str | None = None
+    client_node_id: str | None = None
+    exit_node_id: str | None = None
+
+
+class GeoCommandRequest(_StrictReq):
+    command_id: GlobeCommandId
+    topology_id: str | None = None
+    target_node_id: str | None = None
+
+
+class GeoCommandClearRequest(_StrictReq):
+    command_id: GlobeCommandId | None = None
+
+
+class GeoCountryItem(BaseModel):
+    code: str
+    iso3: str
+    name: str
+    region: str
+    lat: float
+    lon: float
+    as_number: str
+    as_org: str
+    jurisdiction_bloc: Literal["five_eyes", "nine_eyes", "fourteen_eyes", "non_aligned"]
+    hub_city: str
+
+
+class GeoCountriesListResponse(BaseModel):
+    countries: list[GeoCountryItem]
+    count: int
+
+
+class GeoStateResponse(BaseModel):
+    topology_id: str | None
+    deployment_id: str | None
+    namespaced_active: bool
+    countries: list[dict[str, Any]]
+    cables: list[dict[str, Any]]
+    satellites: list[dict[str, Any]]
+    satellite_shells: dict[str, Any]
+    censorship: dict[str, Any]
+    nodes: dict[str, Any]
+    link_physics: dict[str, Any]
+    jurisdiction_risks: list[dict[str, Any]]
+    conflux: dict[str, Any]
+    active_commands: list[dict[str, Any]]
+    recent_failovers: list[dict[str, Any]]
+    as_of_seq: int
+
+
+class GeoActionResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    as_of_seq: int
+
+
+def _geo_service(request: Request) -> GeoInfrastructureService:
+    svc: GeoInfrastructureService = request.app.state.geo_service
+    return svc
+
+
+@router.get("/state", response_model=GeoStateResponse)
+async def get_geo_state(
+    request: Request,
+    topology_id: str | None = Query(default=None),
+) -> GeoStateResponse:
+    res = await _geo_service(request).get_state(topology_id=topology_id)
+    return GeoStateResponse(**res)
+
+
+@router.get("/countries", response_model=GeoCountriesListResponse)
+async def list_geo_countries() -> GeoCountriesListResponse:
+    items = [
+        GeoCountryItem(
+            code=c.code,
+            iso3=c.iso3,
+            name=c.name,
+            region=c.region,
+            lat=c.lat,
+            lon=c.lon,
+            as_number=c.as_number,
+            as_org=c.as_org,
+            jurisdiction_bloc=c.jurisdiction_bloc,
+            hub_city=c.hub_city,
+        )
+        for c in COUNTRIES_CATALOGUE
+    ]
+    return GeoCountriesListResponse(countries=items, count=len(items))
+
+
+@router.get("/cables/geojson")
+async def get_submarine_cables_geojson() -> dict[str, Any]:
+    return export_submarine_cables_geojson()
+
+
+@router.post("/topologies/build", response_model=GeoActionResponse, status_code=201)
+async def build_multi_country_topology(
+    body: GeoBuildTopologyRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).build_multi_country_topology(
+        name=body.name,
+        description=body.description,
+        tor_backend=body.tor_backend,
+        clients=body.clients,
+        bridges=body.bridges,
+        guards=body.guards,
+        middles=body.middles,
+        exits=body.exits,
+        onion_services=body.onion_services,
+        authorities=body.authorities,
+        country_codes=body.country_codes,
+        role_countries=body.role_countries,
+        apply_physics=body.apply_physics,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.patch("/topologies/{topology_id}/nodes/{node_id}/country", response_model=GeoActionResponse)
+async def pin_node_country(
+    topology_id: str,
+    node_id: str,
+    body: GeoPinNodeCountryRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).pin_node_country(
+        topology_id=topology_id,
+        node_id=node_id,
+        country_code=body.country_code,
+        apply_physics=body.apply_physics,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/topologies/{topology_id}/apply-physics", response_model=GeoActionResponse)
+async def apply_topology_physics(
+    topology_id: str,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).apply_distance_physics(
+        topology_id=topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/cables/{cable_id}/toggle", response_model=GeoActionResponse)
+async def toggle_submarine_cable(
+    cable_id: str,
+    request: Request,
+    body: GeoCableToggleRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoCableToggleRequest()
+    res = await _geo_service(request).toggle_cable(
+        cable_id=cable_id,
+        status=req.status,
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/satellites/{satellite_id}/toggle", response_model=GeoActionResponse)
+async def toggle_satellite(
+    satellite_id: str,
+    request: Request,
+    body: GeoSatelliteToggleRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoSatelliteToggleRequest()
+    res = await _geo_service(request).toggle_satellite(
+        satellite_id=satellite_id,
+        status=req.status,
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/satellites/shell/{shell}/toggle", response_model=GeoActionResponse)
+async def toggle_satellite_shell(
+    shell: OrbitalShell,
+    request: Request,
+    body: GeoSatelliteToggleRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoSatelliteToggleRequest()
+    res = await _geo_service(request).toggle_satellite_shell(
+        shell=shell,
+        status=req.status,
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/nodes/{node_id}/transport", response_model=GeoActionResponse)
+async def set_node_transport(
+    node_id: str,
+    body: GeoNodeTransportRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_node_transport(
+        node_id=node_id,
+        transport=body.transport,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/censorship/{country_code}", response_model=GeoActionResponse)
+async def set_country_censorship(
+    country_code: str,
+    body: GeoCensorshipRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_country_censorship(
+        country_code=country_code,
+        mode=body.mode,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/censorship/{country_code}/bypass", response_model=GeoActionResponse)
+async def set_country_censorship_bypass(
+    country_code: str,
+    body: GeoCensorshipBypassRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_country_bypass(
+        country_code=country_code,
+        method=body.method,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/conflux/enable", response_model=GeoActionResponse)
+async def enable_conflux(
+    request: Request,
+    body: GeoConfluxEnableRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoConfluxEnableRequest()
+    res = await _geo_service(request).enable_conflux(
+        topology_id=req.topology_id,
+        client_node_id=req.client_node_id,
+        exit_node_id=req.exit_node_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/conflux/disable", response_model=GeoActionResponse)
+async def disable_conflux(
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).disable_conflux(actor=actor)
+    return GeoActionResponse(**res)
+
+
+@router.post("/command", response_model=GeoActionResponse)
+async def execute_globe_command(
+    body: GeoCommandRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).execute_globe_command(
+        command_id=body.command_id,
+        topology_id=body.topology_id,
+        target_node_id=body.target_node_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/command/clear", response_model=GeoActionResponse)
+async def clear_globe_command(
+    request: Request,
+    body: GeoCommandClearRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoCommandClearRequest()
+    res = await _geo_service(request).clear_globe_command(
+        command_id=req.command_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/reset", response_model=GeoStateResponse)
+async def reset_geo_infrastructure(
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoStateResponse:
+    res = await _geo_service(request).reset_all(actor=actor)
+    return GeoStateResponse(**res)

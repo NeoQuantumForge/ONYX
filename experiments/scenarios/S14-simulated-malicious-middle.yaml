@@ -1,0 +1,54 @@
+scenario_id: S14
+catalogue_ref: S14-simulated-malicious-middle
+category: adversarial_research
+name: Simulated malicious middle
+objective: Verify the restricted visibility of a middle-relay vantage (adjacent relay
+  neighbours only; neither client nor destination).
+description: Designates a middle relay under adv_malicious_middle and audits hop exposure
+  and visibility constraints.
+methodology: Designate middle relay; build client circuits; verify observed neighbours
+  exclude client IP and exit destination.
+prerequisites:
+- L
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_malicious_middle
+seed: 141414
+repetitions: 1
+phases:
+- name: middle_observation
+  duration_s: 15
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S14
+    target_nodes:
+    - first_middle
+    config: {}
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: circuit_build
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis: []
+measurements:
+- middle_circuit_share_pct
+- observable_neighbours
+limitations:
+- Middle relay sees neither client identity nor final destination in Tor's 3-hop design.

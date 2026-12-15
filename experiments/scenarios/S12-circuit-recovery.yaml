@@ -1,0 +1,97 @@
+scenario_id: S12
+catalogue_ref: S12-circuit-recovery
+category: network_conditions
+name: Circuit recovery
+objective: Compare circuit recovery time distributions after relay failure under clean
+  links versus elevated latency and packet loss.
+description: Combines relay failure injection (S11) with netem delay and packet loss
+  to quantify recovery-time degradation.
+methodology: Baseline failure recovery -> degraded-link failure recovery (100ms +
+  3% loss) -> compare recovery distributions.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 121212
+repetitions: 2
+phases:
+- name: recovery_clean
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults:
+  - kind: node_fail
+    target_nodes:
+    - first_middle
+    set_a: []
+    set_b: []
+    method: process_kill
+    heal_after_s: 5
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: recovery_degraded
+  duration_s: 12
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 100.0
+      jitter_ms: 0.0
+      jitter_distribution: normal
+      loss_pct: 3.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: null
+      direction: both
+  faults:
+  - kind: node_fail
+    target_nodes:
+    - first_middle
+    set_a: []
+    set_b: []
+    method: process_kill
+    heal_after_s: 5
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: recovery_time_ms
+measurements:
+- recovery_time_ms
+- circ_build_ms
+- ttfb_ms
+limitations:
+- Censored recovery times (no success within phase window) are reported as >window
+  rather than imputed.

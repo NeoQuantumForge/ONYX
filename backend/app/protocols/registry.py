@@ -46,6 +46,38 @@ class _NodeConfigBase(BaseModel):
         default=None,
         description="Optional pinned IPv4 address within the topology lab CIDR.",
     )
+    country_code: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}$",
+        description="Optional ISO-3166 alpha-2 country code pinned to this node (Phase 14).",
+    )
+    as_number: str | None = Field(
+        default=None,
+        max_length=24,
+        description="Optional Autonomous System Number (e.g. AS24940) for AS-risk evaluation.",
+    )
+    as_org: str | None = Field(
+        default=None,
+        max_length=96,
+        description="Optional Autonomous System organization name.",
+    )
+    jurisdiction_bloc: Literal["five_eyes", "nine_eyes", "fourteen_eyes", "non_aligned"] | None = Field(
+        default=None,
+        description="Optional intelligence-sharing bloc tag for correlation-risk warnings.",
+    )
+    transport_preference: (
+        Literal[
+            "auto",
+            "subsea_fiber",
+            "leo_satellite",
+            "meo_satellite",
+            "geo_satellite",
+        ]
+        | None
+    ) = Field(
+        default=None,
+        description="Optional transport preference (fiber vs orbital shell) for Phase 14 physics.",
+    )
 
     @field_validator("address")
     @classmethod

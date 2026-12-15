@@ -34,6 +34,7 @@ export interface SystemStoreState {
     ramAvailableBytes?: number | null;
   }) => void;
   unlockWithToken: (token: string) => Promise<void>;
+  rotateBootstrapToken: () => Promise<string>;
   logoutSession: () => Promise<void>;
   switchProfile: (profile: ResourceProfile) => Promise<void>;
   triggerEmergencyStop: (reason?: string) => Promise<PanicResponse>;
@@ -152,6 +153,13 @@ export const useSystemStore = create<SystemStoreState>((set) => ({
     const auth = await onyxApi.exchangeToken(token);
     set({ auth, errorBanner: null });
     useUiStore.getState().setAuthModalOpen(false);
+  },
+
+  rotateBootstrapToken: async () => {
+    const res = await onyxApi.rotateBootstrapToken();
+    const auth = await onyxApi.getAuthStatus();
+    set({ auth, errorBanner: null });
+    return res.token_file_hint;
   },
 
   logoutSession: async () => {

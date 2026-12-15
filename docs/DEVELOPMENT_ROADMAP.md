@@ -147,11 +147,23 @@ where marked 🐳 once Docker is installed).
 - **Acceptance**: all spec §36 criteria demonstrated by scripted demos; full test suite green natively and in Docker; no open
   high-severity findings.
 
+### Phase 14 — Geo-Infrastructure, Subsea Cables, Satellites, Censorship Lab & Unified Live Globe Visualizer
+- **Deliverables**: Offline Natural Earth `ne_110m_admin_0_countries.geojson` + 5 Globe Visual Themes (default: **Obsidian
+  Monochrome**), Dynamic Multi-Country Node Builder & Distance Physics (`~200 km/ms` fiber RTT + jitter via `labd + tc netem`),
+  Interactive Submarine Cables & Landing Stations (click ON/OFF mid-simulation with 100% loss & failover), Interactive LEO/MEO/GEO
+  Satellites & Orbital Relay Beams, Unified Live Attack & Defence Command Dock in Globe Mode & Network Architect, Countrywide
+  National Firewall / DPI (`onyx-labd` `nftables`) & WebTunnel/Satellite Bypass, Conflux Multipath (Proposal 329) dual-leg
+  visualization + Performance Lab gains, Live Arc/Cable/Satellite Telemetry & Onion-Peel Popover, AS & 5/9/14-Eyes Jurisdiction
+  Risk Overlay, and One-Click Deterministic Viva Mode (`docs/PHASE_14_SPEC.md`, `docs/PHASE_14_STATUS.md`).
+- **Acceptance**: Zero external runtime API calls; Obsidian Monochrome default & 5 themes verified; `labd` kernel `nftables` DPI &
+  WebTunnel bypass verified; cable & satellite mid-simulation failover verified; Conflux dual-leg gains recorded; full native
+  (`105` pytest, `47` Vitest) and live Docker `--profile netlab` verification (`scripts/verify_phase14.py`) green.
+
 ## 4. Implementation checklist (high level)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
 - [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [x] P8 capture & analysis
-- [x] P9 Attack Lab → [x] P10 Defence Lab → [ ] P11 Research → [ ] P12 Experiments & reports → [ ] P13 refinement
+- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer
 
 ## 5. Technical risk register
 

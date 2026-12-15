@@ -1,0 +1,49 @@
+scenario_id: S21
+catalogue_ref: S21-sybil-simulation
+category: adversarial_research
+name: Sybil simulation
+objective: Compare analytic and Monte-Carlo Sybil compromise probabilities against
+  small-scale deployed adversary relay shares.
+description: Executes the explicitly labelled SIMULATED Sybil Monte-Carlo model alongside
+  optional lab relay observations.
+methodology: Run seeded Sybil Monte-Carlo model over guard/exit bandwidth shares;
+  verify Monte-Carlo CI aligns with analytic formula.
+prerequisites:
+- SIM
+topology:
+  template: lab-min
+  tor_backend: loopback
+  clients: 1
+infrastructure:
+  tor_backend: loopback
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_sybil_operator
+seed: 212121
+repetitions: 1
+phases:
+- name: sybil_model_eval
+  duration_s: 6
+  warmup_s: 0
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S21
+    target_nodes: []
+    config:
+      trials: 2000
+      adv_guard_share: 0.1
+      adv_exit_share: 0.1
+  defence: null
+  traffic: []
+  captures: []
+analysis: []
+measurements:
+- modeled_p_compromise
+- analytic_p_compromise
+- ci_95_low
+- ci_95_high
+limitations:
+- Purely SIMULATED probability model under simplified independent guard/exit selection
+  assumptions.

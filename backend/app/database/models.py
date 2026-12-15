@@ -481,3 +481,179 @@ class DefenceComparisonRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
     __table_args__ = (Index("ix_defence_comparisons_created_at", "created_at"),)
+
+
+class AnalysisJobRecord(Base):
+    """Research Engine analysis job record (Phase 11, TECHNICAL_DESIGN.md §7)."""
+
+    __tablename__ = "analysis_jobs"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    run_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    adversary_profile_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    inputs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    input_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    result_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+    __table_args__ = (Index("ix_analysis_jobs_created_at", "created_at"),)
+
+
+class AnalysisResultRecord(Base):
+    """Immutable Research Engine analysis result with input hashes and inferred provenance."""
+
+    __tablename__ = "analysis_results"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("analysis_jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="inferred")
+    inputs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    input_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    environment: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    limitations: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_analysis_results_created_at", "created_at"),)
+
+
+class ExperimentRecord(Base):
+    """Versioned experiment definition root record (Phase 12, TECHNICAL_DESIGN.md §7)."""
+
+    __tablename__ = "experiments"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    objective: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    catalogue_ref: Mapped[str | None] = mapped_column(String(96), nullable=True, index=True)
+    topology_id: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    topology_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    adversary_profile_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resource_profile: Mapped[str] = mapped_column(String(24), nullable=False, default="lightweight")
+    seed: Mapped[int] = mapped_column(Integer, nullable=False, default=424242)
+    repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft", index=True)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    definition_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_experiments_created_at", "created_at"),)
+
+
+class ExperimentVersionRecord(Base):
+    """Immutable version snapshot of an ExperimentDefinition."""
+
+    __tablename__ = "experiment_versions"
+
+    experiment_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    change_note: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class RunRecord(Base):
+    """Single repetition execution of an immutable ExperimentDefinition version."""
+
+    __tablename__ = "runs"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    experiment_id: Mapped[str] = mapped_column(
+        String(48),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    experiment_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    parent_run_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    repetition: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    total_repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(36), nullable=False, default="queued", index=True)
+    current_phase: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    deployment_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    environment: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    preflight: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    phase_windows: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    artifacts: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    cleanup_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scheduled_for: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_runs_created_at", "created_at"),
+        Index("ix_runs_exp_status", "experiment_id", "status"),
+    )
+
+
+class ExperimentComparisonRecord(Base):
+    """Statistical comparison across 2+ experiment runs (mode='inferred')."""
+
+    __tablename__ = "experiment_comparisons"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    run_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    experiment_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    metrics: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False, default=424242)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="inferred")
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    __table_args__ = (Index("ix_experiment_comparisons_created_at", "created_at"),)
+
+
+class ReportRecord(Base):
+    """Generated PDF/CSV/JSON research report with SHA-256 integrity and PCAP manifest."""
+
+    __tablename__ = "reports"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    run_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    comparison_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    format: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued", index=True)
+    path: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    schema_version: Mapped[str] = mapped_column(String(32), nullable=False, default="1.0.0")
+    sections_included: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    pcap_bundle: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+    __table_args__ = (Index("ix_reports_created_at", "created_at"),)

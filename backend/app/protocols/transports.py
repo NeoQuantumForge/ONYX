@@ -45,8 +45,22 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
     chosen_obfs4 = lyrebird_probe if (lyrebird_probe and lyrebird_probe.found) else obfs4_probe
     obfs4_available = tor_ok and bool(chosen_obfs4 and chosen_obfs4.found)
 
-    webtunnel_probe = capabilities.tools.get("webtunnel")
-    webtunnel_bin_ok = bool(webtunnel_probe and webtunnel_probe.found)
+    webtunnel_probe = (
+        capabilities.tools.get("webtunnel_client")
+        if (capabilities.tools.get("webtunnel_client") and capabilities.tools["webtunnel_client"].found)
+        else capabilities.tools.get("webtunnel")
+    )
+    webtunnel_srv_probe = (
+        capabilities.tools.get("webtunnel_server")
+        if (capabilities.tools.get("webtunnel_server") and capabilities.tools["webtunnel_server"].found)
+        else capabilities.tools.get("webtunnel")
+    )
+    openssl_probe = capabilities.tools.get("openssl")
+    openssl_ok = bool(openssl_probe and openssl_probe.found)
+    webtunnel_bin_ok = bool(
+        webtunnel_probe and webtunnel_probe.found and webtunnel_srv_probe and webtunnel_srv_probe.found
+    )
+    webtunnel_live_ok = tor_ok and openssl_ok and webtunnel_bin_ok
 
     snowflake_probe = capabilities.tools.get("snowflake_client")
     snowflake_bin_ok = bool(snowflake_probe and snowflake_probe.found)
@@ -101,30 +115,39 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
         PluggableTransportSpec(
             id="webtunnel",
             name="WebTunnel (HTTPS WebSocket-like Tunnel)",
-            feasibility="experimental",
-            deployable_in_lab=False,
-            available=False,
-            binary_name="webtunnel",
+            feasibility="full" if webtunnel_live_ok else "experimental",
+            deployable_in_lab=webtunnel_live_ok,
+            available=webtunnel_live_ok,
+            binary_name=webtunnel_probe.binary if webtunnel_probe else "webtunnel",
             binary_path=webtunnel_probe.path if webtunnel_probe else None,
             binary_version=webtunnel_probe.version if webtunnel_probe else None,
             wire_protocol="HTTP/1.1 Upgrade over TLS 1.3 fronting a reverse proxy path",
             server_requirements=[
-                "HTTPS reverse proxy (e.g. nginx) terminating TLS in front of webtunnel-server",
-                "Lab-CA certificate trusted inside the client namespace",
-                "Bridge line containing url=https://<lab-host>/<secret-path>",
+                "ONYX Lab-CA TLS 1.3 fronting reverse proxy (built-in or nginx) "
+                + ("(OpenSSL ready)" if openssl_ok else "(install openssl)"),
+                "Lab-CA certificate trusted inside client namespace via SSL_CERT_FILE",
+                "Bridge line containing lab-scoped url=https://<lab-ip>:<port>/<secret-path>",
             ],
             client_requirements=[
-                "webtunnel client binary"
-                + (" (present on host)" if webtunnel_bin_ok else " (not installed on host)"),
-                "Lab CA trust store configured for client process",
+                "webtunnel client/server binaries"
+                + (
+                    " (present on host)"
+                    if webtunnel_bin_ok
+                    else " (not installed — `sudo apt install webtunnel`)"
+                ),
+                "Lab CA trust store (`SSL_CERT_FILE`) configured for client process",
             ],
             external_requirements_public=[
                 "Public web server with domain name and valid CA-signed TLS certificate"
             ],
             limitations=[
-                "Config-inspection only in Phase 6 (full offline deployment deferred to Phase 13 stretch).",
-                "No latency or throughput claims are reported until an end-to-end lab "
-                "deployment is verified.",
+                "Phase 13 offline Lab-CA PKI and TLS 1.3 fronting proxy are verified.",
+                (
+                    "Live Tor WebTunnel bridge execution is available on this host."
+                    if webtunnel_live_ok
+                    else "Live Tor WebTunnel daemons remain gated until `webtunnel` binaries "
+                    "are installed; no throughput/latency claims are made without live execution."
+                ),
             ],
         ),
         PluggableTransportSpec(

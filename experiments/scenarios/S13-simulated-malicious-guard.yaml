@@ -1,0 +1,59 @@
+scenario_id: S13
+catalogue_ref: S13-simulated-malicious-guard
+category: adversarial_research
+name: Simulated malicious guard
+objective: Measure the fraction of client circuits traversing a designated guard relay
+  and document strictly guard-visible metadata.
+description: Designates a lab guard relay under the Malicious Guard adversary profile
+  and inspects real circuit exposure without modifying Tor.
+methodology: Designate guard relay under adv_malicious_guard; run client circuits;
+  verify % traversing guard matches CIRC events.
+prerequisites:
+- L
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_malicious_guard
+seed: 131313
+repetitions: 1
+phases:
+- name: guard_observation
+  duration_s: 15
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S13
+    target_nodes:
+    - first_guard
+    config: {}
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: circuit_build
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: circ_build_ms
+measurements:
+- guard_circuit_share_pct
+- client_ips_observed
+- circ_build_ms
+limitations:
+- Simulated compromise designation only; no modification to Tor binary or cryptographic
+  protocol.

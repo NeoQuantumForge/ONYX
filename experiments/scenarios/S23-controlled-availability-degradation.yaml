@@ -1,0 +1,80 @@
+scenario_id: S23
+catalogue_ref: S23-controlled-availability-degradation
+category: adversarial_research
+name: Controlled availability degradation
+objective: Measure bounded availability pressure against a lab relay under strict
+  profile caps and automated watchdog termination.
+description: Runs a hard-limited connection/circuit load scenario inside isolated
+  namespaces with live host CPU/RAM watchdog enforcement.
+methodology: Baseline -> bounded load with strict profile cap & watchdog -> verify
+  victim latency and clean termination.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_availability_degrader
+seed: 232323
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: bounded_degradation
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S23
+    target_nodes:
+    - first_guard
+    config:
+      connections: 20
+      rate_per_s: 5.0
+      duration_s: 10
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- victim_ttfb_ms
+- target_cpu_pct
+- target_rss_mib
+- watchdog_tripped
+limitations:
+- Hard-limited lab intensity cannot represent Internet-scale volumetric or cryptographic
+  DoS.

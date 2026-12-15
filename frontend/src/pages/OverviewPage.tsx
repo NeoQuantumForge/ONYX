@@ -8,9 +8,11 @@ import {
   type DataTableColumn,
 } from "../components/ui";
 import { useEventStore } from "../stores/eventStore";
+import { useExperimentStore } from "../stores/experimentStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
+import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type { FeatureCapability, ToolProbe } from "../types/api";
 
@@ -35,6 +37,23 @@ export function OverviewPage() {
   const topologyNodes = useTopologyStore((s) => s.nodes);
   const topologyLinks = useTopologyStore((s) => s.links);
   const topologyVersion = useTopologyStore((s) => s.version);
+
+  const activeDeployment = useTorStore((s) => s.activeDeployment);
+  const circuits = useTorStore((s) => s.circuits);
+  const activeExperimentName = useExperimentStore((s) => s.activeExperimentName);
+
+  const runningTorNodes = activeDeployment
+    ? (activeDeployment.nodes ?? []).filter(
+        (n) => n.status === "running" || n.status === "bootstrapping"
+      ).length
+    : 0;
+  const activeCircuitsCount = circuits.filter(
+    (c) => c.status === "BUILT" || c.status === "EXTENDED"
+  ).length;
+  const labdReady = Boolean(capabilities?.labd_reachable);
+  const liveCapReady = Boolean(capabilities?.features.live_capture?.available);
+  const offlinePcapReady = Boolean(capabilities?.features.offline_pcap_analysis?.available);
+  const activeJobsCount = diagnostics?.jobs.active_jobs ?? 0;
 
   const wsStatus = useUiStore((s) => s.wsStatus);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
@@ -168,7 +187,7 @@ export function OverviewPage() {
         />
       </div>
 
-      {/* Topology status + honest Phase-gated infrastructure & network metrics row */}
+      {/* Live infrastructure, emulation, capture, and experiment readiness row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         <MetricTile
           label="Topology Nodes"
@@ -186,22 +205,72 @@ export function OverviewPage() {
           mode="real"
           accent={activeTopologyName ? "cyan" : "default"}
         />
-        {[
-          { label: "Tor Processes", phase: "Phase 6", source: "tor.control:status" },
-          { label: "Active Circuits", phase: "Phase 6", source: "tor.control:CIRC" },
-          { label: "RTT / Loss", phase: "Phase 7", source: "probe:tcp_rtt" },
-          { label: "Live Captures", phase: "Phase 8", source: "labd.cap:dumpcap" },
-          { label: "Attack / Defence", phase: "Phase 9–10", source: "experiments:phase" },
-        ].map((item) => (
-          <MetricTile
-            key={item.label}
-            label={item.label}
-            value={null}
-            subtitle={item.source}
-            source={item.source}
-            gatedPhase={item.phase}
-          />
-        ))}
+        <MetricTile
+          label="Tor Processes"
+          value={activeDeployment ? `${runningTorNodes} running` : "Idle"}
+          subtitle={
+            activeDeployment
+              ? `${activeDeployment.tor_backend} · ${activeDeployment.status}`
+              : "No active deployment"
+          }
+          source="tor.control:status"
+          mode="real"
+          accent={runningTorNodes > 0 ? "emerald" : "default"}
+        />
+        <MetricTile
+          label="Active Circuits"
+          value={activeDeployment ? `${activeCircuitsCount} built` : "—"}
+          subtitle={
+            activeDeployment
+              ? `${circuits.length} total observed`
+              : "Deploy Tor network to observe"
+          }
+          source="tor.control:CIRC"
+          mode="real"
+          accent={activeCircuitsCount > 0 ? "cyan" : "default"}
+        />
+        <MetricTile
+          label="Kernel Emulation"
+          value={capabilities ? (labdReady ? "READY" : "UNAVAILABLE") : null}
+          subtitle={labdReady ? "onyx-labd tc/netem/nft active" : "Start onyx-labd for netem"}
+          source="api:/system/capabilities"
+          mode="real"
+          accent={labdReady ? "emerald" : "amber"}
+        />
+        <MetricTile
+          label="Packet Intelligence"
+          value={
+            capabilities
+              ? liveCapReady
+                ? "LIVE + PCAP"
+                : offlinePcapReady
+                  ? "OFFLINE PCAP"
+                  : "UNAVAILABLE"
+              : null
+          }
+          subtitle={
+            liveCapReady
+              ? "dumpcap + TShark ready"
+              : offlinePcapReady
+                ? "TShark offline import ready"
+                : "Install TShark"
+          }
+          source="labd.cap:dumpcap"
+          mode="real"
+          accent={liveCapReady ? "emerald" : offlinePcapReady ? "cyan" : "amber"}
+        />
+        <MetricTile
+          label="Experiments & Jobs"
+          value={activeExperimentName ? "ACTIVE" : `${activeJobsCount} active`}
+          subtitle={
+            activeExperimentName
+              ? activeExperimentName
+              : `${diagnostics?.event_bus.stored_events ?? events.length} recorded events`
+          }
+          source="api:/system/diagnostics"
+          mode="real"
+          accent={activeJobsCount > 0 || activeExperimentName ? "cyan" : "default"}
+        />
       </div>
 
       {/* Live Recharts telemetry panels fed by 2 s WebSocket psutil metrics */}

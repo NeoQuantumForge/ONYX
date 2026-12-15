@@ -13,6 +13,8 @@ from app.api.schemas import (
     TransportCatalogueResponse,
     ValidateBridgeLineRequest,
     ValidateTorOptionsRequest,
+    WebTunnelPlanRequest,
+    WebTunnelPlanResponse,
 )
 from app.core.permissions import require_operator
 from app.infrastructure.capabilities import inspect_capabilities
@@ -23,6 +25,7 @@ from app.protocols.validation import (
     validate_bridge_line,
     validate_tor_options,
 )
+from app.protocols.webtunnel import build_webtunnel_offline_plan
 
 router = APIRouter(prefix="/protocols", tags=["protocols"])
 
@@ -86,3 +89,28 @@ async def audit_torrc_endpoint(
         lab_cidr=body.lab_cidr or settings.lab_cidr,
         isolation_level="process_only",
     )
+
+
+@router.post("/webtunnel/plan", response_model=WebTunnelPlanResponse)
+async def plan_webtunnel_offline(
+    body: WebTunnelPlanRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> WebTunnelPlanResponse:
+    """Provision/verify ONYX Lab-CA PKI and build an offline WebTunnel deployment plan."""
+    _ = actor
+    settings = request.app.state.settings
+    caps = inspect_capabilities(settings)
+    plan = build_webtunnel_offline_plan(
+        runtime_dir=settings.resolved_runtime_dir,
+        capabilities=caps,
+        bridge_ip=body.bridge_ip,
+        https_port=body.https_port,
+        backend_port=body.backend_port,
+        fingerprint=body.fingerprint,
+        secret_path=body.secret_path,
+        lab_cidr=body.lab_cidr or settings.lab_cidr,
+        provision_pki=body.provision_pki,
+    )
+    seq = await request.app.state.bus.latest_seq()
+    return WebTunnelPlanResponse(**plan.model_dump(), as_of_seq=seq)

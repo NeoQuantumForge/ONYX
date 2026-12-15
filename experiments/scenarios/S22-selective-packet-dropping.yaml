@@ -1,0 +1,77 @@
+scenario_id: S22
+catalogue_ref: S22-selective-packet-dropping
+category: adversarial_research
+name: Selective packet dropping
+objective: Measure circuit and stream failure increases when an adversary relay selectively
+  drops p% of packets at the kernel level.
+description: Applies reversible selective drop rules on a designated relay under adv_selective_dropper
+  and compares failure metrics against baseline.
+methodology: Baseline -> activate selective drop (p=10%) on target relay -> compare
+  stream/probe failure rate statistically -> deactivate.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_selective_dropper
+seed: 222222
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+- name: selective_drop_attack
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S22
+    target_nodes:
+    - first_middle
+    config:
+      drop_pct: 10.0
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- stream_failure_rate_pct
+- ttfb_ms
+- tcp_retransmissions
+limitations:
+- Kernel-level packet drop operates on IP/TCP packets rather than decrypted Tor relay
+  cells.

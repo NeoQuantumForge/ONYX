@@ -13,7 +13,9 @@ from typing import Any
 from labd.ops.common import LabOpError, LabRuntimeState, run_cmd
 from labd.ops.tc import op_tc_apply, op_tc_clear
 from labd.schemas import (
+    FwClearCountryDpiParams,
     FwClearSelectiveDropParams,
+    FwCountryDpiParams,
     FwHealPartitionParams,
     FwIsolateNodeParams,
     FwIsolationStatsParams,
@@ -608,4 +610,257 @@ def op_fw_isolation_stats(state: LabRuntimeState, params: FwIsolationStatsParams
         "matched_rules": matched_rules,
         "dropped_packets": packets,
         "dropped_bytes": byte_count,
+    }
+
+
+def _ensure_inet_dpi_chains(
+    state: LabRuntimeState,
+    ns: str,
+    deployment_id: str,
+) -> None:
+    prefix = state.nsenter_prefix(ns)
+    nft = state.binary_path("nft")
+    if run_cmd([*prefix, nft, "list", "table", "inet", "onyx"], check=False).returncode != 0:
+        run_cmd([*prefix, nft, "add", "table", "inet", "onyx"])
+        state.journal.record(
+            kind="fw_table",
+            resource_id=f"{ns}:inet:onyx",
+            deployment_id=deployment_id,
+            action="create",
+            metadata={"ns": ns, "family": "inet", "table": "onyx"},
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "dpi_out"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "dpi_out",
+                "{ type filter hook output priority -15 ; policy accept ; }",
+            ]
+        )
+    if run_cmd([*prefix, nft, "list", "chain", "inet", "onyx", "dpi_in"], check=False).returncode != 0:
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "chain",
+                "inet",
+                "onyx",
+                "dpi_in",
+                "{ type filter hook input priority -15 ; policy accept ; }",
+            ]
+        )
+
+
+def op_fw_clear_country_dpi(
+    state: LabRuntimeState,
+    params: FwClearCountryDpiParams,
+) -> dict[str, Any]:
+    """Remove all countrywide National Firewall / DPI rules tagged `dpi:<CC>` from `inet onyx`."""
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    marker = f'comment "dpi:{params.country_code}"'
+    removed = 0
+    for chain in ("dpi_out", "dpi_in"):
+        listing = run_cmd([*prefix, nft, "-a", "list", "chain", "inet", "onyx", chain], check=False)
+        if listing.returncode != 0:
+            continue
+        for line in listing.stdout.splitlines():
+            if marker not in line:
+                continue
+            m = re.search(r"# handle (\d+)", line)
+            if not m:
+                continue
+            handle = m.group(1)
+            del_res = run_cmd(
+                [*prefix, nft, "delete", "rule", "inet", "onyx", chain, "handle", handle],
+                check=False,
+            )
+            if del_res.returncode == 0:
+                removed += 1
+
+    dep_id = state.ns_deployments.get(params.ns, "unknown")
+    state.journal.record(
+        kind="fw_country_dpi",
+        resource_id=f"{params.ns}:{params.country_code}",
+        deployment_id=dep_id,
+        action="delete",
+        metadata={"ns": params.ns, "country_code": params.country_code, "removed": removed},
+    )
+    return {
+        "ns": params.ns,
+        "country_code": params.country_code,
+        "rules_removed": removed,
+        "cleared": True,
+    }
+
+
+def op_fw_apply_country_dpi(
+    state: LabRuntimeState,
+    params: FwCountryDpiParams,
+) -> dict[str, Any]:
+    """Enforce per-country National Firewall / DPI rules inside an ONYX namespace (`inet onyx`)."""
+    # Clear existing DPI rules for this country first for idempotency
+    op_fw_clear_country_dpi(
+        state,
+        FwClearCountryDpiParams(ns=params.ns, country_code=params.country_code),
+    )
+
+    if params.mode == "off":
+        return {
+            "ns": params.ns,
+            "country_code": params.country_code,
+            "mode": "off",
+            "bypass_method": params.bypass_method,
+            "rules_added": 0,
+            "effective_blocked": False,
+        }
+
+    # Satellite bridge bypasses terrestrial national IXP firewalls entirely
+    if params.bypass_method == "satellite_bridge":
+        state.journal.record(
+            kind="fw_country_dpi",
+            resource_id=f"{params.ns}:{params.country_code}",
+            deployment_id=params.deployment_id,
+            action="create",
+            metadata={
+                "ns": params.ns,
+                "country_code": params.country_code,
+                "mode": params.mode,
+                "bypass_method": params.bypass_method,
+                "effective_blocked": False,
+            },
+        )
+        return {
+            "ns": params.ns,
+            "country_code": params.country_code,
+            "mode": params.mode,
+            "bypass_method": params.bypass_method,
+            "rules_added": 0,
+            "effective_blocked": False,
+        }
+
+    _ensure_inet_dpi_chains(state, params.ns, params.deployment_id)
+    prefix = state.nsenter_prefix(params.ns)
+    nft = state.binary_path("nft")
+    comment_tag = f"dpi:{params.country_code}"
+    rules_added = 0
+
+    if params.mode == "full_blackout":
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "rule",
+                "inet",
+                "onyx",
+                "dpi_out",
+                "oifname",
+                '"eth0"',
+                "counter",
+                "drop",
+                "comment",
+                f'"{comment_tag}"',
+            ]
+        )
+        run_cmd(
+            [
+                *prefix,
+                nft,
+                "add",
+                "rule",
+                "inet",
+                "onyx",
+                "dpi_in",
+                "iifname",
+                '"eth0"',
+                "counter",
+                "drop",
+                "comment",
+                f'"{comment_tag}"',
+            ]
+        )
+        rules_added += 2
+        effective_blocked = True
+    else:
+        # If WebTunnel HTTPS bypass is active, accept TLS 1.3 HTTPS fronting ports before DPI drops
+        if params.bypass_method == "webtunnel":
+            for port in sorted({443, params.webtunnel_port}):
+                run_cmd(
+                    [
+                        *prefix,
+                        nft,
+                        "add",
+                        "rule",
+                        "inet",
+                        "onyx",
+                        "dpi_out",
+                        "oifname",
+                        '"eth0"',
+                        "tcp",
+                        "dport",
+                        str(port),
+                        "counter",
+                        "accept",
+                        "comment",
+                        f'"{comment_tag}"',
+                    ]
+                )
+                rules_added += 1
+
+        # Block standard Tor ORPort/DirPort ranges used by lab daemons
+        port_ranges = ["5000-7999", "9000-9199"]
+        if params.mode == "active_probing_obfs4_block":
+            port_ranges.append("9200-9599")
+        for prange in port_ranges:
+            run_cmd(
+                [
+                    *prefix,
+                    nft,
+                    "add",
+                    "rule",
+                    "inet",
+                    "onyx",
+                    "dpi_out",
+                    "oifname",
+                    '"eth0"',
+                    "tcp",
+                    "dport",
+                    prange,
+                    "counter",
+                    "drop",
+                    "comment",
+                    f'"{comment_tag}"',
+                ]
+            )
+            rules_added += 1
+        effective_blocked = params.bypass_method != "webtunnel"
+
+    state.journal.record(
+        kind="fw_country_dpi",
+        resource_id=f"{params.ns}:{params.country_code}",
+        deployment_id=params.deployment_id,
+        action="create",
+        metadata={
+            "ns": params.ns,
+            "country_code": params.country_code,
+            "mode": params.mode,
+            "bypass_method": params.bypass_method,
+            "rules_added": rules_added,
+            "effective_blocked": effective_blocked,
+        },
+    )
+    return {
+        "ns": params.ns,
+        "country_code": params.country_code,
+        "mode": params.mode,
+        "bypass_method": params.bypass_method,
+        "rules_added": rules_added,
+        "effective_blocked": effective_blocked,
     }

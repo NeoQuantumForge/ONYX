@@ -1,0 +1,54 @@
+scenario_id: S15
+catalogue_ref: S15-simulated-malicious-exit
+category: adversarial_research
+name: Simulated malicious exit
+objective: Contrast plaintext HTTP versus TLS-encrypted HTTPS visibility at an exit
+  relay egress vantage.
+description: Designates an exit relay under adv_malicious_exit while sending lab HTTP
+  traffic to confirm exit visibility boundaries.
+methodology: Designate exit relay; capture at exit egress; quantify plaintext vs TLS
+  share to lab destinations only.
+prerequisites:
+- L
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_malicious_exit
+seed: 151515
+repetitions: 1
+phases:
+- name: exit_egress_observation
+  duration_s: 15
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S15
+    target_nodes:
+    - first_exit
+    config: {}
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis: []
+measurements:
+- exit_circuit_share_pct
+- plaintext_http_share_pct
+limitations:
+- Lab destinations only; HTTPS payload content is never decrypted or visible.

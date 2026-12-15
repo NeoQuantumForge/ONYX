@@ -1,20 +1,23 @@
 import { useEffect } from "react";
 import { AppShell } from "./components/AppShell";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NAV_SECTIONS } from "./components/navigation";
 import { AdversaryConsolePage } from "./pages/AdversaryConsolePage";
 import { AttackLaboratoryPage } from "./pages/AttackLaboratoryPage";
 import { CircuitExplorerPage } from "./pages/CircuitExplorerPage";
 import { DefenceLaboratoryPage } from "./pages/DefenceLaboratoryPage";
 import { EventTimelinePage } from "./pages/EventTimelinePage";
+import { ExperimentBuilderPage } from "./pages/ExperimentBuilderPage";
 import { GlobeModePage } from "./pages/GlobeModePage";
 import { NetworkArchitectPage } from "./pages/NetworkArchitectPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PacketIntelligencePage } from "./pages/PacketIntelligencePage";
 import { PerformanceLaboratoryPage } from "./pages/PerformanceLaboratoryPage";
-import { PhaseGatePage } from "./pages/PhaseGatePage";
 import { ProtocolLaboratoryPage } from "./pages/ProtocolLaboratoryPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TorInfrastructurePage } from "./pages/TorInfrastructurePage";
+import { TrafficResearchPage } from "./pages/TrafficResearchPage";
 import { TunnelObservatoryPage } from "./pages/TunnelObservatoryPage";
 import { getSharedWsClient } from "./services/ws";
 import { useSystemStore } from "./stores/systemStore";
@@ -25,7 +28,6 @@ import { useUiStore } from "./stores/uiStore";
 export function App() {
   const activeSection = useUiStore((s) => s.activeSection);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
-  const capabilities = useSystemStore((s) => s.capabilities);
   const loadFullSnapshot = useSystemStore((s) => s.loadFullSnapshot);
   const loadTopologyList = useTopologyStore((s) => s.loadTopologyList);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
@@ -54,27 +56,27 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [setActiveSection]);
 
-  const currentMeta = NAV_SECTIONS.find((s) => s.id === activeSection) ?? NAV_SECTIONS[0];
-
   return (
     <AppShell onReconnectNow={() => getSharedWsClient().reconnectNow()}>
-      {activeSection === "overview" && <OverviewPage />}
-      {activeSection === "network-architect" && <NetworkArchitectPage />}
-      {activeSection === "globe-mode" && <GlobeModePage />}
-      {activeSection === "tor-infrastructure" && <TorInfrastructurePage />}
-      {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
-      {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
-      {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
-      {activeSection === "attack-laboratory" && <AttackLaboratoryPage />}
-      {activeSection === "defence-laboratory" && <DefenceLaboratoryPage />}
-      {activeSection === "adversary-console" && <AdversaryConsolePage />}
-      {activeSection === "packet-intelligence" && <PacketIntelligencePage />}
-      {activeSection === "performance-laboratory" && <PerformanceLaboratoryPage />}
-      {activeSection === "event-timeline" && <EventTimelinePage />}
-      {activeSection === "settings" && <SettingsPage />}
-      {!currentMeta.implemented && (
-        <PhaseGatePage section={currentMeta} capabilities={capabilities} />
-      )}
+      <ErrorBoundary resetKey={activeSection}>
+        {activeSection === "overview" && <OverviewPage />}
+        {activeSection === "network-architect" && <NetworkArchitectPage />}
+        {activeSection === "globe-mode" && <GlobeModePage />}
+        {activeSection === "tor-infrastructure" && <TorInfrastructurePage />}
+        {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
+        {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}
+        {activeSection === "tunnel-observatory" && <TunnelObservatoryPage />}
+        {activeSection === "attack-laboratory" && <AttackLaboratoryPage />}
+        {activeSection === "defence-laboratory" && <DefenceLaboratoryPage />}
+        {activeSection === "adversary-console" && <AdversaryConsolePage />}
+        {activeSection === "packet-intelligence" && <PacketIntelligencePage />}
+        {activeSection === "traffic-research" && <TrafficResearchPage />}
+        {activeSection === "performance-laboratory" && <PerformanceLaboratoryPage />}
+        {activeSection === "experiment-builder" && <ExperimentBuilderPage />}
+        {activeSection === "event-timeline" && <EventTimelinePage />}
+        {activeSection === "reports" && <ReportsPage />}
+        {activeSection === "settings" && <SettingsPage />}
+      </ErrorBoundary>
     </AppShell>
   );
 }

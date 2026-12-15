@@ -1,0 +1,120 @@
+scenario_id: S06
+catalogue_ref: S06-high-latency
+category: network_conditions
+name: High latency
+objective: Quantify how kernel netem egress delay affects measured RTT, TTFB, and
+  Tor circuit build latency relative to clean baseline and post-restore phases.
+description: Executes a 3-phase baseline -> +100 ms netem delay -> restore experiment
+  inside routed Linux network namespaces.
+methodology: Baseline -> apply netem delay on client uplink -> restore to clean baseline
+  while running active RTT and Tor probes.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 60606
+repetitions: 2
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 6
+    clients: 1
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 3
+    clients: 1
+  captures: []
+- name: high_latency_100ms
+  duration_s: 8
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 100.0
+      jitter_ms: 0.0
+      jitter_distribution: normal
+      loss_pct: 0.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: null
+      direction: both
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 6
+    clients: 1
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 3
+    clients: 1
+  captures: []
+- name: restore
+  duration_s: 6
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: rtt_ms
+measurements:
+- rtt_ms
+- ttfb_ms
+- circ_build_ms
+limitations:
+- Kernel netem delay is applied per-egress interface; symmetric configuration splits
+  delay across both ends.
+- Synthetic netem queueing does not replicate wide-area BGP routing dynamics.

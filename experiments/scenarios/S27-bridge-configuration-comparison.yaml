@@ -1,0 +1,62 @@
+scenario_id: S27
+catalogue_ref: S27-bridge-configuration-comparison
+category: defensive_research
+name: Bridge configuration comparison
+objective: Compare bootstrap time, throughput, and packet-size/timing signatures between
+  direct/plain bridge and obfs4 pluggable transport under identical conditions.
+description: Evaluates offline bridge and obfs4 transport performance and overhead
+  in a controlled lab topology.
+methodology: Run identical client probes over bridge/PT configuration; record bootstrap
+  latency, goodput, and capture size/timing signatures.
+prerequisites:
+- N
+- C
+- PT
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 272727
+repetitions: 1
+phases:
+- name: bridge_pt_observation
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures:
+  - vantage: client_uplink
+    nodes:
+    - first_client
+    bpf_filter: ''
+    snaplen: 256
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- bootstrap_ms
+- goodput_bps
+- ttfb_ms
+- tls_record_len_bytes
+limitations:
+- Offline private lab; transport obfuscation does not imply resistance against active
+  probing or traffic analysis.

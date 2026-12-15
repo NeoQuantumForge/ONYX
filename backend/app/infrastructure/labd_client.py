@@ -333,6 +333,34 @@ class LabdClient:
             timeout_s=5.0,
         )
 
+    async def fw_apply_country_dpi(
+        self,
+        *,
+        deployment_id: str,
+        ns: str,
+        country_code: str,
+        mode: str,
+        bypass_method: str = "none",
+        webtunnel_port: int = 8443,
+    ) -> dict[str, Any]:
+        return await self.call(
+            "fw.apply_country_dpi",
+            {
+                "deployment_id": deployment_id,
+                "ns": ns,
+                "country_code": country_code,
+                "mode": mode,
+                "bypass_method": bypass_method,
+                "webtunnel_port": webtunnel_port,
+            },
+        )
+
+    async def fw_clear_country_dpi(self, ns: str, country_code: str) -> dict[str, Any]:
+        return await self.call(
+            "fw.clear_country_dpi",
+            {"ns": ns, "country_code": country_code},
+        )
+
     async def proc_tor_keygen(
         self,
         *,

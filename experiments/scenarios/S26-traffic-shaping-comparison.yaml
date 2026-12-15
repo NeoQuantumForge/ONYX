@@ -1,0 +1,79 @@
+scenario_id: S26
+catalogue_ref: S26-traffic-shaping-comparison
+category: defensive_research
+name: Traffic shaping comparison
+objective: Measure throughput cost and timing-feature perturbation when applying kernel
+  tbf uplink smoothing on a Tor client.
+description: Applies reversible kernel uplink shaping and evaluates timing distributions
+  and throughput delta relative to baseline.
+methodology: Baseline -> activate uplink_shaping defence -> measure throughput cost
+  and IAT shift -> deactivate.
+prerequisites:
+- N
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 262626
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 32768
+    probe_count: 3
+    clients: 1
+  captures: []
+- name: uplink_shaping
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence:
+    kind: uplink_shaping
+    target_nodes:
+    - first_client
+    config:
+      rate_kbit: 1000
+    hypothesis: Kernel tbf shaping smooths burst spikes at the cost of reduced peak
+      goodput.
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 32768
+    probe_count: 3
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: goodput_bps
+measurements:
+- goodput_bps
+- iat_ms
+- ttfb_ms
+limitations:
+- Shaping operates in the Linux kernel qdisc layer outside Tor's cell scheduler.

@@ -1,0 +1,56 @@
+scenario_id: S16
+catalogue_ref: S16-multiple-relay-adversary
+category: adversarial_research
+name: Multiple-relay adversary
+objective: Measure the fraction of client circuits where both entry guard and exit
+  relay are simultaneously controlled by a multi-relay adversary.
+description: Designates guard and exit relays under adv_multi_relay_guard_exit and
+  tracks dual-end circuit compromise rate.
+methodology: Designate guard + exit relays; build circuits; compute dual-end exposure
+  fraction and time-to-first exposure.
+prerequisites:
+- L
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_multi_relay_guard_exit
+seed: 161616
+repetitions: 1
+phases:
+- name: dual_end_observation
+  duration_s: 15
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S16
+    target_nodes:
+    - first_guard
+    - first_exit
+    config: {}
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: circuit_build
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 6
+    clients: 1
+  captures: []
+analysis: []
+measurements:
+- dual_end_compromise_pct
+- time_to_first_exposure_s
+limitations:
+- Lab relay consensus weights are uniform and not representative of public Tor guard/exit
+  bandwidth shares.

@@ -104,6 +104,8 @@ class TrafficService:
         source_node_id: str,
         target_node_id: str | None,
         link_id: str | None = None,
+        run_id: str | None = None,
+        phase: str | None = None,
     ) -> list[dict[str, Any]]:
         emulated = bool(state.active_conditions or state.active_partitions)
         now = datetime.now(UTC)
@@ -153,6 +155,8 @@ class TrafficService:
                     method=f"probe:{kind}",
                     conditions_emulated=emulated,
                     deployment_id=state.deployment_id,
+                    run_id=run_id,
+                    phase=phase,
                     subject=subj,
                     ts=now,
                     mono_ns=mono_ns,
@@ -194,6 +198,8 @@ class TrafficService:
         download_bytes: int = 524_288,
         http_path: str = "/",
         deployment_id: str | None = None,
+        run_id: str | None = None,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         state = self.tor_manager.get_active(deployment_id)
         if state is None:
@@ -312,6 +318,8 @@ class TrafficService:
             source_node_id=source_node_id,
             target_node_id=resolved_target_id,
             link_id=matched_link,
+            run_id=run_id,
+            phase=phase,
         )
         as_of_seq = await self.bus.latest_seq()
         return {

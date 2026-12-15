@@ -1,0 +1,68 @@
+scenario_id: S17
+catalogue_ref: S17-traffic-correlation
+category: adversarial_research
+name: Traffic correlation
+objective: Quantify how accurately binned volume series at entry and exit vantages
+  correlate ground-truth Tor flows, including base-rate precision.
+description: Captures synchronized client_uplink and server_uplink PCAPNG traces during
+  Tor HTTP bursts and executes the Phase 11 correlation suite.
+methodology: Capture entry and exit uplinks during Tor bursts; evaluate Pearson, Spearman,
+  and normalized cross-correlation with ROC/AUC and base-rate precision.
+prerequisites:
+- N
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_multi_relay_guard_exit
+seed: 171717
+repetitions: 1
+phases:
+- name: correlation_capture
+  duration_s: 18
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bursty
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 16384
+    probe_count: 5
+    clients: 1
+  captures:
+  - vantage: client_uplink
+    nodes:
+    - first_client
+    bpf_filter: ''
+    snaplen: 256
+  - vantage: server_uplink
+    nodes:
+    - first_server
+    bpf_filter: ''
+    snaplen: 256
+analysis:
+- kind: correlation
+  params:
+    bin_ms: 100
+    lag_window_ms: 2000
+measurements:
+- pearson_r
+- spearman_rho
+- xcorr_r
+- top1_accuracy
+- roc_auc
+limitations:
+- Single-host synchronized clocks, tiny flow concurrency, and synthetic burst patterns
+  overstate real-world correlation feasibility.

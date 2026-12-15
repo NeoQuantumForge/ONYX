@@ -194,10 +194,10 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("includes all 17 specification navigation sections with 4 honestly gated", () => {
+  it("includes all 17 specification navigation sections with all 17 unlocked in Phase 12", () => {
     expect(NAV_SECTIONS).toHaveLength(17);
-    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(14);
-    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(3);
+    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(17);
+    expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(0);
   });
 
   it("renders provenance badges with REAL, SIM, INFERRED, and emulated marker", () => {
@@ -222,9 +222,10 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     expect(screen.getAllByText("14.3%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("12 daemons")).toBeInTheDocument();
     expect(screen.getAllByText("None loaded").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("— (Phase 6)")).toHaveLength(2);
-    expect(screen.getByText("— (Phase 7)")).toBeInTheDocument();
-    expect(screen.getByText("— (Phase 8)")).toBeInTheDocument();
+    expect(screen.getByText("Idle")).toBeInTheDocument();
+    expect(screen.getByText("Kernel Emulation")).toBeInTheDocument();
+    expect(screen.getAllByText("Packet Intelligence").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Experiments & Jobs")).toBeInTheDocument();
 
     // Hover source attribution present on telemetry tiles (CPU and RAM both come from monitor:psutil)
     const psutilTiles = screen.getAllByTitle("Source: monitor:psutil");

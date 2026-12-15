@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   ChevronDown,
   ChevronUp,
+  Info,
   KeyRound,
   PanelRight,
   Radio,
@@ -63,6 +64,7 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const [tokenInput, setTokenInput] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [panicPending, setPanicPending] = useState(false);
+  const [provenanceModalOpen, setProvenanceModalOpen] = useState(false);
 
   const latestEvent = events[events.length - 1];
   const drawerEvents = events.slice(-25).reverse();
@@ -151,6 +153,16 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
           <div className="hidden rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs uppercase text-slate-300 md:block">
             Profile: <span className="text-cyan-300">{health?.active_profile ?? "—"}</span>
           </div>
+
+          <button
+            type="button"
+            aria-label="About ONYX data provenance"
+            onClick={() => setProvenanceModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:bg-onyx-surface"
+          >
+            <Info className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="hidden xl:inline">Data Scope</span>
+          </button>
 
           <button
             type="button"
@@ -363,6 +375,69 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
           <div className="hidden shrink-0 sm:block">Localhost Laboratory Isolation Active</div>
         </footer>
       </div>
+
+      {/* About this data / Provenance classification modal (PROJECT_OVERVIEW.md §4) */}
+      {provenanceModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="About ONYX Data Provenance"
+            className="w-full max-w-2xl rounded-lg border border-onyx-border bg-onyx-panel p-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-onyx-border pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  About This Data — Provenance &amp; Laboratory Isolation Scope
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Every ONYX panel, API payload, event, and report section declares its exact data origin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProvenanceModalOpen(false)}
+                className="rounded border border-slate-700 px-2.5 py-1 font-mono text-xs text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5 text-xs">
+              <div className="flex items-start gap-3 rounded border border-onyx-border bg-onyx-bg p-2.5">
+                <ProvenanceBadge mode="real" />
+                <div className="text-slate-300">
+                  <strong className="text-slate-100">Real Infrastructure &amp; Kernel Telemetry:</strong>{" "}
+                  Private TestingTorNetwork daemons, Stem/ControlSocket circuits &amp; streams,
+                  v3 onion services, Linux namespaces, tc/netem/tbf, nftables partitions, active
+                  probes, and dumpcap/tcpdump packet captures.
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded border border-onyx-border bg-onyx-bg p-2.5">
+                <ProvenanceBadge mode="simulated" />
+                <div className="text-slate-300">
+                  <strong className="text-slate-100">Simulated Models &amp; Adversary Intent:</strong>{" "}
+                  Seeded Monte-Carlo Sybil &amp; guard-exposure models, simulated topology nodes,
+                  illustrative globe coordinates, and simulated relay compromise designations.
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded border border-onyx-border bg-onyx-bg p-2.5">
+                <ProvenanceBadge mode="inferred" />
+                <div className="text-slate-300">
+                  <strong className="text-slate-100">Inferred Analysis Outputs:</strong>{" "}
+                  Flow correlation scores, website fingerprinting predictions (evaluated with
+                  strict session-disjoint splits &amp; chance baselines), anomaly detectors,
+                  approximate Tor cell counts, and client-service rendezvous joins.
+                </div>
+              </div>
+              <div className="rounded border border-amber-700/50 bg-amber-950/30 p-2.5 text-[11px] text-amber-200">
+                <strong>Ethical &amp; Scientific Boundary:</strong> All results describe this local
+                isolated laboratory only. ONYX never connects to the public Tor network, never
+                decrypts TLS/Tor payloads, and never implies real-world deanonymization.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bootstrap token exchange modal */}
       {authModalOpen && (

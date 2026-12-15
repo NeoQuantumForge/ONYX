@@ -50,6 +50,19 @@ import type {
   EmulationStateResponse,
   EnvironmentSnapshot,
   EventsListResponse,
+  GeoActionResponse,
+  GeoBuildTopologyRequest,
+  GeoCableToggleRequest,
+  GeoCensorshipBypassRequest,
+  GeoCensorshipRequest,
+  GeoCommandClearRequest,
+  GeoCommandRequest,
+  GeoConfluxEnableRequest,
+  GeoCountriesListResponse,
+  GeoNodeTransportRequest,
+  GeoPinNodeCountryRequest,
+  GeoSatelliteToggleRequest,
+  GeoStateResponse,
   HealthResponse,
   InterfaceCountersResponse,
   LabdSelfTestResponse,
@@ -78,6 +91,7 @@ import type {
   SybilModelResponse,
   SybilMonteCarloRequest,
   TokenExchangeResponse,
+  TokenRotateResponse,
   TopologyCreateRequest,
   TopologyDeleteResponse,
   TopologyImportResponse,
@@ -104,6 +118,41 @@ import type {
   TunnelObservatoryResponse,
   VisibilityCheckRequest,
   VisibilityCheckResponse,
+  WebTunnelPlanRequest,
+  WebTunnelPlanResponse,
+  AnalysisDatasetsResponse,
+  AnalysisJobCreateRequest,
+  AnalysisJobListResponse,
+  AnalysisJobResponse,
+  AnalysisReproduceResponse,
+  AnalysisResultListResponse,
+  AnalysisResultResponse,
+  CatalogueScenarioListResponse,
+  CatalogueScenarioResponse,
+  ExperimentCreateRequest,
+  ExperimentDuplicateRequest,
+  ExperimentFromTemplateRequest,
+  ExperimentImportRequest,
+  ExperimentListResponse,
+  ExperimentResponse,
+  ExperimentUpdateRequest,
+  ExperimentValidationResponse,
+  ExperimentVersionListResponse,
+  ExperimentVersionResponse,
+  ReportCreateRequest,
+  ReportListResponse,
+  ReportResponse,
+  RunBatchStartResponse,
+  RunComparisonCreateRequest,
+  RunComparisonListResponse,
+  RunComparisonResponse,
+  RunEventsResponse,
+  RunListResponse,
+  RunMeasurementsResponse,
+  RunPlaybackResponse,
+  RunRerunRequest,
+  RunResponse,
+  RunStartRequest,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
@@ -200,6 +249,13 @@ export const onyxApi = {
     });
     setCsrfToken(res.csrf_token);
     return onyxApi.getAuthStatus();
+  },
+  rotateBootstrapToken: async (): Promise<TokenRotateResponse> => {
+    const res = await requestJson<TokenRotateResponse>("/auth/rotate", {
+      method: "POST",
+    });
+    setCsrfToken(res.csrf_token);
+    return res;
   },
   logout: async (): Promise<LogoutResponse> => {
     const res = await requestJson<LogoutResponse>("/auth/logout", { method: "POST" });
@@ -439,6 +495,11 @@ export const onyxApi = {
     requestJson<TorrcAuditReport>("/protocols/audit-torrc", {
       method: "POST",
       body: JSON.stringify({ torrc, lab_cidr: labCidr ?? null }),
+    }),
+  planWebTunnelOffline: (body: WebTunnelPlanRequest) =>
+    requestJson<WebTunnelPlanResponse>("/protocols/webtunnel/plan", {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   // --- Phase 7: Preflight, labd, Emulation, Traffic Probes, Generators & Measurements ---
@@ -742,4 +803,273 @@ export const onyxApi = {
     requestJson<DefenceComparisonResponse>(
       `/defences/comparisons/${encodeURIComponent(comparisonId)}`
     ),
+
+  // Phase 11: Research Engine & Traffic Research
+  listResearchDatasets: () => requestJson<AnalysisDatasetsResponse>("/analysis/datasets"),
+  submitAnalysisJob: (payload: AnalysisJobCreateRequest, wait = false) =>
+    requestJson<AnalysisJobResponse>(`/analysis/jobs${wait ? "?wait=true" : ""}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listAnalysisJobs: (params?: { kind?: string; status?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.kind) qs.set("kind", params.kind);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<AnalysisJobListResponse>(`/analysis/jobs${suffix}`);
+  },
+  getAnalysisJob: (jobId: string) =>
+    requestJson<AnalysisJobResponse>(`/analysis/jobs/${encodeURIComponent(jobId)}`),
+  listAnalysisResults: (params?: { kind?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.kind) qs.set("kind", params.kind);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<AnalysisResultListResponse>(`/analysis/results${suffix}`);
+  },
+  getAnalysisResult: (resultId: string) =>
+    requestJson<AnalysisResultResponse>(`/analysis/results/${encodeURIComponent(resultId)}`),
+  reproduceAnalysisResult: (resultId: string) =>
+    requestJson<AnalysisReproduceResponse>(
+      `/analysis/results/${encodeURIComponent(resultId)}/reproduce`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+
+  // Phase 12: Experiment Management, Catalogue S01-S30, Runs, Playback, Comparisons & Reports
+  listCatalogueScenarios: (category?: string) => {
+    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+    return requestJson<CatalogueScenarioListResponse>(`/catalogue/scenarios${qs}`);
+  },
+  getCatalogueScenario: (scenarioRef: string) =>
+    requestJson<CatalogueScenarioResponse>(
+      `/catalogue/scenarios/${encodeURIComponent(scenarioRef)}`
+    ),
+  listExperiments: (params?: { status?: string; catalogue_ref?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.catalogue_ref) qs.set("catalogue_ref", params.catalogue_ref);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<ExperimentListResponse>(`/experiments${suffix}`);
+  },
+  getExperiment: (experimentId: string) =>
+    requestJson<ExperimentResponse>(`/experiments/${encodeURIComponent(experimentId)}`),
+  createExperiment: (payload: ExperimentCreateRequest) =>
+    requestJson<ExperimentResponse>("/experiments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createExperimentFromTemplate: (payload: ExperimentFromTemplateRequest) =>
+    requestJson<ExperimentResponse>("/experiments/from-template", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  importExperiment: (payload: ExperimentImportRequest) =>
+    requestJson<ExperimentResponse>("/experiments/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateExperiment: (
+    experimentId: string,
+    payload: ExperimentUpdateRequest,
+    expectedVersion?: number
+  ) =>
+    requestJson<ExperimentResponse>(`/experiments/${encodeURIComponent(experimentId)}`, {
+      method: "PUT",
+      headers: expectedVersion !== undefined ? { "If-Match": `"${expectedVersion}"` } : undefined,
+      body: JSON.stringify(payload),
+    }),
+  deleteExperiment: async (experimentId: string): Promise<void> => {
+    await requestJson<unknown>(`/experiments/${encodeURIComponent(experimentId)}`, {
+      method: "DELETE",
+    });
+  },
+  duplicateExperiment: (experimentId: string, payload?: ExperimentDuplicateRequest) =>
+    requestJson<ExperimentResponse>(
+      `/experiments/${encodeURIComponent(experimentId)}/duplicate`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      }
+    ),
+  listExperimentVersions: (experimentId: string) =>
+    requestJson<ExperimentVersionListResponse>(
+      `/experiments/${encodeURIComponent(experimentId)}/versions`
+    ),
+  getExperimentVersion: (experimentId: string, version: number) =>
+    requestJson<ExperimentVersionResponse>(
+      `/experiments/${encodeURIComponent(experimentId)}/versions/${version}`
+    ),
+  getExperimentExportUrl: (experimentId: string, format: "yaml" | "json" = "yaml") =>
+    `${API_BASE}/experiments/${encodeURIComponent(experimentId)}/export?format=${format}`,
+  validateExperiment: (experimentId: string) =>
+    requestJson<ExperimentValidationResponse>(
+      `/experiments/${encodeURIComponent(experimentId)}/validate`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  startExperimentRuns: (experimentId: string, payload?: RunStartRequest) =>
+    requestJson<RunBatchStartResponse>(
+      `/experiments/${encodeURIComponent(experimentId)}/runs`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      }
+    ),
+  listRuns: (params?: {
+    experiment_id?: string;
+    batch_id?: string;
+    status?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.experiment_id) qs.set("experiment_id", params.experiment_id);
+    if (params?.batch_id) qs.set("batch_id", params.batch_id);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<RunListResponse>(`/runs${suffix}`);
+  },
+  getRun: (runId: string) => requestJson<RunResponse>(`/runs/${encodeURIComponent(runId)}`),
+  stopRun: (runId: string) =>
+    requestJson<RunResponse>(`/runs/${encodeURIComponent(runId)}/stop`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  rerunRun: (runId: string, payload?: RunRerunRequest) =>
+    requestJson<RunBatchStartResponse>(`/runs/${encodeURIComponent(runId)}/rerun`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  getRunMeasurements: (runId: string, metric?: string) => {
+    const qs = metric ? `?metric=${encodeURIComponent(metric)}` : "";
+    return requestJson<RunMeasurementsResponse>(
+      `/runs/${encodeURIComponent(runId)}/measurements${qs}`
+    );
+  },
+  getRunEvents: (runId: string) =>
+    requestJson<RunEventsResponse>(`/runs/${encodeURIComponent(runId)}/events`),
+  getRunPlayback: (runId: string) =>
+    requestJson<RunPlaybackResponse>(`/runs/${encodeURIComponent(runId)}/playback`),
+  listRunComparisons: (limit = 100) =>
+    requestJson<RunComparisonListResponse>(`/comparisons?limit=${limit}`),
+  createRunComparison: (payload: RunComparisonCreateRequest) =>
+    requestJson<RunComparisonResponse>("/comparisons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getRunComparison: (comparisonId: string) =>
+    requestJson<RunComparisonResponse>(`/comparisons/${encodeURIComponent(comparisonId)}`),
+
+  // Phase 12: Reports (PDF, CSV, JSON + PCAP/PCAPNG bundle)
+  createReport: (payload: ReportCreateRequest, wait = false) =>
+    requestJson<ReportResponse>(`/reports${wait ? "?wait=true" : ""}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listReports: (params?: { format?: string; status?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.format) qs.set("format", params.format);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<ReportListResponse>(`/reports${suffix}`);
+  },
+  getReport: (reportId: string) =>
+    requestJson<ReportResponse>(`/reports/${encodeURIComponent(reportId)}`),
+  getReportDownloadUrl: (reportId: string) =>
+    `${API_BASE}/reports/${encodeURIComponent(reportId)}/download`,
+  getReportPcapBundleUrl: (reportId: string) =>
+    `${API_BASE}/reports/${encodeURIComponent(reportId)}/pcap-bundle`,
+  deleteReport: async (reportId: string): Promise<void> => {
+    await requestJson<unknown>(`/reports/${encodeURIComponent(reportId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  // Phase 14: Geo-Infrastructure, Subsea Cables, Satellites, Censorship, Conflux & Command Dock
+  getGeoState: (topologyId?: string | null) => {
+    const qs = topologyId ? `?topology_id=${encodeURIComponent(topologyId)}` : "";
+    return requestJson<GeoStateResponse>(`/geo/state${qs}`);
+  },
+  listGeoCountries: () => requestJson<GeoCountriesListResponse>("/geo/countries"),
+  buildMultiCountryTopology: (payload: GeoBuildTopologyRequest) =>
+    requestJson<GeoActionResponse>("/geo/topologies/build", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  pinNodeCountry: (topologyId: string, nodeId: string, payload: GeoPinNodeCountryRequest) =>
+    requestJson<GeoActionResponse>(
+      `/geo/topologies/${encodeURIComponent(topologyId)}/nodes/${encodeURIComponent(nodeId)}/country`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
+  applyTopologyPhysics: (topologyId: string) =>
+    requestJson<GeoActionResponse>(
+      `/geo/topologies/${encodeURIComponent(topologyId)}/apply-physics`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      }
+    ),
+  toggleSubmarineCable: (cableId: string, payload?: GeoCableToggleRequest) =>
+    requestJson<GeoActionResponse>(`/geo/cables/${encodeURIComponent(cableId)}/toggle`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  toggleSatellite: (satelliteId: string, payload?: GeoSatelliteToggleRequest) =>
+    requestJson<GeoActionResponse>(`/geo/satellites/${encodeURIComponent(satelliteId)}/toggle`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  toggleSatelliteShell: (shell: "LEO" | "MEO" | "GEO", payload?: GeoSatelliteToggleRequest) =>
+    requestJson<GeoActionResponse>(`/geo/satellites/shell/${encodeURIComponent(shell)}/toggle`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  setNodeTransport: (nodeId: string, payload: GeoNodeTransportRequest) =>
+    requestJson<GeoActionResponse>(`/geo/nodes/${encodeURIComponent(nodeId)}/transport`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  setCountryCensorship: (countryCode: string, payload: GeoCensorshipRequest) =>
+    requestJson<GeoActionResponse>(`/geo/censorship/${encodeURIComponent(countryCode)}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  setCountryCensorshipBypass: (countryCode: string, payload: GeoCensorshipBypassRequest) =>
+    requestJson<GeoActionResponse>(
+      `/geo/censorship/${encodeURIComponent(countryCode)}/bypass`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  enableConflux: (payload?: GeoConfluxEnableRequest) =>
+    requestJson<GeoActionResponse>("/geo/conflux/enable", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  disableConflux: () =>
+    requestJson<GeoActionResponse>("/geo/conflux/disable", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  executeGlobeCommand: (payload: GeoCommandRequest) =>
+    requestJson<GeoActionResponse>("/geo/command", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  clearGlobeCommand: (payload?: GeoCommandClearRequest) =>
+    requestJson<GeoActionResponse>("/geo/command/clear", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  resetGeoInfrastructure: () =>
+    requestJson<GeoStateResponse>("/geo/reset", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
 };

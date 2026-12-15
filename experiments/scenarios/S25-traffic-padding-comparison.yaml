@@ -1,0 +1,81 @@
+scenario_id: S25
+catalogue_ref: S25-traffic-padding-comparison
+category: defensive_research
+name: Traffic padding comparison
+objective: Quantify bandwidth overhead and latency cost of Tor-native ConnectionPadding
+  versus ONYX-implemented lab cover traffic.
+description: Compares clean baseline against Tor-native padding and explicitly labelled
+  ONYX cover traffic while capturing wire overhead.
+methodology: Baseline -> Tor-native padding -> ONYX cover traffic; measure overhead,
+  latency delta, and document Tor-native vs ONYX provenance.
+prerequisites:
+- L
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 252525
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: tor_padding
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence:
+    kind: tor_padding
+    target_nodes:
+    - first_client
+    config:
+      connection_padding: '1'
+      reduced_connection_padding: '0'
+    hypothesis: Tor-native padding modifies link cell cadence with minimal latency
+      overhead.
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- bandwidth_overhead_pct
+- ttfb_ms
+- wire_bytes
+limitations:
+- ONYX cover traffic is an ONYX-implemented lab mechanism, distinct from native Tor
+  padding state machines.

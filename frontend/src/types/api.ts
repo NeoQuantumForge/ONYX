@@ -212,6 +212,249 @@ export type DefenceComparisonRequest = Schema["DefenceComparisonRequest"];
 export type DefenceComparisonResponse = Schema["DefenceComparisonResponse"];
 export type DefenceComparisonListResponse = Schema["DefenceComparisonListResponse"];
 
+// Phase 11: Research Engine (Statistics, Correlation, Fingerprinting, Anomaly, Comparison)
+export type AnalysisJobCreateRequest = Schema["AnalysisJobCreateRequest"];
+export type AnalysisJobResponse = Schema["AnalysisJobResponse"];
+export type AnalysisJobListResponse = Schema["AnalysisJobListResponse"];
+export type AnalysisResultResponse = Schema["AnalysisResultResponse"];
+export type AnalysisResultListResponse = Schema["AnalysisResultListResponse"];
+export type AnalysisReproduceResponse = Schema["AnalysisReproduceResponse"];
+
+// Phase 12: Experiment Management, Catalogue S01-S30, Playback, Comparisons & Reports
+export type CatalogueScenarioResponse = Schema["CatalogueScenarioResponse"];
+export type CatalogueScenarioListResponse = Schema["CatalogueScenarioListResponse"];
+export type ExperimentCreateRequest = Schema["ExperimentCreateRequest"];
+export type ExperimentFromTemplateRequest = Schema["ExperimentFromTemplateRequest"];
+export type ExperimentUpdateRequest = Schema["ExperimentUpdateRequest"];
+export type ExperimentDuplicateRequest = Schema["ExperimentDuplicateRequest"];
+export type ExperimentImportRequest = Schema["ExperimentImportRequest"];
+export type ExperimentResponse = Schema["ExperimentResponse"];
+export type ExperimentListResponse = Schema["ExperimentListResponse"];
+export type ExperimentVersionResponse = Schema["ExperimentVersionResponse"];
+export type ExperimentVersionListResponse = Schema["ExperimentVersionListResponse"];
+export type ExperimentValidationIssueResponse = Schema["ExperimentValidationIssueResponse"];
+export type ExperimentValidationResponse = Schema["ExperimentValidationResponse"];
+export type RunStartRequest = Schema["RunStartRequest"];
+export type RunRerunRequest = Schema["RunRerunRequest"];
+export type RunResponse = Schema["RunResponse"];
+export type SchedulerStatusResponse = Schema["SchedulerStatusResponse"];
+export type RunBatchStartResponse = Schema["RunBatchStartResponse"];
+export type RunListResponse = Schema["RunListResponse"];
+export type RunMeasurementItemResponse = Schema["RunMeasurementItemResponse"];
+export type RunMeasurementsResponse = Schema["RunMeasurementsResponse"];
+export type RunEventsResponse = Schema["RunEventsResponse"];
+export type RunPlaybackResponse = Schema["RunPlaybackResponse"];
+export type RunComparisonCreateRequest = Schema["RunComparisonCreateRequest"];
+export type RunComparisonResponse = Schema["RunComparisonResponse"];
+export type RunComparisonListResponse = Schema["RunComparisonListResponse"];
+export type ReportCreateRequest = Schema["ReportCreateRequest"];
+export type ReportResponse = Schema["ReportResponse"];
+export type ReportListResponse = Schema["ReportListResponse"];
+export type AnalysisDatasetItem = Schema["AnalysisDatasetItem"];
+export type AnalysisCaptureOption = Schema["AnalysisCaptureOption"];
+export type AnalysisDatasetsResponse = Schema["AnalysisDatasetsResponse"];
+export type TokenRotateResponse = Schema["TokenRotateResponse"];
+export type LabCaSummary = Schema["LabCaSummary"];
+export type WebTunnelPlanRequest = Schema["WebTunnelPlanRequest"];
+export type WebTunnelPlanResponse = Schema["WebTunnelPlanResponse"];
+
+// Phase 14: Geo-Infrastructure, Subsea Cables, Satellites, Censorship, Conflux & Live Command Dock
+export type GeoCountryItem = Schema["GeoCountryItem"];
+export type GeoCountriesListResponse = Schema["GeoCountriesListResponse"];
+export type GeoStateResponse = Schema["GeoStateResponse"];
+export type GeoActionResponse = Schema["GeoActionResponse"];
+export type GeoBuildTopologyRequest = Schema["GeoBuildTopologyRequest"];
+export type GeoPinNodeCountryRequest = Schema["GeoPinNodeCountryRequest"];
+export type GeoCableToggleRequest = Schema["GeoCableToggleRequest"];
+export type GeoSatelliteToggleRequest = Schema["GeoSatelliteToggleRequest"];
+export type GeoNodeTransportRequest = Schema["GeoNodeTransportRequest"];
+export type GeoCensorshipRequest = Schema["GeoCensorshipRequest"];
+export type GeoCensorshipBypassRequest = Schema["GeoCensorshipBypassRequest"];
+export type GeoConfluxEnableRequest = Schema["GeoConfluxEnableRequest"];
+export type GeoCommandRequest = Schema["GeoCommandRequest"];
+export type GeoCommandClearRequest = Schema["GeoCommandClearRequest"];
+
+export type GlobeThemeId =
+  | "obsidian-monochrome"
+  | "tactical-cyber-dark"
+  | "satellite-topographic"
+  | "high-contrast-blueprint"
+  | "jurisdiction-risk-heatmap";
+
+export type JurisdictionBloc = "five_eyes" | "nine_eyes" | "fourteen_eyes" | "non_aligned";
+export type CensorshipMode =
+  | "off"
+  | "tls_directory_block"
+  | "active_probing_obfs4_block"
+  | "full_blackout";
+export type BypassMethod = "none" | "webtunnel" | "satellite_bridge";
+export type OrbitalShell = "LEO" | "MEO" | "GEO";
+export type TransportPreference =
+  | "auto"
+  | "subsea_fiber"
+  | "leo_satellite"
+  | "meo_satellite"
+  | "geo_satellite";
+export type GlobeCommandId =
+  | "timing_correlation"
+  | "website_fingerprinting"
+  | "guard_sybil_eclipse"
+  | "relay_dos"
+  | "s24_node_isolation"
+  | "s25_cover_traffic"
+  | "s26_traffic_shaping"
+  | "tor_padding";
+
+export interface SubmarineCableModel {
+  id: string;
+  name: string;
+  corridor: string;
+  length_km: number;
+  base_rtt_ms: number;
+  capacity_tbps: number;
+  status: "operational" | "severed";
+  midpoint: { lat: number; lon: number };
+  landing_stations: { name: string; country_code: string; lat: number; lon: number }[];
+  waypoints: [number, number][];
+  regions: string[];
+}
+
+export interface SatelliteModel {
+  id: string;
+  name: string;
+  shell: OrbitalShell;
+  altitude_km: number;
+  inclination_deg: number;
+  base_lon_deg: number;
+  base_lat_deg: number;
+  orbital_speed_deg_s: number;
+  rtt_ms: number;
+  handover_jitter_ms: number;
+  coverage_radius_deg: number;
+  status: "operational" | "offline";
+}
+
+export interface SatelliteShellSummary {
+  shell: OrbitalShell;
+  total: number;
+  operational: number;
+  status: "operational" | "offline";
+}
+
+export interface CountryCensorshipModel {
+  country_code: string;
+  country_name: string;
+  mode: CensorshipMode;
+  bypass_method: BypassMethod;
+  standard_tor_blocked: boolean;
+  effective_blocked: boolean;
+  enforced_namespaces: string[];
+  webtunnel_bridge_url: string | null;
+  webtunnel_ca_fingerprint: string | null;
+  satellite_id: string | null;
+  updated_at: string;
+}
+
+export interface GeoNodeMetaModel {
+  node_id: string;
+  name: string;
+  kind: NodeKind;
+  lat: number;
+  lon: number;
+  basis: "illustrative" | "declared";
+  country_code: string;
+  country_name: string;
+  region: string;
+  hub_city: string;
+  as_number: string;
+  as_org: string;
+  jurisdiction_bloc: JurisdictionBloc;
+  transport_preference: TransportPreference;
+}
+
+export interface GeoLinkPhysicsModel {
+  link_id: string;
+  a: string;
+  b: string;
+  node_a_name: string;
+  node_b_name: string;
+  country_a: string;
+  country_b: string;
+  great_circle_km: number;
+  corridor_km: number;
+  transport_medium:
+    | "terrestrial_fiber"
+    | "subsea_fiber"
+    | "leo_satellite"
+    | "meo_satellite"
+    | "geo_satellite"
+    | "severed";
+  cable_id: string | null;
+  cable_name: string | null;
+  satellite_id: string | null;
+  satellite_name: string | null;
+  satellite_shell: OrbitalShell | null;
+  rtt_ms: number;
+  jitter_ms: number;
+  loss_pct: number;
+  failover_active: boolean;
+  failover_reason: string | null;
+  censorship_blocked: boolean;
+  webtunnel_pierced: boolean;
+  satellite_pierced: boolean;
+}
+
+export interface JurisdictionRiskModel {
+  id: string;
+  source_kind: "live_circuit" | "topology_pair";
+  circuit_id: string | null;
+  guard_node_id: string;
+  guard_name: string;
+  exit_node_id: string;
+  exit_name: string;
+  mode: "inferred";
+  risk_level: "low" | "moderate" | "high" | "critical";
+  reasons: string[];
+  guard_country: string | null;
+  guard_as: string | null;
+  guard_bloc: JurisdictionBloc | null;
+  exit_country: string | null;
+  exit_as: string | null;
+  exit_bloc: JurisdictionBloc | null;
+}
+
+export interface ConfluxStateModel {
+  enabled: boolean;
+  topology_id?: string;
+  client_node_id?: string;
+  exit_node_id?: string;
+  leg_a_node_ids?: string[];
+  leg_b_node_ids?: string[];
+  leg_a_rtt_ms?: number;
+  leg_b_rtt_ms?: number;
+  leg_a_throughput_mbps?: number;
+  leg_b_throughput_mbps?: number;
+  combined_throughput_mbps?: number;
+  gain_pct?: number;
+  circuit_a_id?: string | null;
+  circuit_b_id?: string | null;
+  mode?: "real" | "simulated";
+  enabled_at?: string;
+}
+
+export interface ActiveGlobeCommandModel {
+  command_id: GlobeCommandId;
+  category: "attack" | "defence";
+  label: string;
+  scenario_ref: string;
+  target_node_ids: string[];
+  focus: { lat: number; lon: number };
+  mode: "real" | "simulated";
+  backend_record_id: string | null;
+  summary: string;
+  started_at: string;
+}
+
 export type SectionId =
   | "overview"
   | "network-architect"

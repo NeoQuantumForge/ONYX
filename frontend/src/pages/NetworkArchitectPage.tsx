@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Link2, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Globe2, Link2, Plus, RefreshCw, Zap } from "lucide-react";
+import {
+  LiveCommandDock,
+  MultiCountryBuilderPanel,
+  NodeGeoControls,
+} from "../features/geo-lab";
 import {
   LinkConfigForm,
   NODE_KIND_META,
@@ -11,6 +16,7 @@ import {
   ValidationPanel,
   nextUniqueNodeName,
 } from "../features/topology-editor";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
@@ -72,10 +78,27 @@ export function NetworkArchitectPage() {
   const [connectB, setConnectB] = useState("");
   const [connectKind, setConnectKind] = useState<LinkKind>("wan");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [geoBuilderOpen, setGeoBuilderOpen] = useState(false);
+
+  const geoCountries = useGeoStore((s) => s.countries);
+  const geoNodes = useGeoStore((s) => s.nodes);
+  const geoCommands = useGeoStore((s) => s.activeCommands);
+  const geoMutating = useGeoStore((s) => s.mutating);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const buildMultiCountryTopology = useGeoStore((s) => s.buildMultiCountryTopology);
+  const pinNodeCountry = useGeoStore((s) => s.pinNodeCountry);
+  const setNodeTransport = useGeoStore((s) => s.setNodeTransport);
+  const applyDistancePhysics = useGeoStore((s) => s.applyDistancePhysics);
+  const executeCommand = useGeoStore((s) => s.executeCommand);
+  const clearCommand = useGeoStore((s) => s.clearCommand);
 
   useEffect(() => {
     void loadTopologyList(true);
   }, [loadTopologyList]);
+
+  useEffect(() => {
+    void loadGeoState(activeTopologyId);
+  }, [activeTopologyId, version, loadGeoState]);
 
   const nodesList = useMemo(() => Object.values(nodesMap), [nodesMap]);
   const linksList = useMemo(() => Object.values(linksMap), [linksMap]);
@@ -211,6 +234,63 @@ export function NetworkArchitectPage() {
           );
         }}
       />
+
+      {/* Phase 14 Geo-Physics & Multi-Country Builder Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-onyx-border bg-onyx-panel/80 px-3 py-1.5 font-mono text-[11px]">
+        <span className="text-slate-400">
+          Phase 14 Geo-Infrastructure: multi-country pinning, fiber distance physics & live command dock
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="architect-open-builder-btn"
+            onClick={() => setGeoBuilderOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] ${
+              geoBuilderOpen
+                ? "border-cyan-400 bg-cyan-950/80 text-cyan-100"
+                : "border-cyan-700/70 bg-cyan-950/35 text-cyan-200 hover:bg-cyan-900/50"
+            }`}
+          >
+            <Globe2 className="h-3.5 w-3.5" />
+            Multi-Country Builder
+          </button>
+          {activeTopologyId && (
+            <button
+              type="button"
+              disabled={geoMutating}
+              data-testid="architect-apply-physics-btn"
+              onClick={() => {
+                if (!ensureAuth()) return;
+                void applyDistancePhysics(activeTopologyId).then(() =>
+                  setStatusMessage("Applied great-circle & subsea fiber propagation RTT physics.")
+                );
+              }}
+              className="inline-flex items-center gap-1 rounded border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Apply Distance Physics
+            </button>
+          )}
+        </div>
+      </div>
+
+      {geoBuilderOpen && (
+        <MultiCountryBuilderPanel
+          countries={geoCountries}
+          mutating={geoMutating}
+          onBuild={async (payload) => {
+            if (!ensureAuth()) return;
+            const createdId = await buildMultiCountryTopology(payload);
+            if (createdId) {
+              await loadTopologyList(false);
+              await loadTopology(createdId);
+              setGeoBuilderOpen(false);
+              setStatusMessage(`Built multi-country topology '${payload.name}'.`);
+            }
+          }}
+          onClose={() => setGeoBuilderOpen(false)}
+        />
+      )}
 
       {/* 409 Optimistic Concurrency Conflict Banner */}
       {conflictNotice && (
@@ -366,20 +446,46 @@ export function NetworkArchitectPage() {
               className="flex flex-col overflow-y-auto rounded-lg border border-onyx-border bg-onyx-panel p-3"
             >
               {selectedNode && version !== null ? (
-                <NodeConfigForm
-                  key={`${selectedNode.id}:${conflictNotice?.at ?? "ok"}`}
-                  node={selectedNode}
-                  topologyVersion={version}
-                  disabled={mutating || !authenticated}
-                  onSave={async (nodeId, body, baseVersion) => {
-                    const updated = await updateNode(nodeId, body, baseVersion);
-                    if (updated) setStatusMessage(`Saved node '${updated.name}'.`);
-                  }}
-                  onDelete={async (nodeId, baseVersion) => {
-                    const ok = await deleteNode(nodeId, baseVersion);
-                    if (ok) setStatusMessage("Deleted node and incident links.");
-                  }}
-                />
+                <div className="space-y-3">
+                  {activeTopologyId && geoCountries.length > 0 && (
+                    <NodeGeoControls
+                      nodeId={selectedNode.id}
+                      geoMeta={geoNodes[selectedNode.id]}
+                      countries={geoCountries}
+                      mutating={geoMutating || mutating}
+                      onPinCountry={(cc) => {
+                        if (!ensureAuth()) return;
+                        void pinNodeCountry(activeTopologyId, selectedNode.id, cc).then(() => {
+                          void loadTopology(activeTopologyId);
+                          setStatusMessage(`Pinned '${selectedNode.name}' to country ${cc}.`);
+                        });
+                      }}
+                      onChangeTransport={(transport) => {
+                        if (!ensureAuth()) return;
+                        void setNodeTransport(selectedNode.id, transport, activeTopologyId).then(
+                          () =>
+                            setStatusMessage(
+                              `Updated transport for '${selectedNode.name}' to ${transport}.`
+                            )
+                        );
+                      }}
+                    />
+                  )}
+                  <NodeConfigForm
+                    key={`${selectedNode.id}:${conflictNotice?.at ?? "ok"}`}
+                    node={selectedNode}
+                    topologyVersion={version}
+                    disabled={mutating || !authenticated}
+                    onSave={async (nodeId, body, baseVersion) => {
+                      const updated = await updateNode(nodeId, body, baseVersion);
+                      if (updated) setStatusMessage(`Saved node '${updated.name}'.`);
+                    }}
+                    onDelete={async (nodeId, baseVersion) => {
+                      const ok = await deleteNode(nodeId, baseVersion);
+                      if (ok) setStatusMessage("Deleted node and incident links.");
+                    }}
+                  />
+                </div>
               ) : selectedLink && version !== null ? (
                 <LinkConfigForm
                   key={`${selectedLink.id}:${conflictNotice?.at ?? "ok"}`}
@@ -486,6 +592,22 @@ export function NetworkArchitectPage() {
               )}
             </aside>
           </div>
+
+          {/* Unified Phase 14 Live Attack & Defence Command Dock inside Network Architect */}
+          <LiveCommandDock
+            activeCommands={geoCommands}
+            mutating={geoMutating}
+            compact
+            selectedNodeName={selectedNode?.name ?? null}
+            onTrigger={(commandId) => {
+              if (!ensureAuth()) return;
+              void executeCommand(commandId, activeTopologyId, selectedNodeId);
+            }}
+            onClear={(commandId) => {
+              if (!ensureAuth()) return;
+              void clearCommand(commandId);
+            }}
+          />
 
           {/* Bottom Validation Panel */}
           <ValidationPanel

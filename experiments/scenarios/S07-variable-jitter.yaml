@@ -1,0 +1,84 @@
+scenario_id: S07
+catalogue_ref: S07-variable-jitter
+category: network_conditions
+name: Variable jitter
+objective: Measure RTT variance, TCP retransmissions, and TTFB jitter under normal
+  and Pareto netem delay distributions.
+description: Applies variable egress jitter on client links and compares steady-state
+  latency dispersion against clean baseline.
+methodology: Baseline -> apply 50ms +/- 25ms normal jitter -> restore; inspect RTT
+  variance and TTFB.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 70707
+repetitions: 2
+phases:
+- name: baseline
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 8
+    clients: 1
+  captures: []
+- name: jitter_normal
+  duration_s: 12
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 50.0
+      jitter_ms: 25.0
+      jitter_distribution: normal
+      loss_pct: 0.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: null
+      direction: both
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 10
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: rtt_ms
+measurements:
+- rtt_ms
+- jitter_ms
+- ttfb_ms
+- tcp_retransmissions
+limitations:
+- netem jitter can reorder packets as a side effect unless rate/ordering constraints
+  are configured.

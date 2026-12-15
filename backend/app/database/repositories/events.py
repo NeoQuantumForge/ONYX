@@ -60,6 +60,7 @@ class EventRepository:
         severity: str | None = None,
         mode: str | None = None,
         experiment_id: str | None = None,
+        run_id: str | None = None,
         limit: int = 200,
     ) -> list[EventEnvelope]:
         stmt: Select[EventRecord] = select(EventRecord).where(EventRecord.seq > since_seq)
@@ -71,7 +72,27 @@ class EventRepository:
             stmt = stmt.where(EventRecord.mode == mode)
         if experiment_id:
             stmt = stmt.where(EventRecord.experiment_id == experiment_id)
+        if run_id:
+            stmt = stmt.where(EventRecord.run_id == run_id)
         stmt = stmt.order_by(EventRecord.seq.asc()).limit(limit)
+        rows = (await session.execute(stmt)).scalars().all()
+        return [record_to_envelope(r) for r in rows]
+
+    @staticmethod
+    async def list_events_range(
+        session: AsyncSession,
+        *,
+        start_seq: int,
+        end_seq: int,
+        limit: int = 5000,
+    ) -> list[EventEnvelope]:
+        stmt: Select[EventRecord] = (
+            select(EventRecord)
+            .where(EventRecord.seq >= start_seq)
+            .where(EventRecord.seq <= end_seq)
+            .order_by(EventRecord.seq.asc())
+            .limit(limit)
+        )
         rows = (await session.execute(stmt)).scalars().all()
         return [record_to_envelope(r) for r in rows]
 

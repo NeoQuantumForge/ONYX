@@ -1,0 +1,84 @@
+scenario_id: S30
+catalogue_ref: S30-network-recovery-comparison
+category: defensive_research
+name: Network recovery comparison
+objective: Compare recovery-time distributions and availability percentages across
+  fault isolation and recovery policies.
+description: Compares clean relay failure recovery against active isolation-assisted
+  recovery under controlled lab faults.
+methodology: Inject fault -> measure unassisted recovery -> inject fault with isolation
+  policy -> compare recovery-time distributions and availability %.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 303030
+repetitions: 2
+phases:
+- name: unassisted_recovery
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults:
+  - kind: node_fail
+    target_nodes:
+    - first_middle
+    set_a: []
+    set_b: []
+    method: process_kill
+    heal_after_s: 5
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+- name: isolated_recovery
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence:
+    kind: network_isolation
+    target_nodes:
+    - first_middle
+    config: {}
+    hypothesis: Immediate isolation accelerates client bypass of degraded relay.
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: recovery_time_ms
+measurements:
+- recovery_time_ms
+- availability_pct
+- circ_build_ms
+limitations:
+- Censored recovery times (exceeding phase window) are never imputed as the window
+  length.

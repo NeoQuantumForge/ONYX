@@ -9,10 +9,13 @@ import type {
   BridgeLineValidationReport,
   TorOptionsValidationReport,
   TorrcAuditReport,
+  WebTunnelPlanResponse,
 } from "../types/api";
 
 const SAMPLE_PRIVATE_OBFS4_BRIDGE =
   "Bridge obfs4 127.0.0.1:25001 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA iat-mode=0";
+const SAMPLE_PRIVATE_WEBTUNNEL_BRIDGE =
+  "Bridge webtunnel 127.0.0.1:8443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA url=https://127.0.0.1:8443/onyx_lab_tunnel_01 ver=0.0.1";
 const SAMPLE_PUBLIC_BRIDGE =
   "Bridge obfs4 198.51.100.42:443 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA cert=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA iat-mode=0";
 const SAMPLE_PUBLIC_DIRAUTH_TORRC = [
@@ -40,6 +43,11 @@ export function ProtocolLaboratoryPage() {
 
   const [torrcInput, setTorrcInput] = useState(SAMPLE_PUBLIC_DIRAUTH_TORRC);
   const [torrcReport, setTorrcReport] = useState<TorrcAuditReport | null>(null);
+  const [wtBridgeIp, setWtBridgeIp] = useState("127.0.0.1");
+  const [wtHttpsPort, setWtHttpsPort] = useState("8443");
+  const [wtBackendPort, setWtBackendPort] = useState("15000");
+  const [wtPlan, setWtPlan] = useState<WebTunnelPlanResponse | null>(null);
+  const [wtBusy, setWtBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,6 +110,26 @@ export function ProtocolLaboratoryPage() {
       setTorrcReport(res);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Torrc audit failed");
+    }
+  };
+
+  const handlePlanWebTunnel = async () => {
+    if (!ensureAuth()) return;
+    setActionError(null);
+    setWtBusy(true);
+    try {
+      const res = await onyxApi.planWebTunnelOffline({
+        bridge_ip: wtBridgeIp.trim(),
+        https_port: Number(wtHttpsPort) || 8443,
+        backend_port: Number(wtBackendPort) || 15000,
+        provision_pki: true,
+      });
+      setWtPlan(res);
+      setBridgeInput(res.bridge_line);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "WebTunnel offline plan failed");
+    } finally {
+      setWtBusy(false);
     }
   };
 
@@ -184,6 +212,92 @@ export function ProtocolLaboratoryPage() {
         </div>
       </Panel>
 
+      {/* Phase 13 WebTunnel Offline Stretch: Lab-CA PKI & TLS Fronting Planner */}
+      <Panel
+        title="WebTunnel Offline Stretch — Lab-CA PKI & TLS 1.3 Fronting Planner"
+        subtitle="Provisions a per-installation Lab Root CA (`0600` keys in ONYX_RUNTIME_DIR/pki), verifies SAN leaf certificates, and generates lab-contained WebTunnel fronting snippets."
+        mode="real"
+        source="POST /api/v1/protocols/webtunnel/plan"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-1 block font-mono text-[10px] text-slate-400">
+                Lab Bridge IP (loopback or Lab CIDR)
+              </label>
+              <input
+                type="text"
+                value={wtBridgeIp}
+                onChange={(e) => setWtBridgeIp(e.target.value)}
+                className="w-40 rounded border border-onyx-border bg-slate-950/80 px-2 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] text-slate-400">HTTPS Port</label>
+              <input
+                type="number"
+                value={wtHttpsPort}
+                onChange={(e) => setWtHttpsPort(e.target.value)}
+                className="w-24 rounded border border-onyx-border bg-slate-950/80 px-2 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] text-slate-400">Backend Port</label>
+              <input
+                type="number"
+                value={wtBackendPort}
+                onChange={(e) => setWtBackendPort(e.target.value)}
+                className="w-24 rounded border border-onyx-border bg-slate-950/80 px-2 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={wtBusy}
+              onClick={() => void handlePlanWebTunnel()}
+              className="rounded bg-onyx-accent px-3 py-1.5 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+            >
+              {wtBusy ? "Provisioning Lab CA…" : "Provision Lab-CA & Build WebTunnel Plan"}
+            </button>
+          </div>
+
+          {wtPlan && (
+            <div className="space-y-2.5 rounded border border-onyx-border bg-onyx-bg p-3 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-slate-200">
+                  Bridge URL: <span className="text-cyan-300">{wtPlan.bridge_url}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <StatusBadge
+                    variant={wtPlan.leaf_cert_verified ? "ok" : "warning"}
+                    label={wtPlan.leaf_cert_verified ? "LAB-CA VERIFIED" : "CA PENDING"}
+                  />
+                  <StatusBadge
+                    variant={wtPlan.fronting_proxy_ready ? "ok" : "unavailable"}
+                    label={wtPlan.fronting_proxy_ready ? "TLS PROXY READY" : "PROXY UNAVAILABLE"}
+                  />
+                  <StatusBadge
+                    variant={wtPlan.live_deployable ? "available" : "warning"}
+                    label={wtPlan.live_deployable ? "DAEMONS READY" : "WEBTUNNEL BIN MISSING"}
+                  />
+                </div>
+              </div>
+              {wtPlan.lab_ca && (
+                <div className="text-[10px] text-slate-400">
+                  Lab CA: {wtPlan.lab_ca.cert_path} · key perms {wtPlan.lab_ca.key_permissions_octal} ·
+                  SHA-256 {wtPlan.lab_ca.sha256_fingerprint.slice(0, 16)}…
+                </div>
+              )}
+              <div className="rounded border border-slate-800 bg-slate-950/80 p-2 text-[10px] text-emerald-200 break-all">
+                {wtPlan.bridge_line}
+              </div>
+              {wtPlan.remedy && (
+                <div className="text-[11px] font-sans text-amber-300">{wtPlan.remedy}</div>
+              )}
+            </div>
+          )}
+        </div>
+      </Panel>
+
       {/* Bridge Line Validator + Torrc Security Audit */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel
@@ -200,6 +314,13 @@ export function ProtocolLaboratoryPage() {
                 className="rounded border border-onyx-border bg-onyx-surface px-2 py-1 text-[11px] text-slate-300 hover:border-onyx-accent"
               >
                 Load Private obfs4
+              </button>
+              <button
+                type="button"
+                onClick={() => setBridgeInput(SAMPLE_PRIVATE_WEBTUNNEL_BRIDGE)}
+                className="rounded border border-onyx-border bg-onyx-surface px-2 py-1 text-[11px] text-slate-300 hover:border-onyx-accent"
+              >
+                Load Private WebTunnel
               </button>
               <button
                 type="button"

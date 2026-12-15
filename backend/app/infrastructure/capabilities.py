@@ -174,7 +174,10 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         "ethtool": probe_tool("ethtool", "ethtool"),
         "obfs4proxy": probe_tool("obfs4proxy", settings.pt_obfs4_binary, version_flag="-version"),
         "lyrebird": probe_tool("lyrebird", "lyrebird", version_flag="-version"),
+        "openssl": probe_tool("openssl", "openssl", version_flag="version"),
         "webtunnel": probe_tool("webtunnel", "webtunnel", version_flag=None),
+        "webtunnel_client": probe_tool("webtunnel-client", "webtunnel-client", version_flag=None),
+        "webtunnel_server": probe_tool("webtunnel-server", "webtunnel-server", version_flag=None),
         "snowflake_client": probe_tool("snowflake-client", "snowflake-client", version_flag=None),
         "docker": probe_tool("docker", "docker"),
     }
@@ -189,6 +192,12 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
         else (False, "Tor binary not found.")
     )
     pt_obfs4_ok = tools["obfs4proxy"].found or tools["lyrebird"].found
+    pt_webtunnel_bins_ok = (
+        tools["webtunnel"].found
+        or (tools["webtunnel_client"].found and tools["webtunnel_server"].found)
+    )
+    openssl_ok = tools["openssl"].found
+    webtunnel_live_ok = tor_ok and openssl_ok and pt_webtunnel_bins_ok
     capture_bin_ok = labd_cap_tools_ok or tools["dumpcap"].found or tools["tcpdump"].found
     emulation_ready = labd_ok and (
         labd_emu_tools_ok or (tools["ip"].found and tools["tc"].found and tools["nft"].found)
@@ -293,6 +302,24 @@ def inspect_capabilities(settings: Settings) -> CapabilityReport:
             remedy=None
             if (tor_ok and pt_obfs4_ok)
             else "Install obfs4proxy (`sudo apt install tor obfs4proxy`).",
+        ),
+        "webtunnel_bridges": FeatureCapability(
+            capability="webtunnel_bridges",
+            available=webtunnel_live_ok,
+            mode_scope=Mode.REAL,
+            reason=(
+                "Tor, OpenSSL Lab CA, and WebTunnel transport binaries are available."
+                if webtunnel_live_ok
+                else (
+                    "Offline Lab-CA PKI and TLS 1.3 fronting proxy are ready (OpenSSL present), "
+                    "but `webtunnel` client/server binaries are not installed."
+                    if (tor_ok and openssl_ok)
+                    else "Requires Tor, OpenSSL (Lab CA), and WebTunnel transport binaries."
+                )
+            ),
+            remedy=None
+            if webtunnel_live_ok
+            else "Install webtunnel (`sudo apt install webtunnel openssl`) to enable live WebTunnel daemons.",
         ),
         "tor_hs_pow": FeatureCapability(
             capability="tor_hs_pow",

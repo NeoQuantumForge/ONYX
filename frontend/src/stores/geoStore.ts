@@ -1,0 +1,451 @@
+import { create } from "zustand";
+import { onyxApi } from "../services/api";
+import type {
+  ActiveGlobeCommandModel,
+  BypassMethod,
+  CensorshipMode,
+  ConfluxStateModel,
+  CountryCensorshipModel,
+  EventEnvelope,
+  GeoBuildTopologyRequest,
+  GeoCountryItem,
+  GeoLinkPhysicsModel,
+  GeoNodeMetaModel,
+  GeoStateResponse,
+  GlobeCommandId,
+  GlobeThemeId,
+  JurisdictionRiskModel,
+  OrbitalShell,
+  SatelliteModel,
+  SatelliteShellSummary,
+  SubmarineCableModel,
+  TransportPreference,
+} from "../types/api";
+
+export interface CameraFocusEvent {
+  lat: number;
+  lon: number;
+  label?: string;
+  nonce: number;
+}
+
+export interface GeoStoreState {
+  loaded: boolean;
+  loading: boolean;
+  mutating: boolean;
+  error: string | null;
+  topologyId: string | null;
+  deploymentId: string | null;
+  namespacedActive: boolean;
+  theme: GlobeThemeId;
+  showSubseaCables: boolean;
+  showSatellites: boolean;
+  showJurisdictionOverlay: boolean;
+  showConfluxOverlay: boolean;
+
+  countries: GeoCountryItem[];
+  cables: SubmarineCableModel[];
+  satellites: SatelliteModel[];
+  satelliteShells: Record<OrbitalShell, SatelliteShellSummary>;
+  censorship: Record<string, CountryCensorshipModel>;
+  nodes: Record<string, GeoNodeMetaModel>;
+  linkPhysics: Record<string, GeoLinkPhysicsModel>;
+  jurisdictionRisks: JurisdictionRiskModel[];
+  conflux: ConfluxStateModel;
+  activeCommands: ActiveGlobeCommandModel[];
+  recentFailovers: Record<string, unknown>[];
+  lastCameraFocus: CameraFocusEvent | null;
+  lastSeq: number;
+
+  setTheme: (theme: GlobeThemeId) => void;
+  setShowSubseaCables: (v: boolean) => void;
+  setShowSatellites: (v: boolean) => void;
+  setShowJurisdictionOverlay: (v: boolean) => void;
+  setShowConfluxOverlay: (v: boolean) => void;
+  focusCamera: (lat: number, lon: number, label?: string) => void;
+  clearError: () => void;
+
+  hydrateFromResponse: (res: GeoStateResponse) => void;
+  loadGeoState: (topologyId?: string | null) => Promise<void>;
+  buildMultiCountryTopology: (payload: GeoBuildTopologyRequest) => Promise<string | null>;
+  pinNodeCountry: (topologyId: string, nodeId: string, countryCode: string) => Promise<void>;
+  applyDistancePhysics: (topologyId: string) => Promise<void>;
+  toggleCable: (
+    cableId: string,
+    status?: "operational" | "severed",
+    topologyId?: string | null
+  ) => Promise<void>;
+  toggleSatellite: (
+    satId: string,
+    status?: "operational" | "offline",
+    topologyId?: string | null
+  ) => Promise<void>;
+  toggleSatelliteShell: (
+    shell: OrbitalShell,
+    status?: "operational" | "offline",
+    topologyId?: string | null
+  ) => Promise<void>;
+  setNodeTransport: (
+    nodeId: string,
+    transport: TransportPreference,
+    topologyId?: string | null
+  ) => Promise<void>;
+  setCountryCensorship: (
+    countryCode: string,
+    mode: CensorshipMode,
+    topologyId?: string | null
+  ) => Promise<void>;
+  setCountryBypass: (
+    countryCode: string,
+    method: BypassMethod,
+    topologyId?: string | null
+  ) => Promise<void>;
+  enableConflux: (
+    topologyId?: string | null,
+    clientNodeId?: string | null,
+    exitNodeId?: string | null
+  ) => Promise<void>;
+  disableConflux: () => Promise<void>;
+  executeCommand: (
+    commandId: GlobeCommandId,
+    topologyId?: string | null,
+    targetNodeId?: string | null
+  ) => Promise<void>;
+  clearCommand: (commandId?: GlobeCommandId | null) => Promise<void>;
+  resetAll: () => Promise<void>;
+  applyGeoEvent: (event: EventEnvelope) => void;
+}
+
+const DEFAULT_SHELLS: Record<OrbitalShell, SatelliteShellSummary> = {
+  LEO: { shell: "LEO", total: 6, operational: 6, status: "operational" },
+  MEO: { shell: "MEO", total: 4, operational: 4, status: "operational" },
+  GEO: { shell: "GEO", total: 3, operational: 3, status: "operational" },
+};
+
+let cameraFocusNonce = 0;
+
+export const useGeoStore = create<GeoStoreState>((set, get) => ({
+  loaded: false,
+  loading: false,
+  mutating: false,
+  error: null,
+  topologyId: null,
+  deploymentId: null,
+  namespacedActive: false,
+  theme: "obsidian-monochrome",
+  showSubseaCables: true,
+  showSatellites: true,
+  showJurisdictionOverlay: false,
+  showConfluxOverlay: true,
+
+  countries: [],
+  cables: [],
+  satellites: [],
+  satelliteShells: DEFAULT_SHELLS,
+  censorship: {},
+  nodes: {},
+  linkPhysics: {},
+  jurisdictionRisks: [],
+  conflux: { enabled: false },
+  activeCommands: [],
+  recentFailovers: [],
+  lastCameraFocus: null,
+  lastSeq: 0,
+
+  setTheme: (theme) => set({ theme }),
+  setShowSubseaCables: (showSubseaCables) => set({ showSubseaCables }),
+  setShowSatellites: (showSatellites) => set({ showSatellites }),
+  setShowJurisdictionOverlay: (showJurisdictionOverlay) => set({ showJurisdictionOverlay }),
+  setShowConfluxOverlay: (showConfluxOverlay) => set({ showConfluxOverlay }),
+  focusCamera: (lat, lon, label) => {
+    cameraFocusNonce += 1;
+    set({ lastCameraFocus: { lat, lon, label, nonce: cameraFocusNonce } });
+  },
+  clearError: () => set({ error: null }),
+
+  hydrateFromResponse: (res) => {
+    set({
+      loaded: true,
+      loading: false,
+      error: null,
+      topologyId: res.topology_id ?? null,
+      deploymentId: res.deployment_id ?? null,
+      namespacedActive: Boolean(res.namespaced_active),
+      countries: (res.countries ?? []) as unknown as GeoCountryItem[],
+      cables: (res.cables ?? []) as unknown as SubmarineCableModel[],
+      satellites: (res.satellites ?? []) as unknown as SatelliteModel[],
+      satelliteShells:
+        (res.satellite_shells as unknown as Record<OrbitalShell, SatelliteShellSummary>) ??
+        DEFAULT_SHELLS,
+      censorship: (res.censorship ?? {}) as unknown as Record<string, CountryCensorshipModel>,
+      nodes: (res.nodes ?? {}) as unknown as Record<string, GeoNodeMetaModel>,
+      linkPhysics: (res.link_physics ?? {}) as unknown as Record<string, GeoLinkPhysicsModel>,
+      jurisdictionRisks: (res.jurisdiction_risks ?? []) as unknown as JurisdictionRiskModel[],
+      conflux: (res.conflux ?? { enabled: false }) as unknown as ConfluxStateModel,
+      activeCommands: (res.active_commands ?? []) as unknown as ActiveGlobeCommandModel[],
+      recentFailovers: (res.recent_failovers ?? []) as Record<string, unknown>[],
+      lastSeq: Math.max(get().lastSeq, res.as_of_seq ?? 0),
+    });
+  },
+
+  loadGeoState: async (topologyId) => {
+    set({ loading: true, error: null });
+    try {
+      const res = await onyxApi.getGeoState(topologyId);
+      get().hydrateFromResponse(res);
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Failed to load geo-infrastructure state",
+      });
+    }
+  },
+
+  buildMultiCountryTopology: async (payload) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.buildMultiCountryTopology(payload);
+      const geoState = (res as Record<string, unknown>).geo_state as GeoStateResponse | undefined;
+      if (geoState) {
+        get().hydrateFromResponse(geoState);
+      }
+      const topo = (res as Record<string, unknown>).topology as { id?: string } | undefined;
+      set({ mutating: false });
+      return topo?.id ?? null;
+    } catch (err) {
+      set({
+        mutating: false,
+        error: err instanceof Error ? err.message : "Failed to build multi-country topology",
+      });
+      return null;
+    }
+  },
+
+  pinNodeCountry: async (topologyId, nodeId, countryCode) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.pinNodeCountry(topologyId, nodeId, {
+        country_code: countryCode,
+        apply_physics: true,
+      });
+      await get().loadGeoState(topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to pin node country" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  applyDistancePhysics: async (topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.applyTopologyPhysics(topologyId);
+      await get().loadGeoState(topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to apply distance physics" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  toggleCable: async (cableId, status, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.toggleSubmarineCable(cableId, {
+        status: status ?? null,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, `Cable ${cableId}`);
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to toggle submarine cable" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  toggleSatellite: async (satId, status, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.toggleSatellite(satId, {
+        status: status ?? null,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, `Satellite ${satId}`);
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to toggle satellite" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  toggleSatelliteShell: async (shell, status, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.toggleSatelliteShell(shell, {
+        status: status ?? null,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to toggle satellite shell" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setNodeTransport: async (nodeId, transport, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.setNodeTransport(nodeId, {
+        transport,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to update node transport" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setCountryCensorship: async (countryCode, mode, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.setCountryCensorship(countryCode, {
+        mode,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, `DPI ${countryCode}`);
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to update national firewall" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setCountryBypass: async (countryCode, method, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.setCountryCensorshipBypass(countryCode, {
+        method,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, `Bypass ${countryCode}`);
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to apply censorship bypass" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  enableConflux: async (topologyId, clientNodeId, exitNodeId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.enableConflux({
+        topology_id: topologyId ?? get().topologyId,
+        client_node_id: clientNodeId ?? null,
+        exit_node_id: exitNodeId ?? null,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to enable Conflux multipath" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  disableConflux: async () => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.disableConflux();
+      await get().loadGeoState(get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to disable Conflux" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  executeCommand: async (commandId, topologyId, targetNodeId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.executeGlobeCommand({
+        command_id: commandId,
+        topology_id: topologyId ?? get().topologyId,
+        target_node_id: targetNodeId ?? null,
+      });
+      const cmd = (res as Record<string, unknown>).command as ActiveGlobeCommandModel | undefined;
+      if (cmd?.focus) {
+        get().focusCamera(cmd.focus.lat, cmd.focus.lon, cmd.label);
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to execute globe command" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  clearCommand: async (commandId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.clearGlobeCommand({ command_id: commandId ?? null });
+      await get().loadGeoState(get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to clear command" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  resetAll: async () => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.resetGeoInfrastructure();
+      get().hydrateFromResponse(res);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to reset geo infrastructure" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  applyGeoEvent: (event) => {
+    if (!event.event_type.startsWith("geo.")) return;
+    if (event.seq <= get().lastSeq) return;
+    const payload = (event.payload ?? {}) as Record<string, unknown>;
+    const focus = payload.focus as { lat?: number; lon?: number } | undefined;
+    if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+      get().focusCamera(focus.lat, focus.lon, event.event_type);
+    }
+    const cmd = payload.command as ActiveGlobeCommandModel | undefined;
+    if (cmd?.focus) {
+      get().focusCamera(cmd.focus.lat, cmd.focus.lon, cmd.label);
+    }
+    void get().loadGeoState(event.topology_id ?? get().topologyId);
+  },
+}));

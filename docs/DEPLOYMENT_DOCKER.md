@@ -119,26 +119,30 @@ the stop grace period is set to 30 s.
 
 ## 9. Capability matrix (Docker vs Native)
 
-Updated with Phase 2, Phase 6, and Phase 7 automated verification evidence (`scripts/verify_phase2.py`, `scripts/verify_phase6.py`, `scripts/verify_phase7.py`, `backend/app/tests/test_deployment.py`, `backend/app/tests/test_phase7_simulation.py`). Features scheduled for later phases remain explicitly gated until their phase acceptance tests pass.
+Updated with full Phases 1–13 automated verification evidence (`scripts/verify_phase2.py` through `scripts/verify_phase13.py`, `scripts/demo_scenarios.py`, `scripts/profile_performance.py`, `backend/app/tests/` [`100/100` passing], and `frontend/src/test/` [`42/42` passing]). Runtime availability is probed dynamically by `GET /api/v1/system/capabilities`; unavailable features are honestly gated with reason and remedy text.
 
 | Capability | Docker (default) | Docker (`netlab`) | Native (no labd) | Native (with labd) |
 |---|---|---|---|---|
-| Frontend / Backend / Database / WS | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P1–P6)** | **Verified (P1–P7)** |
-| Auth (`0600` exchange + `SameSite=Strict` + CSRF) | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P1–P6)** | **Verified (P1–P7)** |
-| `/system/capabilities` schema parity | **Verified (P2)** | **Verified (P2–P7)** | **Verified (P2–P7)** | **Verified (P2–P7)** |
-| Least-privilege `labd` (`0x203000`, `net=none`, RPC v1) | N/A | **Verified (P7)** | N/A | Supported via `scripts/onyx-labd.sh` (P7) |
-| Architect & Globe Modes | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** | **Verified (P4–P5)** |
-| Tor — Loopback backend (`tor` detected) | **Verified (P6)** | **Verified (P6–P7)** | **Verified (P6–P7)** | **Verified (P6–P7)** |
-| Tor — Namespaced backend (15 daemons, `lab-small-ns`) | No | **Verified (P7)** | No | Supported via `scripts/onyx-labd.sh` (P7) |
-| Network namespaces, `tc/netem/tbf`, `nftables` partitions | No | **Verified (P7)** | No | Supported via `scripts/onyx-labd.sh` (P7) |
-| Performance Laboratory UI & active probes/generators | Direct/Tor loopback (P7) | **Verified (P7)** | Direct/Tor loopback (P7) | Supported via `scripts/onyx-labd.sh` (P7) |
-| obfs4 bridges (`obfs4proxy` detected) | **Verified (P6)** | **Verified (P6–P7)** | **Verified (P6)** | **Verified (P6–P7)** |
-| Experiment management, reports | Planned (P12) | Planned (P12) | Planned (P12) | Planned (P12) |
-| Research engine (on stored data) | Planned (P11) | Planned (P11) | Planned (P11) | Planned (P11) |
-| PCAP import & analysis (`tshark` detected) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) | Tool ready (P8) |
-| Live packet capture | No | Planned (P8) | No | Planned (P8) |
-| "Open in Wireshark" | No (download instead) | No (download instead) | Planned (P8) | Planned (P8) |
-| Simulation models (Sybil MC, etc.) | Planned (P9) | Planned (P9) | Planned (P9) | Planned (P9) |
+| Frontend / Backend / Database (WAL) / WS Replay | **Verified (P1–P13)** | **Verified (P2–P13)** | **Verified (P1–P13)** | **Verified (P1–P13)** |
+| Security (`0600` token + rotation, `SameSite=Strict`, CSRF, CSP, `pip-audit`/`npm audit` 0 vulns) | **Verified (P13)** | **Verified (P13)** | **Verified (P13)** | **Verified (P13)** |
+| `/system/capabilities` schema parity | **Verified (P2–P13)** | **Verified (P2–P13)** | **Verified (P2–P13)** | **Verified (P2–P13)** |
+| Least-privilege `labd` (`CapEff=0x203000`, `net=none`, RPC v1 + fuzz-tested) | N/A | **Verified (P7–P13)** | N/A | Supported via `scripts/onyx-labd.sh` (P7–P13) |
+| Network Architect & 3D Globe Mode (shared selection & <1 s sync) | **Verified (P4–P5)** | **Verified (P4–P13)** | **Verified (P4–P5)** | **Verified (P4–P13)** |
+| Tor — Loopback backend (`tor` detected, circuits, exit stream, v3 onion service) | **Verified (P6)** | **Verified (P6–P13)** | **Verified (P6–P13)** | **Verified (P6–P13)** |
+| Tor — Namespaced backend (routed namespaces, `lab-min-ns` / `lab-small-ns`) | No | **Verified (P7–P13)** | No | Supported via `scripts/onyx-labd.sh` (P7–P13) |
+| Kernel emulation (`tc/netem/tbf`, `nftables` partitions, Preflight #7 containment) | No | **Verified (P7–P13, +100.08 ms)** | No | Supported via `scripts/onyx-labd.sh` (P7–P13) |
+| Performance Laboratory UI & active probes/generators | Direct/Tor loopback (P7) | **Verified (P7–P13)** | Direct/Tor loopback (P7) | Supported via `scripts/onyx-labd.sh` (P7–P13) |
+| obfs4 bridges (`obfs4proxy` detected) | **Verified (P6)** | **Verified (P6–P13)** | **Verified (P6–P13)** | **Verified (P6–P13)** |
+| WebTunnel offline stretch (Lab-CA PKI + TLS 1.3 fronting proxy + URL containment) | **PKI & Proxy Verified (P13)**; live daemon gated on `webtunnel` pkg | **PKI & Proxy Verified (P13)**; live daemon gated on `webtunnel` pkg | **PKI & Proxy Verified (P13)**; live daemon gated on `webtunnel` pkg | **PKI & Proxy Verified (P13)**; live daemon gated on `webtunnel` pkg |
+| Live packet capture (`dumpcap` PCAPNG, `≤ 2%` counter agreement) | No | **Verified (P8–P13)** | No | Supported via `scripts/onyx-labd.sh` (P8–P13) |
+| Offline PCAP/PCAPNG import & TShark/Parquet analysis (`tshark` detected) | **Verified (P8–P13)** | **Verified (P8–P13)** | **Verified (P8–P13)** | **Verified (P8–P13)** |
+| "Open in Wireshark" desktop launch | No (PCAP download instead) | No (PCAP download instead) | Supported when Wireshark installed | Supported when Wireshark installed |
+| Attack Laboratory & Adversary Console (S13–S23, visibility boundaries, watchdog) | Models + Loopback S13 (P9) | **Verified (P9–P13)** | Models + Loopback S13 (P9) | Supported via `scripts/onyx-labd.sh` (P9–P13) |
+| Defence Laboratory (isolation, padding/cover, drift audit, S29 comparisons) | Drift/Padding/Audit (P10) | **Verified (P10–P13)** | Drift/Padding/Audit (P10) | Supported via `scripts/onyx-labd.sh` (P10–P13) |
+| Research Engine (SciPy stats, correlation lag recovery, leakage-free WF, anomaly) | **Verified (P11–P13)** | **Verified (P11–P13)** | **Verified (P11–P13)** | **Verified (P11–P13)** |
+| Experiment Management (S01–S30 YAML catalogue, versioning, scheduler, playback/re-run) | Loopback templates (P12–P13) | **Verified (P12–P13, 30/30 ready)** | Loopback templates (P12–P13) | Supported via `scripts/onyx-labd.sh` (P12–P13) |
+| 18-Section Reporting Engine (PDF, JSON Schema, CSV Schema, PCAP ZIP bundle) | **Verified (P12–P13)** | **Verified (P12–P13)** | **Verified (P12–P13)** | **Verified (P12–P13)** |
+| Emergency Stop Panic (`ns=0, procs=0, caps=0, ox=0`) | **Verified (P3–P13)** | **Verified (P7–P13)** | **Verified (P3–P13)** | **Verified (P7–P13)** |
 
 Feature availability is computed at runtime by `GET /api/v1/system/capabilities`; the UI disables unavailable features
 with the reason and remedy text.

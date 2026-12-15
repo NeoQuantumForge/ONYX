@@ -1,0 +1,73 @@
+scenario_id: S03
+catalogue_ref: S03-circuit-monitoring
+category: normal_operation
+name: Circuit monitoring
+objective: Observe long-running circuit lifecycle, reuse under periodic traffic, rotation
+  intervals, and entry guard stability.
+description: Maintains periodic client requests over multiple measurement windows
+  to inspect circuit reuse and guard persistence.
+methodology: Run periodic SOCKS traffic over two consecutive windows; record circuit
+  lifetimes, rebuild counts, and guard changes.
+prerequisites:
+- L
+topology:
+  template: lab-min
+  tor_backend: loopback
+  clients: 1
+infrastructure:
+  tor_backend: loopback
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 30303
+repetitions: 1
+phases:
+- name: steady_monitoring_1
+  duration_s: 15
+  warmup_s: 2
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: interactive
+    source_node: null
+    target_node: null
+    rate_rps: 0.5
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+- name: steady_monitoring_2
+  duration_s: 15
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: interactive
+    source_node: null
+    target_node: null
+    rate_rps: 0.5
+    payload_bytes: 4096
+    probe_count: 5
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: ttfb_ms
+measurements:
+- circuit_lifetime_s
+- rebuild_count
+- guard_changes
+- ttfb_ms
+limitations:
+- Testing defaults may shorten circuit dirtiness and guard lifetime intervals.
+- Short lab observation windows do not capture multi-week guard rotation behaviour.

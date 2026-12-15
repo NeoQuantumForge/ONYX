@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.infrastructure.capabilities import CapabilityReport
+from app.protocols.webtunnel import validate_webtunnel_url
 
 OptionScope = Literal["all", "authority", "relay", "exit", "bridge", "client", "onion_service"]
 OptionValueType = Literal["bool", "int", "string", "duration_s", "rate_kbit", "enum"]
@@ -480,12 +481,20 @@ def validate_bridge_line(
         elif iat_mode not in ("0", "1", "2"):
             errors.append("obfs4 'iat-mode' must be 0, 1, or 2.")
     elif transport == "webtunnel":
-        transport_available = False
-        if "url" not in params or not params["url"].startswith("https://"):
+        wt_feat = capabilities.features.get("webtunnel_bridges")
+        transport_available = bool(wt_feat and wt_feat.available)
+        url_val = params.get("url")
+        if not url_val or not url_val.startswith("https://"):
             errors.append("WebTunnel bridge line requires 'url=https://...' parameter.")
-        warnings.append(
-            "WebTunnel is marked experimental (config inspection only until Phase 13 lab-CA reverse proxy)."
-        )
+        else:
+            url_ok, url_err = validate_webtunnel_url(url_val, lab_cidr)
+            if not url_ok and url_err:
+                errors.append(url_err)
+        if not transport_available:
+            warnings.append(
+                "Offline Lab-CA PKI and TLS 1.3 fronting proxy are ready, but host lacks "
+                "`webtunnel` binaries (`sudo apt install webtunnel`) for live daemon execution."
+            )
     elif transport == "snowflake":
         transport_available = False
         warnings.append(

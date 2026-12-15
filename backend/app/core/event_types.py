@@ -290,6 +290,17 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "experiment.run_completed": (EventCategory.EXPERIMENT, GenericDomainPayload),
     "experiment.run_failed": (EventCategory.EXPERIMENT, GenericDomainPayload),
     "experiment.stopped": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "research.analysis_queued": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "research.analysis_completed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    "research.analysis_failed": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    # Phase 14: Geo-Infrastructure, Subsea Cables, Satellites, Censorship, Conflux & Command Dock
+    "geo.physics_applied": (EventCategory.EMULATION, GenericDomainPayload),
+    "geo.cable_toggled": (EventCategory.EMULATION, GenericDomainPayload),
+    "geo.satellite_toggled": (EventCategory.EMULATION, GenericDomainPayload),
+    "geo.circuit_failover": (EventCategory.TOR, GenericDomainPayload),
+    "geo.censorship_updated": (EventCategory.EMULATION, GenericDomainPayload),
+    "geo.conflux_updated": (EventCategory.TOR, GenericDomainPayload),
+    "geo.command_visual": (EventCategory.ATTACK, GenericDomainPayload),
 }
 
 

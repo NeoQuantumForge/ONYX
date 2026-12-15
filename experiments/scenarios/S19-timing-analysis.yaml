@@ -1,0 +1,93 @@
+scenario_id: S19
+catalogue_ref: S19-timing-analysis
+category: adversarial_research
+name: Timing analysis
+objective: Measure inter-arrival time (IAT) and burst structure at client uplink with
+  and without netem jitter emulation.
+description: Captures client uplink traces under clean baseline and jittered links
+  to compare IAT and burst statistics.
+methodology: Capture clean baseline -> capture under 20ms netem jitter -> compare
+  IAT and burst size distributions.
+prerequisites:
+- N
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 191919
+repetitions: 1
+phases:
+- name: timing_clean
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bursty
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures:
+  - vantage: client_uplink
+    nodes:
+    - first_client
+    bpf_filter: ''
+    snaplen: 256
+- name: timing_jittered
+  duration_s: 10
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 40.0
+      jitter_ms: 20.0
+      jitter_distribution: normal
+      loss_pct: 0.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: null
+      direction: both
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bursty
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures:
+  - vantage: client_uplink
+    nodes:
+    - first_client
+    bpf_filter: ''
+    snaplen: 256
+analysis:
+- kind: comparison
+  params:
+    mode: captures
+measurements:
+- iat_ms
+- burst_bytes
+- ks_stat
+limitations:
+- Host timer resolution and scheduling jitter bound sub-millisecond IAT fidelity.

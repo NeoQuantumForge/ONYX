@@ -8,6 +8,7 @@ import {
   type ChartEventMarker,
 } from "../components/ui";
 import { onyxApi } from "../services/api";
+import { useGeoStore } from "../stores/geoStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
@@ -53,6 +54,13 @@ export function PerformanceLaboratoryPage() {
   const loadTopology = useTopologyStore((s) => s.loadTopology);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
+
+  const geoConflux = useGeoStore((s) => s.conflux);
+  const geoMutating = useGeoStore((s) => s.mutating);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const enableConflux = useGeoStore((s) => s.enableConflux);
+  const disableConflux = useGeoStore((s) => s.disableConflux);
+  const applyDistancePhysics = useGeoStore((s) => s.applyDistancePhysics);
 
   const cpuSeries = useMetricsStore((s) => s.cpuSeries);
   const ramSeries = useMetricsStore((s) => s.ramAvailableMibSeries);
@@ -130,11 +138,12 @@ export function PerformanceLaboratoryPage() {
 
   useEffect(() => {
     void refreshLiveTorState();
+    void loadGeoState(activeTopology?.id ?? null);
     const kickoff = window.setTimeout(() => {
       void refreshAll();
     }, 0);
     return () => window.clearTimeout(kickoff);
-  }, [refreshLiveTorState, refreshAll]);
+  }, [refreshLiveTorState, refreshAll, loadGeoState, activeTopology?.id]);
 
   useEffect(() => {
     if (activeDeployment?.topology_id && activeTopology?.id !== activeDeployment.topology_id) {
@@ -1504,6 +1513,124 @@ export function PerformanceLaboratoryPage() {
           </div>
         </Panel>
       </div>
+
+      {/* Phase 14: Conflux Multipath (Proposal 329) Live Throughput Gains & Geo-Physics */}
+      <Panel
+        title="Conflux Multipath (Proposal 329) — Dual-Leg Throughput Gains"
+        subtitle="Two disjoint Guard→Middle paths converging on a shared Exit node, with live single-leg vs. combined throughput and fiber/orbital propagation physics."
+        mode={geoConflux.mode ?? "simulated"}
+        source="api:/geo/conflux"
+      >
+        <div className="space-y-3" data-testid="perf-conflux-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {geoConflux.enabled ? (
+                <button
+                  type="button"
+                  disabled={geoMutating}
+                  data-testid="perf-conflux-disable-btn"
+                  onClick={() => {
+                    if (!requireAuth()) return;
+                    void disableConflux();
+                  }}
+                  className="rounded border border-rose-600 bg-rose-950/60 px-3 py-1.5 font-mono text-xs font-semibold text-rose-200 hover:bg-rose-900 disabled:opacity-40"
+                >
+                  Disable Conflux Dual-Leg
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={geoMutating || !activeTopology}
+                  data-testid="perf-conflux-enable-btn"
+                  onClick={() => {
+                    if (!requireAuth()) return;
+                    void enableConflux(activeTopology?.id ?? null).then(() => void refreshAll());
+                  }}
+                  className="rounded border border-fuchsia-500 bg-fuchsia-950/70 px-3 py-1.5 font-mono text-xs font-semibold text-fuchsia-100 hover:bg-fuchsia-900 disabled:opacity-40"
+                >
+                  Enable Conflux Multipath (2× Disjoint Legs)
+                </button>
+              )}
+              {activeTopology && (
+                <button
+                  type="button"
+                  disabled={geoMutating}
+                  onClick={() => {
+                    if (!requireAuth()) return;
+                    void applyDistancePhysics(activeTopology.id).then(() => void refreshAll());
+                  }}
+                  className="rounded border border-cyan-600 bg-cyan-950/60 px-3 py-1.5 font-mono text-xs font-semibold text-cyan-200 hover:bg-cyan-900 disabled:opacity-40"
+                >
+                  Enforce Geo Distance Physics (tc netem)
+                </button>
+              )}
+            </div>
+            <StatusBadge
+              variant={geoConflux.enabled ? "running" : "defined"}
+              label={geoConflux.enabled ? "CONFLUX ACTIVE" : "SINGLE-PATH"}
+            />
+          </div>
+
+          {geoConflux.enabled ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <MetricTile
+                label="Leg A Throughput"
+                value={
+                  geoConflux.leg_a_throughput_mbps !== undefined
+                    ? `${geoConflux.leg_a_throughput_mbps} Mbps`
+                    : null
+                }
+                subtitle={
+                  geoConflux.leg_a_rtt_ms !== undefined ? `RTT ${geoConflux.leg_a_rtt_ms} ms` : undefined
+                }
+                source="geo.conflux:leg_a"
+                mode={geoConflux.mode ?? "simulated"}
+                accent="cyan"
+              />
+              <MetricTile
+                label="Leg B Throughput"
+                value={
+                  geoConflux.leg_b_throughput_mbps !== undefined
+                    ? `${geoConflux.leg_b_throughput_mbps} Mbps`
+                    : null
+                }
+                subtitle={
+                  geoConflux.leg_b_rtt_ms !== undefined ? `RTT ${geoConflux.leg_b_rtt_ms} ms` : undefined
+                }
+                source="geo.conflux:leg_b"
+                mode={geoConflux.mode ?? "simulated"}
+                accent="cyan"
+              />
+              <MetricTile
+                label="Combined Conflux"
+                value={
+                  geoConflux.combined_throughput_mbps !== undefined
+                    ? `${geoConflux.combined_throughput_mbps} Mbps`
+                    : null
+                }
+                subtitle="Dual-leg aggregated"
+                source="geo.conflux:combined"
+                mode={geoConflux.mode ?? "simulated"}
+                accent="emerald"
+              />
+              <MetricTile
+                label="Multipath Gain"
+                value={geoConflux.gain_pct !== undefined ? `+${geoConflux.gain_pct}%` : null}
+                subtitle="vs. single best leg"
+                source="geo.conflux:gain"
+                mode={geoConflux.mode ?? "simulated"}
+                accent="emerald"
+              />
+            </div>
+          ) : (
+            <div className="font-mono text-xs text-slate-500">
+              Enable Conflux Multipath above (or from Globe Mode) to split traffic across two
+              disjoint Guard→Middle paths converging on a shared Exit and measure dual-leg
+              throughput gains.
+            </div>
+          )}
+        </div>
+      </Panel>
 
       {/* Live Namespace Interface Counters */}
       <Panel

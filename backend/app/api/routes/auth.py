@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from app.api.schemas import LogoutResponse, TokenExchangeResponse
+from app.api.schemas import LogoutResponse, TokenExchangeResponse, TokenRotateResponse
 from app.core.config import Settings
 from app.core.errors import AuthenticationError
 from app.core.permissions import require_operator
@@ -91,6 +91,46 @@ async def exchange_bootstrap_token(
         authenticated=True,
         actor=claims.actor,
         csrf_token=claims.csrf_token,
+    )
+
+
+@router.post("/rotate", response_model=TokenRotateResponse)
+async def rotate_bootstrap_token(
+    request: Request,
+    response: Response,
+    actor: str = Depends(require_operator),
+) -> TokenRotateResponse:
+    """Rotate the 0600 local bootstrap token, invalidating all prior sessions and issuing a fresh one."""
+    manager: TokenManager = request.app.state.token_manager
+    settings: Settings = request.app.state.settings
+    db: DatabaseManager = request.app.state.db
+
+    manager.rotate_token()
+    cookie_val, claims = manager.create_session_cookie()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=cookie_val,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+    async with db.write_session() as session:
+        await AuditRepository.record(
+            session,
+            actor=actor,
+            action="auth.rotate_token",
+            target="bootstrap_token",
+            outcome="ok",
+            details={"token_file": str(settings.resolved_api_token_file)},
+        )
+    return TokenRotateResponse(
+        rotated=True,
+        authenticated=True,
+        actor=claims.actor,
+        csrf_token=claims.csrf_token,
+        token_file_hint=str(settings.resolved_api_token_file),
     )
 
 

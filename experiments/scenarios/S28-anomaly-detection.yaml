@@ -1,0 +1,86 @@
+scenario_id: S28
+catalogue_ref: S28-anomaly-detection
+category: defensive_research
+name: Anomaly detection
+objective: Evaluate Rolling Z-Score, EWMA control charts, and baseline-only Isolation
+  Forest detectors on baseline plus injected anomaly windows.
+description: Collects clean baseline telemetry, injects controlled network/attack
+  disturbance, and runs Phase 11 anomaly detection evaluation.
+methodology: Collect baseline -> inject latency/drop anomaly -> run Rolling Z-Score,
+  EWMA, and baseline-only Isolation Forest -> report F1, FPR, ROC-AUC.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 282828
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 8
+    clients: 1
+  captures: []
+- name: injected_anomaly
+  duration_s: 10
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 150.0
+      jitter_ms: 0.0
+      jitter_distribution: normal
+      loss_pct: 5.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: null
+      direction: both
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 8
+    clients: 1
+  captures: []
+analysis:
+- kind: anomaly
+  params:
+    source: deployment_telemetry
+measurements:
+- precision
+- recall
+- f1
+- fpr
+- roc_auc
+- detection_latency_s
+limitations:
+- Exact anomaly ground-truth labels exist only in controlled laboratory injection
+  experiments.

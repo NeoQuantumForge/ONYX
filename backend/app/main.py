@@ -20,7 +20,11 @@ from app.api.routes import defences as defences_routes
 from app.api.routes import deployments as deployments_routes
 from app.api.routes import emulation as emulation_routes
 from app.api.routes import events as events_routes
+from app.api.routes import experiments as experiments_routes
+from app.api.routes import geo as geo_routes
 from app.api.routes import protocols as protocols_routes
+from app.api.routes import reports as reports_routes
+from app.api.routes import research as research_routes
 from app.api.routes import system as system_routes
 from app.api.routes import topologies as topologies_routes
 from app.api.routes import tor as tor_routes
@@ -39,10 +43,14 @@ from app.database.engine import DatabaseManager
 from app.database.migrate import apply_migrations
 from app.database.repositories.system import SystemSettingsRepository
 from app.defenses.service import DefenceService
+from app.experiments.engine import ExperimentService
+from app.geo.service import GeoInfrastructureService
 from app.infrastructure.labd_client import LabdClient
 from app.infrastructure.tor.manager import TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
 from app.network.emulation import EmulationService
+from app.reporting.service import ReportService
+from app.research.service import ResearchService
 from app.traffic.service import TrafficService
 
 logger = get_logger(__name__)
@@ -140,6 +148,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             traffic_service=traffic_service,
             attack_service=attack_service,
         )
+        research_service = ResearchService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            tor_manager=tor_manager,
+            capture_service=capture_service,
+            attack_service=attack_service,
+        )
+        experiment_service = ExperimentService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            sampler=sampler,
+            labd_client=labd_client,
+            tor_manager=tor_manager,
+            emulation_service=emulation_service,
+            traffic_service=traffic_service,
+            capture_service=capture_service,
+            attack_service=attack_service,
+            defence_service=defence_service,
+            research_service=research_service,
+        )
+        await experiment_service.startup()
+        report_service = ReportService(settings=cfg, db=db, bus=bus)
+        geo_service = GeoInfrastructureService(
+            settings=cfg,
+            db=db,
+            bus=bus,
+            sampler=sampler,
+            labd_client=labd_client,
+            tor_manager=tor_manager,
+            emulation_service=emulation_service,
+            attack_service=attack_service,
+            defence_service=defence_service,
+        )
 
         application.state.settings = cfg
         application.state.runtime_fstype = runtime_fstype
@@ -156,6 +199,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.capture_service = capture_service
         application.state.attack_service = attack_service
         application.state.defence_service = defence_service
+        application.state.research_service = research_service
+        application.state.experiment_service = experiment_service
+        application.state.report_service = report_service
+        application.state.geo_service = geo_service
 
         await bus.publish(
             event_type="system.startup",
@@ -183,6 +230,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await report_service.cancel_all_tasks()
+            await experiment_service.shutdown()
+            await research_service.cancel_all_tasks()
             await defence_service.deactivate_all_active(actor="shutdown")
             await attack_service.stop_all_active(actor="shutdown")
             await traffic_service.stop_all_generators()
@@ -229,6 +279,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         structlog.contextvars.bind_contextvars(request_id=req_id)
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.url.path.startswith("/api/v1/auth/"):
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     register_exception_handlers(application)
@@ -245,6 +301,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(captures_routes.router, prefix="/api/v1")
     application.include_router(attacks_routes.router, prefix="/api/v1")
     application.include_router(defences_routes.router, prefix="/api/v1")
+    application.include_router(research_routes.router, prefix="/api/v1")
+    application.include_router(experiments_routes.router, prefix="/api/v1")
+    application.include_router(reports_routes.router, prefix="/api/v1")
+    application.include_router(geo_routes.router, prefix="/api/v1")
     application.include_router(ws_hub.router)
 
     return application

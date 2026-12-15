@@ -1,0 +1,64 @@
+scenario_id: S02
+catalogue_ref: S02-circuit-construction
+category: normal_operation
+name: Circuit construction
+objective: Measure natural Tor circuit construction latency, failure rate, and hop-role
+  distribution across repeated client builds.
+description: Triggers repeated natural circuit builds and SOCKS verification probes
+  to quantify build-time distributions and relay path selection.
+methodology: Clients build M natural circuits; record CIRC lifecycle transitions,
+  build times, failure reasons, and hop-role coverage.
+prerequisites:
+- L
+topology:
+  template: lab-min
+  tor_backend: loopback
+  clients: 1
+infrastructure:
+  tor_backend: loopback
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 20202
+repetitions: 2
+phases:
+- name: circuit_build_baseline
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: circuit_build
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 6
+    clients: 1
+  - path: tor_socks
+    transport: http
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: circ_build_ms
+measurements:
+- circ_build_ms
+- circ_failure_rate_pct
+- ttfb_ms
+- hop_role_distribution
+limitations:
+- Small lab relay set yields lower path diversity than the public Tor consensus.
+- EnforceDistinctSubnets 0 is enabled for private RFC 1918 / loopback addressing.

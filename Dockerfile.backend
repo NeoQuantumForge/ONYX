@@ -4,7 +4,8 @@ ARG ONYX_UID=1000
 ARG ONYX_GID=1000
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    MPLCONFIGDIR=/tmp/matplotlib
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         tor \
@@ -26,6 +27,7 @@ COPY backend/alembic.ini ./alembic.ini
 COPY backend/pyproject.toml ./pyproject.toml
 COPY backend/app ./app
 COPY backend/labd ./labd
+COPY experiments ./experiments
 
 RUN mkdir -p /data /run/onyx /run/onyx-lab /captures /reports /logs \
     && chmod 0700 /run/onyx \

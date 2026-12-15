@@ -1,0 +1,55 @@
+scenario_id: S04
+catalogue_ref: S04-multiple-client-traffic
+category: normal_operation
+name: Multiple-client traffic
+objective: Evaluate per-client goodput, TTFB, relay bandwidth distribution, and Jain
+  fairness index under concurrent mixed traffic profiles.
+description: Drives concurrent client traffic streams through shared private Tor relays
+  to inspect queueing and fairness.
+methodology: Launch concurrent clients with mixed interactive and bulk HTTP profiles;
+  collect per-client TTFB, goodput, and fairness.
+prerequisites:
+- L
+topology:
+  template: lab-small
+  tor_backend: loopback
+  clients: 2
+infrastructure:
+  tor_backend: loopback
+  resource_profile: research
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 40404
+repetitions: 2
+phases:
+- name: concurrent_load
+  duration_s: 20
+  warmup_s: 2
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: tor_socks
+    transport: http
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 32768
+    probe_count: 6
+    clients: 2
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: goodput_bps
+measurements:
+- goodput_bps
+- ttfb_ms
+- relay_bw_bps
+- jain_fairness
+limitations:
+- Host CPU contention on a single workstation can dominate relay queueing at high
+  concurrency.

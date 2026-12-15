@@ -18,6 +18,7 @@ ResourceKind = Literal[
     "fw_partition",
     "fw_selective_drop",
     "fw_isolation",
+    "fw_country_dpi",
     "proc",
     "cap",
 ]

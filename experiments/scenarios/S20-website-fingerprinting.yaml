@@ -1,0 +1,54 @@
+scenario_id: S20
+catalogue_ref: S20-website-fingerprinting
+category: adversarial_research
+name: Website fingerprinting
+objective: Collect real Tor visit sessions across synthetic lab sites and evaluate
+  k-FP/CUMUL classifiers with strict visit-session splitting and non-ML baselines.
+description: Runs Phase 9 S20 collection over real Tor circuits and feeds the frozen
+  dataset into the Phase 11 zero-leakage fingerprinting pipeline.
+methodology: Collect synthetic site visits over Tor -> strict visit-session split
+  -> train-only scaling -> report accuracy, macro P/R/F1, confusion matrix, and chance
+  baseline.
+prerequisites:
+- N
+- C
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: adv_passive_observer
+seed: 202020
+repetitions: 1
+phases:
+- name: wf_collection
+  duration_s: 20
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack:
+    scenario_id: S20
+    target_nodes: []
+    config:
+      site_count: 3
+      visits_per_site: 3
+  defence: null
+  traffic: []
+  captures: []
+analysis:
+- kind: fingerprinting
+  params:
+    feature_set: both
+    classifier: random_forest
+measurements:
+- wf_accuracy
+- wf_macro_f1
+- chance_baseline
+- bytes_centroid_baseline
+limitations:
+- Closed-world synthetic lab sites with clean background traffic substantially overstate
+  real-world website fingerprinting accuracy (Juarez et al., CCS 2014).

@@ -1,0 +1,83 @@
+scenario_id: S08
+catalogue_ref: S08-bandwidth-restriction
+category: network_conditions
+name: Bandwidth restriction
+objective: Measure goodput ceiling, queueing delay, and Tor bandwidth under kernel
+  token-bucket filter (tbf) rate limits.
+description: Caps client uplink throughput using tbf (2 Mbit/s) and compares measured
+  goodput against unrestricted baseline.
+methodology: Baseline goodput -> apply 2000 kbit/s tbf rate cap -> verify goodput
+  <= cap -> restore.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 80808
+repetitions: 2
+phases:
+- name: baseline
+  duration_s: 10
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 131072
+    probe_count: 3
+    clients: 1
+  captures: []
+- name: tbf_2mbit
+  duration_s: 12
+  warmup_s: 1
+  conditions:
+    client_links:
+      delay_ms: 0.0
+      jitter_ms: 0.0
+      jitter_distribution: normal
+      loss_pct: 0.0
+      loss_correlation_pct: 0.0
+      duplicate_pct: 0.0
+      reorder_pct: 0.0
+      corrupt_pct: 0.0
+      rate_kbit: 2000
+      direction: both
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: bulk
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 131072
+    probe_count: 3
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: goodput_bps
+measurements:
+- goodput_bps
+- wire_bps
+- rtt_ms
+limitations:
+- Shaping location (client egress vs relay egress) materially impacts burst absorption
+  and is documented per run.

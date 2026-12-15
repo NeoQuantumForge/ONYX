@@ -1,4 +1,5 @@
 import { useEventStore } from "../stores/eventStore";
+import { useGeoStore } from "../stores/geoStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import { useSystemStore } from "../stores/systemStore";
@@ -173,6 +174,7 @@ export class OnyxWebSocketClient {
           useSystemStore.getState().applySystemEvent(msg.event);
           useTopologyStore.getState().applyTopologyEvent(msg.event);
           useRuntimeStore.getState().applyRuntimeEvent(msg.event);
+          useGeoStore.getState().applyGeoEvent(msg.event);
         } else if (msg.op === "metrics" && Array.isArray(msg.series)) {
           const { latestCpuPercent, latestRamAvailableBytes } = useMetricsStore
             .getState()

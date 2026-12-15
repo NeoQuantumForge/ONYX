@@ -23,6 +23,8 @@ from labd.ops.cap import (
 )
 from labd.ops.common import LabOpError, LabRuntimeState
 from labd.ops.fw import (
+    op_fw_apply_country_dpi,
+    op_fw_clear_country_dpi,
     op_fw_clear_selective_drop,
     op_fw_egress_lockdown,
     op_fw_heal_partition,
@@ -67,7 +69,9 @@ from labd.schemas import (
     CapStatusParams,
     CapStopParams,
     CapValidateFilterParams,
+    FwClearCountryDpiParams,
     FwClearSelectiveDropParams,
+    FwCountryDpiParams,
     FwHealPartitionParams,
     FwIsolateNodeParams,
     FwIsolationStatsParams,
@@ -267,6 +271,12 @@ def dispatch_rpc_sync(
         if m == "fw.isolation_stats":
             assert isinstance(validated, FwIsolationStatsParams)
             return op_fw_isolation_stats(state, validated)
+        if m == "fw.apply_country_dpi":
+            assert isinstance(validated, FwCountryDpiParams)
+            return op_fw_apply_country_dpi(state, validated)
+        if m == "fw.clear_country_dpi":
+            assert isinstance(validated, FwClearCountryDpiParams)
+            return op_fw_clear_country_dpi(state, validated)
         if m == "proc.tor_keygen":
             assert isinstance(validated, ProcTorKeygenParams)
             return op_proc_tor_keygen(state, validated)

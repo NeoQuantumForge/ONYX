@@ -468,24 +468,33 @@ def test_phase6_live_loopback_tor_bootstrap_exit_onion_directed_and_cleanup(tmp_
             assert "TestingTorNetwork 1" in torrc_res.json()["torrc_redacted"]
 
             # 2. Stream through exit relay to lab HTTP server succeeds
-            exit_probe = client.post(
-                "/api/v1/tor/probes/socks",
-                headers=hdrs,
-                json={
-                    "deployment_id": dep_id,
-                    "client_node_id": client_id,
-                    "target_kind": "exit_http",
-                    "path": "/",
-                },
-            )
-            assert exit_probe.status_code == 200, exit_probe.text
-            assert exit_probe.json()["ok"] is True, exit_probe.json()
-            assert exit_probe.json()["http_status"] == 200
+            #    (retry briefly while exit descriptors settle)
+            exit_ok = False
+            last_exit_resp: dict[str, object] = {}
+            for _ in range(4):
+                exit_probe = client.post(
+                    "/api/v1/tor/probes/socks",
+                    headers=hdrs,
+                    json={
+                        "deployment_id": dep_id,
+                        "client_node_id": client_id,
+                        "target_kind": "exit_http",
+                        "path": "/",
+                    },
+                )
+                assert exit_probe.status_code == 200, exit_probe.text
+                last_exit_resp = exit_probe.json()
+                if last_exit_resp.get("ok") is True:
+                    exit_ok = True
+                    break
+                time.sleep(3.0)
+            assert exit_ok, f"Exit HTTP SOCKS5h probe failed: {last_exit_resp}"
+            assert last_exit_resp["http_status"] == 200
 
             # 3. Onion-service request succeeds (retry briefly while v3 HS descriptor propagates)
             onion_ok = False
             last_onion_resp = {}
-            for _ in range(8):
+            for _ in range(15):
                 onion_probe = client.post(
                     "/api/v1/tor/probes/socks",
                     headers=hdrs,
@@ -505,20 +514,27 @@ def test_phase6_live_loopback_tor_bootstrap_exit_onion_directed_and_cleanup(tmp_
             assert last_onion_resp["http_status"] == 200
 
             # 4. Build controller-directed circuit(s) & ensure >= 10 circuits observed
-            directed_res = client.post(
-                "/api/v1/tor/circuits",
-                headers=hdrs,
-                json={
-                    "deployment_id": dep_id,
-                    "controller_node_id": client_id,
-                    "hop_node_ids": [
-                        guard_node["node_id"],
-                        middle_node["node_id"],
-                        exit_node["node_id"],
-                    ],
-                },
+            directed_res = None
+            for _ in range(3):
+                directed_res = client.post(
+                    "/api/v1/tor/circuits",
+                    headers=hdrs,
+                    json={
+                        "deployment_id": dep_id,
+                        "controller_node_id": client_id,
+                        "hop_node_ids": [
+                            guard_node["node_id"],
+                            middle_node["node_id"],
+                            exit_node["node_id"],
+                        ],
+                    },
+                )
+                if directed_res.status_code == 201:
+                    break
+                time.sleep(2.0)
+            assert directed_res is not None and directed_res.status_code == 201, (
+                directed_res.text if directed_res else "no response"
             )
-            assert directed_res.status_code == 201, directed_res.text
             assert directed_res.json()["path_selection"] == "directed"
 
             # Ensure at least 10 total circuits observed across client + onion service

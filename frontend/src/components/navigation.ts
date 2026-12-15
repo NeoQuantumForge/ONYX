@@ -130,7 +130,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Traffic Research",
     group: "Packet & Analytics",
     phase: 11,
-    implemented: false,
+    implemented: true,
     requiredCapability: "simulation_models",
     summary:
       "Statistical correlation, website fingerprinting evaluation with isolated splits, and anomaly detection.",
@@ -150,7 +150,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Experiment Builder",
     group: "Operations",
     phase: 12,
-    implemented: false,
+    implemented: true,
     summary:
       "Repeatable multi-phase experiment definitions, seeded schedules, and S01–S30 scenario catalogue.",
   },
@@ -167,7 +167,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Reports",
     group: "Operations",
     phase: 12,
-    implemented: false,
+    implemented: true,
     summary:
       "Reproducible PDF, CSV, and JSON research reports with provenance grouping and artefact SHA-256 hashes.",
   },

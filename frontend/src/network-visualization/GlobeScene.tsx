@@ -10,7 +10,31 @@ import {
   type RuntimeCircuitRecord,
   type RuntimePartitionRecord,
 } from "../stores/runtimeStore";
-import type { LinkModel, NodeModel } from "../types/api";
+import type {
+  ActiveGlobeCommandModel,
+  ConfluxStateModel,
+  CountryCensorshipModel,
+  GeoLinkPhysicsModel,
+  GlobeThemeId,
+  LinkModel,
+  NodeModel,
+  SatelliteModel,
+  SubmarineCableModel,
+} from "../types/api";
+import {
+  AttackDefenceVfxLayer,
+  ColoredParticleStream,
+  ConfluxDualLegLayer,
+  OrbitalSatellitesLayer,
+  SubmarineCablesLayer,
+  type ColoredParticleArc,
+} from "./GlobeGeoLayers";
+import {
+  GLOBE_THEMES,
+  buildCountryBorderGeometry,
+  buildThemedEarthCanvasTexture,
+  type GeoJsonFeatureCollection,
+} from "./globeThemes";
 import {
   GLOBE_RADIUS,
   cartesianToLatLon,
@@ -47,9 +71,24 @@ export interface GlobeSceneProps {
   showLabels: boolean;
   autoRotate: boolean;
   repositionMode: boolean;
+  // Phase 14 geo-infrastructure props
+  themeId?: GlobeThemeId;
+  showSubseaCables?: boolean;
+  showSatellites?: boolean;
+  showJurisdictionOverlay?: boolean;
+  showConfluxOverlay?: boolean;
+  cables?: SubmarineCableModel[];
+  satellites?: SatelliteModel[];
+  censorship?: Record<string, CountryCensorshipModel>;
+  linkPhysics?: Record<string, GeoLinkPhysicsModel>;
+  conflux?: ConfluxStateModel;
+  activeCommands?: ActiveGlobeCommandModel[];
   cameraCommand: { type: "reset" | "focus"; target?: [number, number, number]; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onRepositionNode: (nodeId: string, lat: number, lon: number) => void;
+  onClickCable?: (cable: SubmarineCableModel) => void;
+  onClickSatellite?: (sat: SatelliteModel) => void;
+  onClickLink?: (linkId: string) => void;
   onPerfUpdate: (perf: GlobePerfTelemetry) => void;
 }
 
@@ -74,6 +113,15 @@ interface PlacedNode {
 
 const NODE_SURFACE_OFFSET = 1.018;
 const GLYPH_SHAPES: GlobeGlyphShape[] = ["sphere", "octahedron", "cube", "torus", "box"];
+const EMPTY_CABLES: SubmarineCableModel[] = [];
+const EMPTY_SATS: SatelliteModel[] = [];
+const EMPTY_CENSORSHIP: Record<string, CountryCensorshipModel> = {};
+const EMPTY_LINK_PHYSICS: Record<string, GeoLinkPhysicsModel> = {};
+const EMPTY_CONFLUX: ConfluxStateModel = { enabled: false };
+const EMPTY_COMMANDS: ActiveGlobeCommandModel[] = [];
+
+// Module-level cache so Natural Earth GeoJSON is fetched once offline from /geo/
+let cachedCountriesGeoJson: GeoJsonFeatureCollection | null = null;
 
 function createGlyphGeometry(shape: GlobeGlyphShape, lightweight: boolean): THREE.BufferGeometry {
   switch (shape) {
@@ -316,67 +364,6 @@ function buildLineSegmentsBatch(
   return { positions, colors };
 }
 
-interface ActiveTrafficArc {
-  points: [number, number, number][];
-  speed: number;
-  particlesPerArc: number;
-}
-
-function ActiveTrafficParticles({
-  arcs,
-  lightweight,
-}: {
-  arcs: ActiveTrafficArc[];
-  lightweight: boolean;
-}) {
-  const meshRef = useRef<THREE.InstancedMesh | null>(null);
-  const geometry = useMemo(() => new THREE.SphereGeometry(0.022, 8, 6), []);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-
-  const totalParticles = useMemo(
-    () => arcs.reduce((acc, a) => acc + a.particlesPerArc, 0),
-    [arcs]
-  );
-
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  useFrame(({ clock }) => {
-    const mesh = meshRef.current;
-    if (!mesh || totalParticles === 0) return;
-    const elapsed = clock.getElapsedTime();
-    let idx = 0;
-    for (const arc of arcs) {
-      const pts = arc.points;
-      const maxSeg = pts.length - 1;
-      for (let p = 0; p < arc.particlesPerArc; p += 1) {
-        const phase = (elapsed * arc.speed + p / arc.particlesPerArc) % 1;
-        const f = phase * maxSeg;
-        const i0 = Math.min(maxSeg - 1, Math.floor(f));
-        const frac = f - i0;
-        const a = pts[i0];
-        const b = pts[i0 + 1];
-        dummy.position.set(
-          a[0] + (b[0] - a[0]) * frac,
-          a[1] + (b[1] - a[1]) * frac,
-          a[2] + (b[2] - a[2]) * frac
-        );
-        dummy.scale.setScalar(lightweight ? 0.8 : 1.0);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(idx, dummy.matrix);
-        idx += 1;
-      }
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-  });
-
-  if (totalParticles === 0) return null;
-
-  return (
-    <instancedMesh ref={meshRef} args={[geometry, undefined, totalParticles]} frustumCulled={false}>
-      <meshBasicMaterial color="#22d3ee" />
-    </instancedMesh>
-  );
-}
-
 export function GlobeScene({
   nodes,
   links,
@@ -392,50 +379,82 @@ export function GlobeScene({
   showLabels,
   autoRotate,
   repositionMode,
+  themeId = "obsidian-monochrome",
+  showSubseaCables = true,
+  showSatellites = true,
+  showJurisdictionOverlay = false,
+  showConfluxOverlay = true,
+  cables = EMPTY_CABLES,
+  satellites = EMPTY_SATS,
+  censorship = EMPTY_CENSORSHIP,
+  linkPhysics = EMPTY_LINK_PHYSICS,
+  conflux = EMPTY_CONFLUX,
+  activeCommands = EMPTY_COMMANDS,
   cameraCommand,
   onSelectNode,
   onRepositionNode,
+  onClickCable,
+  onClickSatellite,
+  onClickLink,
   onPerfUpdate,
 }: GlobeSceneProps) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [earthTexture, setEarthTexture] = useState<THREE.Texture | null>(null);
+  const [countriesGeoJson, setCountriesGeoJson] = useState<GeoJsonFeatureCollection | null>(
+    cachedCountriesGeoJson
+  );
   const [cameraDistance, setCameraDistance] = useState<number>(5.4);
 
-  // Load bundled offline Earth texture (never hits external CDN)
+  const theme = GLOBE_THEMES[themeId];
+
+  // Load bundled offline Natural Earth ne_110m_admin_0_countries.geojson (zero external calls)
   useEffect(() => {
+    if (cachedCountriesGeoJson) {
+      return;
+    }
     let active = true;
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      "/textures/earth-dark.png",
-      (tex) => {
-        if (!active) {
-          tex.dispose();
-          return;
-        }
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = lightweightMode ? 1 : Math.min(8, gl.capabilities.getMaxAnisotropy());
-        tex.needsUpdate = true;
-        setEarthTexture(tex);
-      },
-      undefined,
-      () => {
-        // Offline fallback: deep navy procedural material remains active if texture unavailable
-      }
-    );
+    fetch("/geo/ne_110m_admin_0_countries.geojson")
+      .then((res) => (res.ok ? (res.json() as Promise<GeoJsonFeatureCollection>) : null))
+      .then((data) => {
+        if (!active || !data) return;
+        cachedCountriesGeoJson = data;
+        setCountriesGeoJson(data);
+      })
+      .catch(() => {
+        // Offline fallback gracefully retains procedural ocean sphere
+      });
     return () => {
       active = false;
     };
-  }, [gl, lightweightMode]);
+  }, []);
 
-  useEffect(() => {
-    return () => {
-      earthTexture?.dispose();
-    };
-  }, [earthTexture]);
+  // Rasterize themed Canvas2D Earth texture (Obsidian Monochrome default + censorship + jurisdiction heatmap)
+  const themedTexture = useMemo(() => {
+    const tex = buildThemedEarthCanvasTexture(
+      countriesGeoJson,
+      themeId,
+      censorship,
+      showJurisdictionOverlay,
+      lightweightMode
+    );
+    if (tex) {
+      tex.anisotropy = lightweightMode ? 1 : Math.min(8, gl.capabilities.getMaxAnisotropy());
+    }
+    return tex;
+  }, [countriesGeoJson, themeId, censorship, showJurisdictionOverlay, lightweightMode, gl]);
 
-  // Camera transition target for Reset / Focus controls
+  useEffect(() => () => themedTexture?.dispose(), [themedTexture]);
+
+  // Build crisp 3D hairline vector country borders right above the globe surface
+  const countryBordersGeometry = useMemo(() => {
+    if (!countriesGeoJson) return null;
+    return buildCountryBorderGeometry(countriesGeoJson, GLOBE_RADIUS * 1.0025);
+  }, [countriesGeoJson]);
+
+  useEffect(() => () => countryBordersGeometry?.dispose(), [countryBordersGeometry]);
+
+  // Camera transition target for Reset / Focus / Cable Cut / Attack pan controls
   const targetCameraPos = useRef<THREE.Vector3 | null>(null);
   useEffect(() => {
     if (!cameraCommand) return;
@@ -443,7 +462,7 @@ export function GlobeScene({
       targetCameraPos.current = new THREE.Vector3(0, 1.35, 5.2);
     } else if (cameraCommand.type === "focus" && cameraCommand.target) {
       const dir = new THREE.Vector3(...cameraCommand.target).normalize();
-      targetCameraPos.current = dir.multiplyScalar(4.1);
+      targetCameraPos.current = dir.multiplyScalar(4.15);
     }
   }, [cameraCommand]);
 
@@ -527,7 +546,15 @@ export function GlobeScene({
     return map;
   }, [placedNodes]);
 
-  // Pre-build shared glyph geometries (re-built only when lightweight mode toggles)
+  const nodePositionsById = useMemo(() => {
+    const map: Record<string, { lat: number; lon: number; pos: [number, number, number] }> = {};
+    for (const p of placedNodes) {
+      map[p.node.id] = { lat: p.lat, lon: p.lon, pos: p.position };
+    }
+    return map;
+  }, [placedNodes]);
+
+  // Pre-build shared glyph geometries
   const geometries = useMemo(() => {
     const record: Record<GlobeGlyphShape, THREE.BufferGeometry> = {
       sphere: createGlyphGeometry("sphere", lightweightMode),
@@ -545,7 +572,6 @@ export function GlobeScene({
     };
   }, [geometries]);
 
-  // Bucket nodes by (glyphShape, isSimulated) for ultra-low draw-call instanced rendering
   const buckets = useMemo(() => {
     const real: Record<GlobeGlyphShape, PlacedNode[]> = {
       sphere: [],
@@ -568,35 +594,44 @@ export function GlobeScene({
     return { real, sim };
   }, [placedNodes]);
 
-  const bridgeRingItems = useMemo(
-    () => placedNodes.filter((p) => p.hasBridgeRing),
-    [placedNodes]
-  );
-  const redHaloItems = useMemo(
-    () => placedNodes.filter((p) => p.hasRedHalo),
-    [placedNodes]
-  );
-  const statusRingItems = useMemo(
-    () => placedNodes.filter((p) => p.statusHex !== null),
-    [placedNodes]
-  );
-  const pulseMarkerItems = useMemo(
-    () => placedNodes.filter((p) => p.isPulseMarker),
-    [placedNodes]
-  );
+  const bridgeRingItems = useMemo(() => placedNodes.filter((p) => p.hasBridgeRing), [placedNodes]);
+  const redHaloItems = useMemo(() => placedNodes.filter((p) => p.hasRedHalo), [placedNodes]);
+  const statusRingItems = useMemo(() => placedNodes.filter((p) => p.statusHex !== null), [placedNodes]);
+  const pulseMarkerItems = useMemo(() => placedNodes.filter((p) => p.isPulseMarker), [placedNodes]);
   const selectedOverlayItems = useMemo(
     () => (selectedNodeId && placedById[selectedNodeId] ? [placedById[selectedNodeId]] : []),
     [selectedNodeId, placedById]
   );
 
-  // Batched geodesic link arcs (LOD-scaled segment count)
+  // Identify submarine cables actively carrying topology links
+  const activeCableIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const lp of Object.values(linkPhysics)) {
+      if (lp.cable_id && lp.transport_medium === "subsea_fiber") {
+        set.add(lp.cable_id);
+      }
+    }
+    return set;
+  }, [linkPhysics]);
+
+  const torPaddingActive = useMemo(
+    () => activeCommands.some((c) => c.command_id === "tor_padding"),
+    [activeCommands]
+  );
+
+  // Batched geodesic link arcs (color-coded by DPI block / WebTunnel bypass / Failover / Conditions)
   const arcSegments = lightweightMode || nodes.length >= 60 ? 14 : 26;
-  const { linkArcBatch, activeTrafficArcs } = useMemo(() => {
+  const { linkArcBatch, activeTrafficArcs, clickableLinkMidpoints } = useMemo(() => {
     if (!showArcs) {
-      return { linkArcBatch: null, activeTrafficArcs: [] as ActiveTrafficArc[] };
+      return {
+        linkArcBatch: null,
+        activeTrafficArcs: [] as ColoredParticleArc[],
+        clickableLinkMidpoints: [] as { linkId: string; pos: [number, number, number]; colorHex: string }[],
+      };
     }
     const polylines: { points: [number, number, number][]; colorHex: string; dashed?: boolean }[] = [];
-    const trafficArcs: ActiveTrafficArc[] = [];
+    const trafficArcs: ColoredParticleArc[] = [];
+    const midpoints: { linkId: string; pos: [number, number, number]; colorHex: string }[] = [];
 
     for (const link of links) {
       if (link.kind === "logical" && !showLogicalArcs) continue;
@@ -605,7 +640,12 @@ export function GlobeScene({
       if (!a || !b) continue;
 
       const severed = isLinkSeveredByPartitions(link.id, link.a, link.b, partitions);
+      const lp = linkPhysics[link.id];
+      const cableSevered = lp?.transport_medium === "severed";
+      const dpiBlocked = Boolean(lp?.censorship_blocked);
+      const webtunnelPierced = Boolean(lp?.webtunnel_pierced);
       const activeConds = hasActiveLinkConditions(link.conditions);
+
       const pts = sampleGreatCircleArcPoints(
         a.lat,
         a.lon,
@@ -617,32 +657,53 @@ export function GlobeScene({
 
       let colorHex: string;
       let dashed = false;
-      if (severed) {
-        colorHex = "#64748b";
+      if (severed || cableSevered || dpiBlocked) {
+        colorHex = "#EF4444";
         dashed = true;
+      } else if (webtunnelPierced) {
+        colorHex = "#34D399";
       } else if (link.id === selectedLinkId) {
-        colorHex = "#22d3ee";
+        colorHex = "#22D3EE";
+      } else if (lp?.failover_active) {
+        colorHex = "#F59E0B";
       } else if (link.kind === "logical") {
-        colorHex = "#a78bfa";
+        colorHex = "#A78BFA";
         dashed = true;
       } else if (activeConds) {
-        colorHex = "#fbbf24";
+        colorHex = theme.circuitPrimaryHex;
       } else if (link.kind === "lan") {
-        colorHex = "#34d399";
+        colorHex = "#34D399";
       } else {
-        colorHex = "#475569";
+        colorHex = "#64748B";
       }
 
       polylines.push({ points: pts, colorHex, dashed });
 
-      // Strictly real throughput check: animate particles ONLY when backend reports throughput > 0
+      if (link.kind !== "logical" && pts.length > 2) {
+        midpoints.push({
+          linkId: link.id,
+          pos: pts[Math.floor(pts.length / 2)],
+          colorHex,
+        });
+      }
+
+      // Live throughput particles driven by real backend throughput telemetry OR WebTunnel/Failover stream
       const bps = linkThroughputBps[link.id] ?? 0;
-      if (!severed && link.kind !== "logical" && bps > 0) {
+      if (!severed && !cableSevered && !dpiBlocked && link.kind !== "logical" && bps > 0) {
         const speed = Math.min(0.85, Math.max(0.18, Math.log10(bps + 10) * 0.12));
         trafficArcs.push({
           points: pts,
           speed,
           particlesPerArc: lightweightMode ? 1 : 2,
+          colorHex: webtunnelPierced ? "#34D399" : theme.circuitPrimaryHex,
+        });
+      } else if (webtunnelPierced && !dpiBlocked) {
+        trafficArcs.push({
+          points: pts,
+          speed: 0.36,
+          particlesPerArc: lightweightMode ? 1 : 2,
+          colorHex: "#34D399",
+          size: 0.95,
         });
       }
     }
@@ -650,6 +711,7 @@ export function GlobeScene({
     return {
       linkArcBatch: buildLineSegmentsBatch(polylines),
       activeTrafficArcs: trafficArcs,
+      clickableLinkMidpoints: midpoints.slice(0, 48),
     };
   }, [
     showArcs,
@@ -657,15 +719,18 @@ export function GlobeScene({
     links,
     placedById,
     partitions,
+    linkPhysics,
     selectedLinkId,
     arcSegments,
     linkThroughputBps,
     lightweightMode,
+    theme.circuitPrimaryHex,
   ]);
 
-  // Highlighted Tor circuits drawn strictly from hops reported by Tor in runtimeStore
-  const circuitArcBatch = useMemo(() => {
+  // Highlighted Tor circuits drawn strictly from hops reported by Tor in runtimeStore + live circuit particles
+  const { circuitArcBatch, circuitParticles } = useMemo(() => {
     const polylines: { points: [number, number, number][]; colorHex: string }[] = [];
+    const cParticles: ColoredParticleArc[] = [];
     for (const circuit of Object.values(circuits)) {
       if (circuit.status === "closed" || circuit.status === "failed") continue;
       const hops = circuit.hopNodeIds;
@@ -682,12 +747,26 @@ export function GlobeScene({
           arcSegments,
           0.08
         );
-        const colorHex = circuit.purpose?.startsWith("HS_") ? "#c084fc" : "#22d3ee";
+        const colorHex = torPaddingActive
+          ? "#34D399"
+          : circuit.purpose?.startsWith("HS_")
+            ? theme.circuitHsHex
+            : theme.circuitPrimaryHex;
         polylines.push({ points: pts, colorHex });
+        cParticles.push({
+          points: pts,
+          speed: 0.42,
+          particlesPerArc: lightweightMode ? 1 : 2,
+          colorHex,
+          size: 1.0,
+        });
       }
     }
-    return buildLineSegmentsBatch(polylines);
-  }, [circuits, placedById, arcSegments]);
+    return {
+      circuitArcBatch: buildLineSegmentsBatch(polylines),
+      circuitParticles: cParticles,
+    };
+  }, [circuits, placedById, arcSegments, torPaddingActive, theme, lightweightMode]);
 
   const linkLineGeometry = useMemo(() => {
     if (!linkArcBatch) return null;
@@ -709,7 +788,7 @@ export function GlobeScene({
 
   useEffect(() => () => circuitLineGeometry?.dispose(), [circuitLineGeometry]);
 
-  // LOD label selection: never flood DOM with 200 Html labels
+  // LOD label selection
   const visibleLabels = useMemo(() => {
     if (showLabels && placedNodes.length <= 24 && !lightweightMode && cameraDistance < 6.4) {
       return placedNodes;
@@ -743,36 +822,66 @@ export function GlobeScene({
 
   return (
     <>
-      <color attach="background" args={["#050912"]} />
-      <ambientLight intensity={lightweightMode ? 1.05 : 0.78} />
-      <directionalLight position={[6, 4, 6]} intensity={lightweightMode ? 0.9 : 1.35} color="#e0f2fe" />
+      <color attach="background" args={[theme.voidBg]} />
+      <ambientLight intensity={lightweightMode ? theme.ambientIntensity + 0.15 : theme.ambientIntensity} />
+      <directionalLight position={[6, 4, 6]} intensity={lightweightMode ? 0.95 : theme.sunIntensity} color="#e0f2fe" />
       {!lightweightMode && (
-        <directionalLight position={[-6, -3, -5]} intensity={0.45} color="#38bdf8" />
+        <directionalLight position={[-6, -3, -5]} intensity={0.42} color={theme.atmosphereHex} />
       )}
 
-      {/* Earth Sphere with bundled offline texture */}
+      {/* Earth Sphere rendered offline from Natural Earth ne_110m_admin_0_countries.geojson */}
       <mesh onClick={handleGlobeSurfaceClick}>
         <sphereGeometry args={[GLOBE_RADIUS, sphereW, sphereH]} />
         <meshStandardMaterial
-          map={earthTexture ?? undefined}
-          color={earthTexture ? "#ffffff" : "#0b192c"}
-          roughness={0.85}
-          metalness={0.08}
+          map={themedTexture ?? undefined}
+          color={themedTexture ? "#ffffff" : theme.oceanHex}
+          roughness={0.88}
+          metalness={0.06}
         />
       </mesh>
 
-      {/* Subtle atmospheric rim (disabled in Lightweight profile to save fill-rate) */}
+      {/* Crisp 3D Vector Hairline Country Borders */}
+      {countryBordersGeometry && (
+        <lineSegments geometry={countryBordersGeometry}>
+          <lineBasicMaterial color={theme.borderHex} transparent opacity={0.78} />
+        </lineSegments>
+      )}
+
+      {/* Subtle atmospheric rim */}
       {!lightweightMode && (
-        <mesh scale={[1.035, 1.035, 1.035]}>
+        <mesh scale={[1.032, 1.032, 1.032]}>
           <sphereGeometry args={[GLOBE_RADIUS, 36, 24]} />
           <meshBasicMaterial
-            color="#22d3ee"
+            color={theme.atmosphereHex}
             transparent
-            opacity={0.06}
+            opacity={theme.atmosphereOpacity}
             side={THREE.BackSide}
             depthWrite={false}
           />
         </mesh>
+      )}
+
+      {/* Phase 14: Interactive Submarine Cables & Coastal Landing Stations */}
+      {showSubseaCables && cables.length > 0 && (
+        <SubmarineCablesLayer
+          cables={cables}
+          activeCableIds={activeCableIds}
+          operationalColor={theme.cableOperationalHex}
+          severedColor={theme.cableSeveredHex}
+          lightweight={lightweightMode}
+          onClickCable={(c) => onClickCable?.(c)}
+        />
+      )}
+
+      {/* Phase 14: Interactive Orbiting Satellites (LEO / MEO / GEO) & Orbital Relay Beams */}
+      {showSatellites && satellites.length > 0 && (
+        <OrbitalSatellitesLayer
+          satellites={satellites}
+          linkPhysics={linkPhysics}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+          onClickSatellite={(s) => onClickSatellite?.(s)}
+        />
       )}
 
       {/* Instanced Node Glyphs (Real + Translucent Simulated) */}
@@ -841,9 +950,32 @@ export function GlobeScene({
       {/* Batched Link Arcs */}
       {linkLineGeometry && (
         <lineSegments geometry={linkLineGeometry}>
-          <lineBasicMaterial vertexColors transparent opacity={0.78} />
+          <lineBasicMaterial vertexColors transparent opacity={0.8} />
         </lineSegments>
       )}
+
+      {/* Clickable Arc Inspector Nodes at Link Midpoints */}
+      {onClickLink &&
+        clickableLinkMidpoints.map((mp) => (
+          <mesh
+            key={`arc-hit-${mp.linkId}`}
+            position={mp.pos}
+            onClick={(e: ThreeEvent<MouseEvent>) => {
+              e.stopPropagation();
+              onClickLink(mp.linkId);
+            }}
+            onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+              e.stopPropagation();
+              document.body.style.cursor = "pointer";
+            }}
+            onPointerOut={() => {
+              document.body.style.cursor = "auto";
+            }}
+          >
+            <sphereGeometry args={[0.024, 6, 6]} />
+            <meshBasicMaterial color={mp.colorHex} transparent opacity={0.55} />
+          </mesh>
+        ))}
 
       {/* Highlighted Tor Circuits (ordered by Tor-reported hops) */}
       {circuitLineGeometry && (
@@ -852,12 +984,37 @@ export function GlobeScene({
         </lineSegments>
       )}
 
-      {/* Traffic Particles (strictly active only when backend throughput > 0) */}
-      <ActiveTrafficParticles arcs={activeTrafficArcs} lightweight={lightweightMode} />
+      {/* Phase 14: Conflux Dual-Leg Multipath Visualization (Proposal 329) */}
+      {showConfluxOverlay && (
+        <ConfluxDualLegLayer
+          conflux={conflux}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+        />
+      )}
+
+      {/* Phase 14: All-Phase Attack & Defence 3D VFX */}
+      {activeCommands.length > 0 && (
+        <AttackDefenceVfxLayer
+          activeCommands={activeCommands}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+        />
+      )}
+
+      {/* Real-Time Data Flow Packet Particles (Link throughput + Live Tor Circuits) */}
+      <ColoredParticleStream
+        arcs={[...activeTrafficArcs, ...circuitParticles]}
+        lightweight={lightweightMode}
+      />
 
       {/* LOD-bounded HTML Node Labels */}
       {visibleLabels.map((item) => {
         const isSelected = item.node.id === selectedNodeId;
+        const cc =
+          typeof item.node.config?.country_code === "string"
+            ? item.node.config.country_code
+            : null;
         return (
           <Html
             key={item.node.id}
@@ -877,6 +1034,7 @@ export function GlobeScene({
               }`}
             >
               <span>{item.node.name}</span>
+              {cc && <span className="ml-1 text-[9px] text-cyan-300">[{cc}]</span>}
               {item.isSimulated && (
                 <span className="ml-1 rounded bg-amber-950 px-1 text-[9px] text-amber-300">
                   SIM

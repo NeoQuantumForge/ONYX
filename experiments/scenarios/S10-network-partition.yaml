@@ -1,0 +1,80 @@
+scenario_id: S10
+catalogue_ref: S10-network-partition
+category: network_conditions
+name: Network partition
+objective: Measure circuit failure behaviour during an nftables network partition
+  separating clients from exits/servers, and measure recovery time after healing.
+description: Injects a reversible nftables partition at the core bridge and tracks
+  probe failure and post-heal recovery latency.
+methodology: Baseline -> apply partition -> observe blocked connectivity -> heal partition
+  -> measure recovery time.
+prerequisites:
+- N
+topology:
+  template: lab-min-ns
+  tor_backend: namespaced
+  clients: 1
+infrastructure:
+  tor_backend: namespaced
+  resource_profile: lightweight
+  reuse_deployment_id: null
+  auto_cleanup: true
+adversary_profile: null
+seed: 101010
+repetitions: 1
+phases:
+- name: baseline
+  duration_s: 8
+  warmup_s: 1
+  conditions: {}
+  faults: []
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 4
+    clients: 1
+  captures: []
+- name: partition_and_heal
+  duration_s: 12
+  warmup_s: 1
+  conditions: {}
+  faults:
+  - kind: partition
+    target_nodes: []
+    set_a:
+    - first_client
+    set_b:
+    - first_server
+    method: process_kill
+    heal_after_s: 5
+  attack: null
+  defence: null
+  traffic:
+  - path: direct
+    transport: tcp
+    pattern: probe_rtt
+    source_node: null
+    target_node: null
+    rate_rps: 1.0
+    payload_bytes: 4096
+    probe_count: 6
+    clients: 1
+  captures: []
+analysis:
+- kind: statistics
+  params:
+    metric: recovery_time_ms
+measurements:
+- recovery_time_ms
+- probe_failure_rate_pct
+- circ_failure_rate_pct
+limitations:
+- Partitions are enforced via nftables rules at the lab core bridge rather than physical
+  router BGP withdrawals.

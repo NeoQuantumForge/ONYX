@@ -22,12 +22,14 @@ export default defineConfig({
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          recharts: ["recharts"],
-          xyflow: ["@xyflow/react"],
-          three: ["three", "@react-three/fiber", "@react-three/drei"],
+        codeSplitting: {
+          groups: [
+            { name: "recharts", test: /node_modules[\\/]recharts/ },
+            { name: "xyflow", test: /node_modules[\\/]@xyflow/ },
+            { name: "three", test: /node_modules[\\/](three|@react-three)/ },
+          ],
         },
       },
     },

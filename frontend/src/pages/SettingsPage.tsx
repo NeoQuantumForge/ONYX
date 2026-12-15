@@ -19,10 +19,13 @@ export function SettingsPage() {
   const environment = useSystemStore((s) => s.environment);
   const diagnostics = useSystemStore((s) => s.diagnostics);
   const switchProfile = useSystemStore((s) => s.switchProfile);
+  const rotateBootstrapToken = useSystemStore((s) => s.rotateBootstrapToken);
   const logoutSession = useSystemStore((s) => s.logoutSession);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
+  const [rotatingToken, setRotatingToken] = useState(false);
   const [updatingProfile, setUpdatingProfile] = useState(false);
   const [selfTestResult, setSelfTestResult] = useState<LabdSelfTestResponse | null>(null);
   const [selfTestBusy, setSelfTestBusy] = useState(false);
@@ -42,6 +45,25 @@ export function SettingsPage() {
       setSelfTestError(err instanceof Error ? err.message : "labd self-test failed");
     } finally {
       setSelfTestBusy(false);
+    }
+  };
+
+  const handleRotateToken = async () => {
+    if (!auth?.authenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setRotatingToken(true);
+    setAuthStatusMsg(null);
+    try {
+      const hint = await rotateBootstrapToken();
+      setAuthStatusMsg(
+        `Bootstrap token rotated (0600 at ${hint}). Prior sessions invalidated; current session refreshed.`
+      );
+    } catch (err) {
+      setAuthStatusMsg(err instanceof Error ? err.message : "Token rotation failed");
+    } finally {
+      setRotatingToken(false);
     }
   };
 
@@ -81,13 +103,23 @@ export function SettingsPage() {
             )}
           </div>
           {auth?.authenticated ? (
-            <button
-              type="button"
-              onClick={() => void logoutSession()}
-              className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 font-mono text-xs text-slate-200 hover:bg-slate-700"
-            >
-              End Session
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={rotatingToken}
+                onClick={() => void handleRotateToken()}
+                className="rounded border border-amber-700/70 bg-amber-950/60 px-3 py-1.5 font-mono text-xs text-amber-200 hover:bg-amber-900/70 disabled:opacity-50"
+              >
+                {rotatingToken ? "Rotating…" : "Rotate Bootstrap Token"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void logoutSession()}
+                className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 font-mono text-xs text-slate-200 hover:bg-slate-700"
+              >
+                End Session
+              </button>
+            </div>
           ) : (
             <button
               type="button"
@@ -98,6 +130,9 @@ export function SettingsPage() {
             </button>
           )}
         </div>
+        {authStatusMsg && (
+          <p className="mt-2 font-mono text-[11px] text-cyan-300">{authStatusMsg}</p>
+        )}
       </Panel>
 
       <Panel

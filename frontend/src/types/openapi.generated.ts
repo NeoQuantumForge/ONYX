@@ -80,6 +80,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analysis/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Research Datasets
+         * @description List completed Phase 9 S17-S20 dataset manifests and stored captures available for analysis.
+         */
+        get: operations["list_research_datasets_api_v1_analysis_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Analysis Jobs */
+        get: operations["list_analysis_jobs_api_v1_analysis_jobs_get"];
+        put?: never;
+        /**
+         * Submit Analysis Job
+         * @description Submit a Research Engine analysis job (statistics, correlation, WF, anomaly, comparison).
+         */
+        post: operations["submit_analysis_job_api_v1_analysis_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis Job */
+        get: operations["get_analysis_job_api_v1_analysis_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Analysis Results */
+        get: operations["list_analysis_results_api_v1_analysis_results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/results/{result_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis Result */
+        get: operations["get_analysis_result_api_v1_analysis_results__result_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analysis/results/{result_id}/reproduce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reproduce Analysis Result
+         * @description Re-execute an analysis from stored inputs/params/seed and verify deterministic match.
+         */
+        post: operations["reproduce_analysis_result_api_v1_analysis_results__result_id__reproduce_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attacks": {
         parameters: {
             query?: never;
@@ -197,6 +309,26 @@ export interface paths {
         put?: never;
         /** Logout Session */
         post: operations["logout_session_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Bootstrap Token
+         * @description Rotate the 0600 local bootstrap token, invalidating all prior sessions and issuing a fresh one.
+         */
+        post: operations["rotate_bootstrap_token_api_v1_auth_rotate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -387,6 +519,75 @@ export interface paths {
         };
         /** Get Capture Timeline */
         get: operations["get_capture_timeline_api_v1_captures__capture_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Catalogue Scenarios */
+        get: operations["list_catalogue_scenarios_api_v1_catalogue_scenarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/scenarios/{scenario_ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Catalogue Scenario */
+        get: operations["get_catalogue_scenario_api_v1_catalogue_scenarios__scenario_ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comparisons */
+        get: operations["list_comparisons_api_v1_comparisons_get"];
+        put?: never;
+        /** Create Comparison */
+        post: operations["create_comparison_api_v1_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comparisons/{comparison_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Comparison */
+        get: operations["get_comparison_api_v1_comparisons__comparison_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -762,6 +963,468 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiments */
+        get: operations["list_experiments_api_v1_experiments_get"];
+        put?: never;
+        /** Create Experiment */
+        post: operations["create_experiment_api_v1_experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Experiment From Template */
+        post: operations["create_experiment_from_template_api_v1_experiments_from_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Experiment */
+        post: operations["import_experiment_api_v1_experiments_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Experiment */
+        get: operations["get_experiment_api_v1_experiments__experiment_id__get"];
+        /** Update Experiment */
+        put: operations["update_experiment_api_v1_experiments__experiment_id__put"];
+        post?: never;
+        /** Delete Experiment */
+        delete: operations["delete_experiment_api_v1_experiments__experiment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Experiment */
+        post: operations["duplicate_experiment_api_v1_experiments__experiment_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Experiment */
+        get: operations["export_experiment_api_v1_experiments__experiment_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Experiment Runs */
+        post: operations["start_experiment_runs_api_v1_experiments__experiment_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Experiment */
+        post: operations["validate_experiment_api_v1_experiments__experiment_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiment Versions */
+        get: operations["list_experiment_versions_api_v1_experiments__experiment_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Experiment Version */
+        get: operations["get_experiment_version_api_v1_experiments__experiment_id__versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/cables/geojson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Submarine Cables Geojson */
+        get: operations["get_submarine_cables_geojson_api_v1_geo_cables_geojson_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/cables/{cable_id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Submarine Cable */
+        post: operations["toggle_submarine_cable_api_v1_geo_cables__cable_id__toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/censorship/{country_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Country Censorship */
+        post: operations["set_country_censorship_api_v1_geo_censorship__country_code__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/censorship/{country_code}/bypass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Country Censorship Bypass */
+        post: operations["set_country_censorship_bypass_api_v1_geo_censorship__country_code__bypass_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute Globe Command */
+        post: operations["execute_globe_command_api_v1_geo_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/command/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Globe Command */
+        post: operations["clear_globe_command_api_v1_geo_command_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/conflux/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Conflux */
+        post: operations["disable_conflux_api_v1_geo_conflux_disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/conflux/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Conflux */
+        post: operations["enable_conflux_api_v1_geo_conflux_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Geo Countries */
+        get: operations["list_geo_countries_api_v1_geo_countries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/nodes/{node_id}/transport": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Node Transport */
+        post: operations["set_node_transport_api_v1_geo_nodes__node_id__transport_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Geo Infrastructure */
+        post: operations["reset_geo_infrastructure_api_v1_geo_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/satellites/shell/{shell}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Satellite Shell */
+        post: operations["toggle_satellite_shell_api_v1_geo_satellites_shell__shell__toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/satellites/{satellite_id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Satellite */
+        post: operations["toggle_satellite_api_v1_geo_satellites__satellite_id__toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Geo State */
+        get: operations["get_geo_state_api_v1_geo_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/topologies/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build Multi Country Topology */
+        post: operations["build_multi_country_topology_api_v1_geo_topologies_build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/topologies/{topology_id}/apply-physics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Topology Physics */
+        post: operations["apply_topology_physics_api_v1_geo_topologies__topology_id__apply_physics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/topologies/{topology_id}/nodes/{node_id}/country": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pin Node Country */
+        patch: operations["pin_node_country_api_v1_geo_topologies__topology_id__nodes__node_id__country_patch"];
+        trace?: never;
+    };
     "/api/v1/models/sybil": {
         parameters: {
             query?: never;
@@ -861,6 +1524,215 @@ export interface paths {
         put?: never;
         /** Validate Options Endpoint */
         post: operations["validate_options_endpoint_api_v1_protocols_validate_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protocols/webtunnel/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Webtunnel Offline
+         * @description Provision/verify ONYX Lab-CA PKI and build an offline WebTunnel deployment plan.
+         */
+        post: operations["plan_webtunnel_offline_api_v1_protocols_webtunnel_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_v1_reports_get"];
+        put?: never;
+        /** Create Report */
+        post: operations["create_report_api_v1_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Report */
+        get: operations["get_report_api_v1_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Report */
+        delete: operations["delete_report_api_v1_reports__report_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Report */
+        get: operations["download_report_api_v1_reports__report_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/{report_id}/pcap-bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Report Pcap Bundle */
+        get: operations["download_report_pcap_bundle_api_v1_reports__report_id__pcap_bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run Events */
+        get: operations["get_run_events_api_v1_runs__run_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/measurements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run Measurements */
+        get: operations["get_run_measurements_api_v1_runs__run_id__measurements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run Playback */
+        get: operations["get_run_playback_api_v1_runs__run_id__playback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rerun Run */
+        post: operations["rerun_run_api_v1_runs__run_id__rerun_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Run */
+        post: operations["stop_run_api_v1_runs__run_id__stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1731,6 +2603,227 @@ export interface components {
             observation_duration_s: number;
             /** Observation Points */
             observation_points?: components["schemas"]["AdversaryObservationPointSchema"][];
+        };
+        /** AnalysisCaptureOption */
+        AnalysisCaptureOption: {
+            /** Capture Id */
+            capture_id: string;
+            /** Created At */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Has Parquet */
+            has_parquet: boolean;
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Name */
+            node_name?: string | null;
+            /** Packets */
+            packets: number;
+            /** Sha256 */
+            sha256?: string | null;
+            /** Source */
+            source: string;
+            /** Vantage */
+            vantage: string;
+            /** Wire Bytes */
+            wire_bytes: number;
+        };
+        /** AnalysisDatasetItem */
+        AnalysisDatasetItem: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Attack Id */
+            attack_id: string;
+            /** Captures Count */
+            captures_count: number;
+            /** Created At */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Manifest Exists */
+            manifest_exists: boolean;
+            /** Manifest Path */
+            manifest_path: string;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Name */
+            name: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Sessions Count */
+            sessions_count: number;
+            /** Successful Sessions */
+            successful_sessions: number;
+            /** Total Packets */
+            total_packets: number;
+        };
+        /** AnalysisDatasetsResponse */
+        AnalysisDatasetsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Captures */
+            captures: components["schemas"]["AnalysisCaptureOption"][];
+            /** Captures Count */
+            captures_count: number;
+            /** Datasets */
+            datasets: components["schemas"]["AnalysisDatasetItem"][];
+            /** Datasets Count */
+            datasets_count: number;
+        };
+        /** AnalysisJobCreateRequest */
+        AnalysisJobCreateRequest: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "statistics" | "correlation" | "fingerprinting" | "anomaly" | "comparison";
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
+        /** AnalysisJobListResponse */
+        AnalysisJobListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Jobs */
+            jobs: components["schemas"]["AnalysisJobResponse"][];
+        };
+        /** AnalysisJobResponse */
+        AnalysisJobResponse: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Created At */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Id */
+            id: string;
+            /** Input Manifest Sha256 */
+            input_manifest_sha256: string;
+            /** Inputs */
+            inputs?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "statistics" | "correlation" | "fingerprinting" | "anomaly" | "comparison";
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Result Id */
+            result_id?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Seed */
+            seed: number;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+        };
+        /** AnalysisReproduceResponse */
+        AnalysisReproduceResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Input Manifest Match */
+            input_manifest_match: boolean;
+            /** Original Input Manifest Sha256 */
+            original_input_manifest_sha256: string;
+            /** Original Result Id */
+            original_result_id: string;
+            /** Original Result Sha256 */
+            original_result_sha256: string;
+            /** Reproduced Input Manifest Sha256 */
+            reproduced_input_manifest_sha256: string;
+            /** Reproduced Job Id */
+            reproduced_job_id: string;
+            reproduced_result: components["schemas"]["AnalysisResultResponse"];
+            /** Reproduced Result Id */
+            reproduced_result_id: string;
+            /** Reproduced Result Sha256 */
+            reproduced_result_sha256: string;
+            /** Result Exact Match */
+            result_exact_match: boolean;
+        };
+        /** AnalysisResultListResponse */
+        AnalysisResultListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Results */
+            results: components["schemas"]["AnalysisResultResponse"][];
+        };
+        /** AnalysisResultResponse */
+        AnalysisResultResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Created At */
+            created_at: string;
+            /** Environment */
+            environment?: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Input Manifest Sha256 */
+            input_manifest_sha256: string;
+            /** Inputs */
+            inputs?: {
+                [key: string]: unknown;
+            }[];
+            /** Job Id */
+            job_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "statistics" | "correlation" | "fingerprinting" | "anomaly" | "comparison";
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Mode
+             * @default inferred
+             * @constant
+             */
+            mode: "inferred";
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            };
+            /** Seed */
+            seed: number;
         };
         /** AttackCatalogueItem */
         AttackCatalogueItem: {
@@ -2756,6 +3849,70 @@ export interface components {
             timestamp: string;
             /** Total Bytes */
             total_bytes: number;
+        };
+        /** CatalogueScenarioListResponse */
+        CatalogueScenarioListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Scenarios */
+            scenarios: components["schemas"]["CatalogueScenarioResponse"][];
+        };
+        /** CatalogueScenarioResponse */
+        CatalogueScenarioResponse: {
+            /** Adversary Profile */
+            adversary_profile?: string | null;
+            /** Analysis */
+            analysis?: {
+                [key: string]: unknown;
+            }[];
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Catalogue Ref */
+            catalogue_ref: string;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Infrastructure */
+            infrastructure: {
+                [key: string]: unknown;
+            };
+            /** Limitations */
+            limitations?: string[];
+            /** Measurements */
+            measurements?: string[];
+            /** Methodology */
+            methodology: string;
+            /** Missing Prerequisites */
+            missing_prerequisites?: string[];
+            /** Name */
+            name: string;
+            /** Objective */
+            objective: string;
+            /** Phases */
+            phases: {
+                [key: string]: unknown;
+            }[];
+            /** Prerequisites */
+            prerequisites: string[];
+            /** Readiness Reasons */
+            readiness_reasons?: string[];
+            /** Ready */
+            ready: boolean;
+            /** Repetitions */
+            repetitions: number;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Seed */
+            seed: number;
+            /** Topology */
+            topology: {
+                [key: string]: unknown;
+            };
+            /** Yaml */
+            yaml?: string | null;
         };
         /** ChutneyStatus */
         ChutneyStatus: {
@@ -4014,6 +5171,189 @@ export interface components {
          * @enum {string}
          */
         Execution: "tor_process" | "lab_host" | "simulated";
+        /** ExperimentCreateRequest */
+        ExperimentCreateRequest: {
+            /**
+             * Change Note
+             * @default Initial version
+             */
+            change_note: string | null;
+            /** Definition */
+            definition: {
+                [key: string]: unknown;
+            };
+        };
+        /** ExperimentDuplicateRequest */
+        ExperimentDuplicateRequest: {
+            /** Name */
+            name?: string | null;
+        };
+        /** ExperimentFromTemplateRequest */
+        ExperimentFromTemplateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Phase Duration Override S */
+            phase_duration_override_s?: number | null;
+            /** Repetitions */
+            repetitions?: number | null;
+            /** Scenario Ref */
+            scenario_ref: string;
+            /** Seed */
+            seed?: number | null;
+            /** Topology Id */
+            topology_id?: string | null;
+            /** Topology Revision */
+            topology_revision?: number | null;
+        };
+        /** ExperimentImportRequest */
+        ExperimentImportRequest: {
+            /** Content */
+            content: string;
+            /**
+             * Format
+             * @default yaml
+             * @enum {string}
+             */
+            format: "yaml" | "json";
+            /** Topology Id Override */
+            topology_id_override?: string | null;
+        };
+        /** ExperimentListResponse */
+        ExperimentListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Experiments */
+            experiments: components["schemas"]["ExperimentResponse"][];
+        };
+        /** ExperimentResponse */
+        ExperimentResponse: {
+            /** Adversary Profile Id */
+            adversary_profile_id?: string | null;
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Catalogue Ref */
+            catalogue_ref?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Definition */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** Definition Sha256 */
+            definition_sha256: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Objective */
+            objective: string;
+            /** Repetitions */
+            repetitions: number;
+            /** Resource Profile */
+            resource_profile: string;
+            /** Seed */
+            seed: number;
+            /** Status */
+            status: string;
+            /** Topology Id */
+            topology_id: string;
+            /** Topology Revision */
+            topology_revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** ExperimentUpdateRequest */
+        ExperimentUpdateRequest: {
+            /** Change Note */
+            change_note?: string | null;
+            /** Definition */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** Expected Version */
+            expected_version?: number | null;
+        };
+        /** ExperimentValidationIssueResponse */
+        ExperimentValidationIssueResponse: {
+            /** Code */
+            code: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "error" | "warning";
+            /** Message */
+            message: string;
+            /** Path */
+            path?: string | null;
+        };
+        /** ExperimentValidationResponse */
+        ExperimentValidationResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Error Count */
+            error_count: number;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Issues */
+            issues: components["schemas"]["ExperimentValidationIssueResponse"][];
+            /** Valid */
+            valid: boolean;
+            /** Version */
+            version: number;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /** ExperimentVersionListResponse */
+        ExperimentVersionListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Versions */
+            versions: components["schemas"]["ExperimentVersionResponse"][];
+        };
+        /** ExperimentVersionResponse */
+        ExperimentVersionResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Change Note */
+            change_note?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Definition */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** Experiment Id */
+            experiment_id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Version */
+            version: number;
+        };
         /** FeatureCapability */
         FeatureCapability: {
             /** Available */
@@ -4025,6 +5365,181 @@ export interface components {
             reason: string;
             /** Remedy */
             remedy?: string | null;
+        };
+        /** GeoActionResponse */
+        GeoActionResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** GeoBuildTopologyRequest */
+        GeoBuildTopologyRequest: {
+            /**
+             * Apply Physics
+             * @default true
+             */
+            apply_physics: boolean;
+            /**
+             * Authorities
+             * @default 2
+             */
+            authorities: number;
+            /**
+             * Bridges
+             * @default 1
+             */
+            bridges: number;
+            /**
+             * Clients
+             * @default 1
+             */
+            clients: number;
+            /** Country Codes */
+            country_codes?: string[] | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Exits
+             * @default 2
+             */
+            exits: number;
+            /**
+             * Guards
+             * @default 2
+             */
+            guards: number;
+            /**
+             * Middles
+             * @default 2
+             */
+            middles: number;
+            /** Name */
+            name: string;
+            /**
+             * Onion Services
+             * @default 1
+             */
+            onion_services: number;
+            /** Role Countries */
+            role_countries?: {
+                [key: string]: string[];
+            } | null;
+            /**
+             * Tor Backend
+             * @default namespaced
+             * @enum {string}
+             */
+            tor_backend: "loopback" | "namespaced";
+        };
+        /** GeoCableToggleRequest */
+        GeoCableToggleRequest: {
+            /** Status */
+            status?: ("operational" | "severed") | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoCensorshipBypassRequest */
+        GeoCensorshipBypassRequest: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "none" | "webtunnel" | "satellite_bridge";
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoCensorshipRequest */
+        GeoCensorshipRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "tls_directory_block" | "active_probing_obfs4_block" | "full_blackout";
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoCommandClearRequest */
+        GeoCommandClearRequest: {
+            /** Command Id */
+            command_id?: ("timing_correlation" | "website_fingerprinting" | "guard_sybil_eclipse" | "relay_dos" | "s24_node_isolation" | "s25_cover_traffic" | "s26_traffic_shaping" | "tor_padding") | null;
+        };
+        /** GeoCommandRequest */
+        GeoCommandRequest: {
+            /**
+             * Command Id
+             * @enum {string}
+             */
+            command_id: "timing_correlation" | "website_fingerprinting" | "guard_sybil_eclipse" | "relay_dos" | "s24_node_isolation" | "s25_cover_traffic" | "s26_traffic_shaping" | "tor_padding";
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoConfluxEnableRequest */
+        GeoConfluxEnableRequest: {
+            /** Client Node Id */
+            client_node_id?: string | null;
+            /** Exit Node Id */
+            exit_node_id?: string | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoCountriesListResponse */
+        GeoCountriesListResponse: {
+            /** Count */
+            count: number;
+            /** Countries */
+            countries: components["schemas"]["GeoCountryItem"][];
+        };
+        /** GeoCountryItem */
+        GeoCountryItem: {
+            /** As Number */
+            as_number: string;
+            /** As Org */
+            as_org: string;
+            /** Code */
+            code: string;
+            /** Hub City */
+            hub_city: string;
+            /** Iso3 */
+            iso3: string;
+            /**
+             * Jurisdiction Bloc
+             * @enum {string}
+             */
+            jurisdiction_bloc: "five_eyes" | "nine_eyes" | "fourteen_eyes" | "non_aligned";
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Name */
+            name: string;
+            /** Region */
+            region: string;
+        };
+        /** GeoNodeTransportRequest */
+        GeoNodeTransportRequest: {
+            /** Topology Id */
+            topology_id?: string | null;
+            /**
+             * Transport
+             * @enum {string}
+             */
+            transport: "auto" | "subsea_fiber" | "leo_satellite" | "meo_satellite" | "geo_satellite";
+        };
+        /** GeoPinNodeCountryRequest */
+        GeoPinNodeCountryRequest: {
+            /**
+             * Apply Physics
+             * @default true
+             */
+            apply_physics: boolean;
+            /** Country Code */
+            country_code: string;
         };
         /** GeoPosition */
         GeoPosition: {
@@ -4038,6 +5553,68 @@ export interface components {
             lat: number;
             /** Lon */
             lon: number;
+        };
+        /** GeoSatelliteToggleRequest */
+        GeoSatelliteToggleRequest: {
+            /** Status */
+            status?: ("operational" | "offline") | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoStateResponse */
+        GeoStateResponse: {
+            /** Active Commands */
+            active_commands: {
+                [key: string]: unknown;
+            }[];
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Cables */
+            cables: {
+                [key: string]: unknown;
+            }[];
+            /** Censorship */
+            censorship: {
+                [key: string]: unknown;
+            };
+            /** Conflux */
+            conflux: {
+                [key: string]: unknown;
+            };
+            /** Countries */
+            countries: {
+                [key: string]: unknown;
+            }[];
+            /** Deployment Id */
+            deployment_id: string | null;
+            /** Jurisdiction Risks */
+            jurisdiction_risks: {
+                [key: string]: unknown;
+            }[];
+            /** Link Physics */
+            link_physics: {
+                [key: string]: unknown;
+            };
+            /** Namespaced Active */
+            namespaced_active: boolean;
+            /** Nodes */
+            nodes: {
+                [key: string]: unknown;
+            };
+            /** Recent Failovers */
+            recent_failovers: {
+                [key: string]: unknown;
+            }[];
+            /** Satellite Shells */
+            satellite_shells: {
+                [key: string]: unknown;
+            };
+            /** Satellites */
+            satellites: {
+                [key: string]: unknown;
+            }[];
+            /** Topology Id */
+            topology_id: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4176,6 +5753,22 @@ export interface components {
             reconciled_orphans_on_boot: number;
             /** Threads Per Worker */
             threads_per_worker: number;
+        };
+        /**
+         * LabCaSummary
+         * @description Public metadata for the per-installation ONYX Lab Certificate Authority.
+         */
+        LabCaSummary: {
+            /** Cert Path */
+            cert_path: string;
+            /** Key Permissions Octal */
+            key_permissions_octal: string;
+            /** Openssl Verified */
+            openssl_verified: boolean;
+            /** Sha256 Fingerprint */
+            sha256_fingerprint: string;
+            /** Subject */
+            subject: string;
         };
         /** LabdSelfTestResponse */
         LabdSelfTestResponse: {
@@ -4776,6 +6369,79 @@ export interface components {
             /** Nodes */
             nodes?: components["schemas"]["RelayHealthEntry"][];
         };
+        /** ReportCreateRequest */
+        ReportCreateRequest: {
+            /** Comparison Id */
+            comparison_id?: string | null;
+            /**
+             * Format
+             * @default pdf
+             * @enum {string}
+             */
+            format: "pdf" | "csv" | "json";
+            /** Run Ids */
+            run_ids: string[];
+            /** Title */
+            title?: string | null;
+        };
+        /** ReportListResponse */
+        ReportListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Reports */
+            reports: components["schemas"]["ReportResponse"][];
+        };
+        /** ReportResponse */
+        ReportResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Comparison Id */
+            comparison_id?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "pdf" | "csv" | "json";
+            /** Id */
+            id: string;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Path */
+            path: string;
+            /** Pcap Bundle */
+            pcap_bundle: {
+                [key: string]: unknown;
+            }[];
+            /** Run Ids */
+            run_ids: string[];
+            /** Schema Version */
+            schema_version: string;
+            /** Sections Included */
+            sections_included: {
+                [key: string]: unknown;
+            }[];
+            /** Sha256 */
+            sha256?: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+        };
         /**
          * ResourceProfile
          * @enum {string}
@@ -4825,6 +6491,286 @@ export interface components {
              */
             timestamp: string;
         };
+        /** RunBatchStartResponse */
+        RunBatchStartResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Batch Id */
+            batch_id: string;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Experiment Version */
+            experiment_version: number;
+            /** Runs */
+            runs: components["schemas"]["RunResponse"][];
+            scheduler: components["schemas"]["SchedulerStatusResponse"];
+        };
+        /** RunComparisonCreateRequest */
+        RunComparisonCreateRequest: {
+            /** Metrics */
+            metrics?: string[] | null;
+            /** Name */
+            name?: string | null;
+            /** Run Ids */
+            run_ids: string[];
+            /**
+             * Seed
+             * @default 424242
+             */
+            seed: number;
+        };
+        /** RunComparisonListResponse */
+        RunComparisonListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Comparisons */
+            comparisons: components["schemas"]["RunComparisonResponse"][];
+            /** Count */
+            count: number;
+        };
+        /** RunComparisonResponse */
+        RunComparisonResponse: {
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Experiment Ids */
+            experiment_ids: string[];
+            /** Id */
+            id: string;
+            /** Metrics */
+            metrics: string[];
+            /**
+             * Mode
+             * @default inferred
+             * @constant
+             */
+            mode: "inferred";
+            /** Name */
+            name: string;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+            /** Run Ids */
+            run_ids: string[];
+            /** Seed */
+            seed: number;
+        };
+        /** RunEventsResponse */
+        RunEventsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Events */
+            events: {
+                [key: string]: unknown;
+            }[];
+            /** Run Id */
+            run_id: string;
+        };
+        /** RunListResponse */
+        RunListResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Runs */
+            runs: components["schemas"]["RunResponse"][];
+            scheduler: components["schemas"]["SchedulerStatusResponse"];
+        };
+        /** RunMeasurementItemResponse */
+        RunMeasurementItemResponse: {
+            /** Conditions Emulated */
+            conditions_emulated: boolean;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Id */
+            id: string;
+            /** Method */
+            method: string;
+            /** Metric */
+            metric: string;
+            /** Mode */
+            mode: string;
+            /** Mono Ns */
+            mono_ns: number;
+            /** Phase */
+            phase?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Source */
+            source: string;
+            /** Subject */
+            subject: {
+                [key: string]: unknown;
+            };
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** RunMeasurementsResponse */
+        RunMeasurementsResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Count */
+            count: number;
+            /** Measurements */
+            measurements: components["schemas"]["RunMeasurementItemResponse"][];
+            /** Run Id */
+            run_id: string;
+        };
+        /** RunPlaybackResponse */
+        RunPlaybackResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Event Count */
+            event_count: number;
+            /** Events */
+            events: {
+                [key: string]: unknown;
+            }[];
+            /** Experiment Id */
+            experiment_id: string;
+            /** Experiment Name */
+            experiment_name: string;
+            /** Experiment Version */
+            experiment_version: number;
+            /** Keyframes */
+            keyframes: {
+                [key: string]: unknown;
+            }[];
+            /** Measurement Count */
+            measurement_count: number;
+            /** Measurements */
+            measurements: {
+                [key: string]: unknown;
+            }[];
+            /** Origin Mono Ns */
+            origin_mono_ns: number;
+            /** Phase Markers */
+            phase_markers: {
+                [key: string]: unknown;
+            }[];
+            /** Repetition */
+            repetition: number;
+            /** Run Id */
+            run_id: string;
+            /** Seed */
+            seed: number;
+            /** Series By Metric */
+            series_by_metric: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** Status */
+            status: string;
+            /** Topology Snapshot */
+            topology_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** RunRerunRequest */
+        RunRerunRequest: {
+            /**
+             * Repetitions
+             * @default 1
+             */
+            repetitions: number;
+            /** Scheduled For */
+            scheduled_for?: string | null;
+        };
+        /** RunResponse */
+        RunResponse: {
+            /** Artifacts */
+            artifacts: {
+                [key: string]: unknown;
+            };
+            /** As Of Seq */
+            as_of_seq?: number | null;
+            /** Batch Id */
+            batch_id?: string | null;
+            /** Cleanup Status */
+            cleanup_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current Phase */
+            current_phase?: string | null;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Environment */
+            environment: {
+                [key: string]: unknown;
+            };
+            /** Error */
+            error?: string | null;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Experiment Version */
+            experiment_version: number;
+            /** Id */
+            id: string;
+            /** Parent Run Id */
+            parent_run_id?: string | null;
+            /** Phase Windows */
+            phase_windows: {
+                [key: string]: unknown;
+            }[];
+            /** Preflight */
+            preflight?: {
+                [key: string]: unknown;
+            } | null;
+            /** Repetition */
+            repetition: number;
+            /** Scheduled For */
+            scheduled_for?: string | null;
+            /** Seed */
+            seed: number;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            };
+            /** Total Repetitions */
+            total_repetitions: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** RunStartRequest */
+        RunStartRequest: {
+            /** Repetitions */
+            repetitions?: number | null;
+            /** Reuse Deployment Id */
+            reuse_deployment_id?: string | null;
+            /** Scheduled For */
+            scheduled_for?: string | null;
+            /** Seed */
+            seed?: number | null;
+        };
         /** SamplerDiagnostics */
         SamplerDiagnostics: {
             active_profile: components["schemas"]["ResourceProfile"];
@@ -4832,6 +6778,21 @@ export interface components {
             interval_s: number;
             /** Running */
             running: boolean;
+        };
+        /** SchedulerStatusResponse */
+        SchedulerStatusResponse: {
+            /** Active Count */
+            active_count: number;
+            /** Max Concurrent */
+            max_concurrent: number;
+            /** Profile */
+            profile: string;
+            /** Queued Count */
+            queued_count: number;
+            /** Queued Run Ids */
+            queued_run_ids: string[];
+            /** Running Run Ids */
+            running_run_ids: string[];
         };
         /** SizeHistogramBin */
         SizeHistogramBin: {
@@ -5156,6 +7117,19 @@ export interface components {
             authenticated: boolean;
             /** Csrf Token */
             csrf_token: string;
+        };
+        /** TokenRotateResponse */
+        TokenRotateResponse: {
+            /** Actor */
+            actor: string;
+            /** Authenticated */
+            authenticated: boolean;
+            /** Csrf Token */
+            csrf_token: string;
+            /** Rotated */
+            rotated: boolean;
+            /** Token File Hint */
+            token_file_hint: string;
         };
         /** ToolProbe */
         ToolProbe: {
@@ -6184,6 +8158,92 @@ export interface components {
             /** Vantage */
             vantage?: string | null;
         };
+        /** WebTunnelPlanRequest */
+        WebTunnelPlanRequest: {
+            /**
+             * Backend Port
+             * @default 15000
+             */
+            backend_port: number;
+            /**
+             * Bridge Ip
+             * @default 127.0.0.1
+             */
+            bridge_ip: string;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /**
+             * Https Port
+             * @default 8443
+             */
+            https_port: number;
+            /** Lab Cidr */
+            lab_cidr?: string | null;
+            /**
+             * Provision Pki
+             * @default true
+             */
+            provision_pki: boolean;
+            /** Secret Path */
+            secret_path?: string | null;
+        };
+        /** WebTunnelPlanResponse */
+        WebTunnelPlanResponse: {
+            /** As Of Seq */
+            as_of_seq: number;
+            /** Backend Port */
+            backend_port: number;
+            /** Bridge Ip */
+            bridge_ip: string;
+            /** Bridge Line */
+            bridge_line: string;
+            /** Bridge Url */
+            bridge_url: string;
+            /** Client Env */
+            client_env?: {
+                [key: string]: string;
+            };
+            /** Client Torrc Lines */
+            client_torrc_lines?: string[];
+            /** Fingerprint */
+            fingerprint: string;
+            /** Fronting Proxy Ready */
+            fronting_proxy_ready: boolean;
+            /** Https Port */
+            https_port: number;
+            lab_ca?: components["schemas"]["LabCaSummary"] | null;
+            /** Lab Cidr */
+            lab_cidr: string;
+            /** Leaf Cert Path */
+            leaf_cert_path?: string | null;
+            /**
+             * Leaf Cert Verified
+             * @default false
+             */
+            leaf_cert_verified: boolean;
+            /** Limitations */
+            limitations?: string[];
+            /** Live Deployable */
+            live_deployable: boolean;
+            /** Missing Prerequisites */
+            missing_prerequisites?: string[];
+            /**
+             * Mode
+             * @default real
+             * @constant
+             */
+            mode: "real";
+            /** Nginx Location Snippet */
+            nginx_location_snippet: string;
+            /** Remedy */
+            remedy?: string | null;
+            /** Secret Path */
+            secret_path: string;
+            /** Server Torrc Lines */
+            server_torrc_lines?: string[];
+            /** Webtunnel Binaries Present */
+            webtunnel_binaries_present: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -6399,6 +8459,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisibilityCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_research_datasets_api_v1_analysis_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisDatasetsResponse"];
+                };
+            };
+        };
+    };
+    list_analysis_jobs_api_v1_analysis_jobs_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisJobListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_analysis_job_api_v1_analysis_jobs_post: {
+        parameters: {
+            query?: {
+                /** @description Optionally await completion before returning 202. */
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisJobCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_job_api_v1_analysis_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_analysis_results_api_v1_analysis_results_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisResultListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_result_api_v1_analysis_results__result_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reproduce_analysis_result_api_v1_analysis_results__result_id__reproduce_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisReproduceResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6634,6 +8908,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+        };
+    };
+    rotate_bootstrap_token_api_v1_auth_rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenRotateResponse"];
                 };
             };
         };
@@ -7036,6 +9330,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaptureTimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_catalogue_scenarios_api_v1_catalogue_scenarios_get: {
+        parameters: {
+            query?: {
+                category?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueScenarioListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_catalogue_scenario_api_v1_catalogue_scenarios__scenario_ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueScenarioResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_comparisons_api_v1_comparisons_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunComparisonListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_comparison_api_v1_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunComparisonCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_comparison_api_v1_comparisons__comparison_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comparison_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunComparisonResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7845,6 +10296,954 @@ export interface operations {
             };
         };
     };
+    list_experiments_api_v1_experiments_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                catalogue_ref?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_experiment_api_v1_experiments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_experiment_from_template_api_v1_experiments_from_template_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentFromTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_experiment_api_v1_experiments_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_experiment_api_v1_experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_experiment_api_v1_experiments__experiment_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_experiment_api_v1_experiments__experiment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_experiment_api_v1_experiments__experiment_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExperimentDuplicateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_experiment_api_v1_experiments__experiment_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_experiment_runs_api_v1_experiments__experiment_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunStartRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunBatchStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_experiment_api_v1_experiments__experiment_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentValidationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_experiment_versions_api_v1_experiments__experiment_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentVersionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_experiment_version_api_v1_experiments__experiment_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_submarine_cables_geojson_api_v1_geo_cables_geojson_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    toggle_submarine_cable_api_v1_geo_cables__cable_id__toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cable_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoCableToggleRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_country_censorship_api_v1_geo_censorship__country_code__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                country_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoCensorshipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_country_censorship_bypass_api_v1_geo_censorship__country_code__bypass_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                country_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoCensorshipBypassRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    execute_globe_command_api_v1_geo_command_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_globe_command_api_v1_geo_command_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoCommandClearRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_conflux_api_v1_geo_conflux_disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+        };
+    };
+    enable_conflux_api_v1_geo_conflux_enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoConfluxEnableRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_geo_countries_api_v1_geo_countries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoCountriesListResponse"];
+                };
+            };
+        };
+    };
+    set_node_transport_api_v1_geo_nodes__node_id__transport_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoNodeTransportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_geo_infrastructure_api_v1_geo_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoStateResponse"];
+                };
+            };
+        };
+    };
+    toggle_satellite_shell_api_v1_geo_satellites_shell__shell__toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shell: "LEO" | "MEO" | "GEO";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoSatelliteToggleRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_satellite_api_v1_geo_satellites__satellite_id__toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                satellite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoSatelliteToggleRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_geo_state_api_v1_geo_state_get: {
+        parameters: {
+            query?: {
+                topology_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoStateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_multi_country_topology_api_v1_geo_topologies_build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoBuildTopologyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_topology_physics_api_v1_geo_topologies__topology_id__apply_physics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pin_node_country_api_v1_geo_topologies__topology_id__nodes__node_id__country_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoPinNodeCountryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_sybil_simulation_api_v1_models_sybil_post: {
         parameters: {
             query?: never;
@@ -8004,6 +11403,459 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TorOptionsValidationReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_webtunnel_offline_api_v1_protocols_webtunnel_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebTunnelPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebTunnelPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_api_v1_reports_get: {
+        parameters: {
+            query?: {
+                format?: string | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_report_api_v1_reports_post: {
+        parameters: {
+            query?: {
+                /** @description Optionally await report rendering before returning. */
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v1_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_report_api_v1_reports__report_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_report_api_v1_reports__report_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_report_pcap_bundle_api_v1_reports__report_id__pcap_bundle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_runs_get: {
+        parameters: {
+            query?: {
+                experiment_id?: string | null;
+                batch_id?: string | null;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_events_api_v1_runs__run_id__events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEventsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_measurements_api_v1_runs__run_id__measurements_get: {
+        parameters: {
+            query?: {
+                metric?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunMeasurementsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_playback_api_v1_runs__run_id__playback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPlaybackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerun_run_api_v1_runs__run_id__rerun_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunRerunRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunBatchStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_run_api_v1_runs__run_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
                 };
             };
             /** @description Validation Error */
