@@ -63,6 +63,8 @@ import type {
   GeoConfluxEnableRequest,
   GeoCountriesListResponse,
   GeoNodeTransportRequest,
+  GeoOnionFloodRequest,
+  GeoOnionPowDefenseRequest,
   GeoPinNodeCountryRequest,
   GeoRpkiToggleRequest,
   GeoSatelliteToggleRequest,
@@ -1089,6 +1091,17 @@ export const onyxApi = {
     }),
   setRpkiCounterRaptor: (payload: GeoRpkiToggleRequest) =>
     requestJson<GeoActionResponse>("/geo/rpki/toggle", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  // Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense
+  setOnionIntroFlood: (payload: GeoOnionFloodRequest) =>
+    requestJson<GeoActionResponse>("/geo/onion-pow/flood", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  setOnionPowDefense: (payload: GeoOnionPowDefenseRequest) =>
+    requestJson<GeoActionResponse>("/geo/onion-pow/defense", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

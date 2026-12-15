@@ -239,6 +239,7 @@ export function GlobeModePage() {
   const geoCommands = useGeoStore((s) => s.activeCommands);
   const geoBgpHijack = useGeoStore((s) => s.bgpHijack);
   const geoRpkiDefense = useGeoStore((s) => s.rpkiDefense);
+  const geoOnionPow = useGeoStore((s) => s.onionPow);
   const geoMutating = useGeoStore((s) => s.mutating);
   const geoError = useGeoStore((s) => s.error);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
@@ -857,6 +858,7 @@ export function GlobeModePage() {
               activeCommands={geoCommands}
               bgpHijack={geoBgpHijack}
               rpkiDefense={geoRpkiDefense}
+              onionPow={geoOnionPow}
               externalCameraFocus={lastCameraFocus}
               mutatingGeo={geoMutating}
               inspectedEntity={inspectedEntity}

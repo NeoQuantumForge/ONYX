@@ -10,6 +10,8 @@ import {
   Zap,
 } from "lucide-react";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import { useGeoStore } from "../../stores/geoStore";
+import { OnionPowTelemetryCharts } from "./OnionPowTelemetryCharts";
 import type {
   BypassMethod,
   CensorshipMode,
@@ -98,6 +100,7 @@ export function GlobeGeoSidebar({
   const effectiveCensorCountry =
     selectedCensorCountry || topologyCountries[0] || countries[0]?.code || "PK";
   const currentCensor = censorship[effectiveCensorCountry];
+  const onionPow = useGeoStore((s) => s.onionPow);
 
   const criticalRiskCount = jurisdictionRisks.filter(
     (r) => r.risk_level === "critical" || r.risk_level === "high"
@@ -514,6 +517,16 @@ export function GlobeGeoSidebar({
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Phase 16: Onion Service Equi-X PoW Telemetry Plots */}
+            {(onionPow.flood_active || onionPow.pow_enabled || onionPow.intro_dos_enabled) && (
+              <div
+                data-testid="sidebar-onion-pow-telemetry"
+                className="rounded border border-cyan-700/50 bg-cyan-950/15 p-2"
+              >
+                <OnionPowTelemetryCharts compact />
               </div>
             )}
 

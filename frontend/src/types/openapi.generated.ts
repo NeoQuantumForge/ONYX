@@ -1357,6 +1357,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geo/onion-pow/defense": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Onion Pow Defense */
+        post: operations["set_onion_pow_defense_api_v1_geo_onion_pow_defense_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/onion-pow/flood": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Onion Intro Flood */
+        post: operations["set_onion_intro_flood_api_v1_geo_onion_pow_flood_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geo/reset": {
         parameters: {
             query?: never;
@@ -5630,6 +5664,40 @@ export interface components {
              */
             transport: "auto" | "subsea_fiber" | "leo_satellite" | "meo_satellite" | "geo_satellite";
         };
+        /** GeoOnionFloodRequest */
+        GeoOnionFloodRequest: {
+            /** Active */
+            active: boolean;
+            /** Botnet Sources */
+            botnet_sources?: number | null;
+            /** Flood Rate Rps */
+            flood_rate_rps?: number | null;
+            /** Legit Client Rate Rps */
+            legit_client_rate_rps?: number | null;
+            /** Target Onion Node Id */
+            target_onion_node_id?: string | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoOnionPowDefenseRequest */
+        GeoOnionPowDefenseRequest: {
+            /** Intro Dos Burst Per Sec */
+            intro_dos_burst_per_sec?: number | null;
+            /** Intro Dos Enabled */
+            intro_dos_enabled?: boolean | null;
+            /** Intro Dos Rate Per Sec */
+            intro_dos_rate_per_sec?: number | null;
+            /** Pow Enabled */
+            pow_enabled?: boolean | null;
+            /** Pow Queue Burst */
+            pow_queue_burst?: number | null;
+            /** Pow Queue Rate */
+            pow_queue_rate?: number | null;
+            /** Target Onion Node Id */
+            target_onion_node_id?: string | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoPinNodeCountryRequest */
         GeoPinNodeCountryRequest: {
             /**
@@ -5709,6 +5777,10 @@ export interface components {
             namespaced_active: boolean;
             /** Nodes */
             nodes: {
+                [key: string]: unknown;
+            };
+            /** Onion Pow */
+            onion_pow: {
                 [key: string]: unknown;
             };
             /** Recent Failovers */
@@ -11213,6 +11285,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GeoNodeTransportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_onion_pow_defense_api_v1_geo_onion_pow_defense_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoOnionPowDefenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_onion_intro_flood_api_v1_geo_onion_pow_flood_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoOnionFloodRequest"];
             };
         };
         responses: {

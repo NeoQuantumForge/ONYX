@@ -17,6 +17,7 @@ import type {
   GlobeCommandId,
   GlobeThemeId,
   JurisdictionRiskModel,
+  OnionPowStateModel,
   OrbitalShell,
   RpkiCounterRaptorStateModel,
   SatelliteModel,
@@ -59,6 +60,7 @@ export interface GeoStoreState {
   recentFailovers: Record<string, unknown>[];
   bgpHijack: BgpHijackStateModel;
   rpkiDefense: RpkiCounterRaptorStateModel;
+  onionPow: OnionPowStateModel;
   selectedRogueCountry: string;
   selectedBgpTargetRole: BgpTargetRole;
   lastCameraFocus: CameraFocusEvent | null;
@@ -132,6 +134,24 @@ export interface GeoStoreState {
   setAsymmetricRaptor: (enabled: boolean, topologyId?: string | null) => Promise<void>;
   clearBgpHijack: (topologyId?: string | null) => Promise<void>;
   setRpkiCounterRaptor: (enabled: boolean, topologyId?: string | null) => Promise<void>;
+  setOnionIntroFlood: (opts: {
+    active: boolean;
+    floodRateRps?: number;
+    legitClientRateRps?: number;
+    botnetSources?: number;
+    targetOnionNodeId?: string | null;
+    topologyId?: string | null;
+  }) => Promise<void>;
+  setOnionPowDefense: (opts: {
+    powEnabled?: boolean;
+    powQueueRate?: number;
+    powQueueBurst?: number;
+    introDosEnabled?: boolean;
+    introDosRatePerSec?: number;
+    introDosBurstPerSec?: number;
+    targetOnionNodeId?: string | null;
+    topologyId?: string | null;
+  }) => Promise<void>;
   resetAll: () => Promise<void>;
   applyGeoEvent: (event: EventEnvelope) => void;
 }
@@ -184,6 +204,48 @@ export const DEFAULT_RPKI_DEFENSE: RpkiCounterRaptorStateModel = {
   updated_at: "",
 };
 
+export const DEFAULT_ONION_POW: OnionPowStateModel = {
+  flood_active: false,
+  status: "idle",
+  topology_id: null,
+  target_onion_node_id: null,
+  target_onion_node_name: null,
+  onion_address: null,
+  onion_country: null,
+  onion_lat: null,
+  onion_lon: null,
+  intro_point_node_ids: [],
+  legit_client_node_ids: [],
+  flood_sources: [],
+  flood_rate_rps: 1200,
+  legit_client_rate_rps: 15,
+  botnet_sources: 6,
+  pow_enabled: false,
+  pow_queue_rate: 250,
+  pow_queue_burst: 2500,
+  intro_dos_enabled: false,
+  intro_dos_rate_per_sec: 25,
+  intro_dos_burst_per_sec: 200,
+  pow_supported: false,
+  pow_support_reason: "",
+  tor_verify_config_ok: null,
+  tor_verify_message: null,
+  tor_reload_sent: false,
+  torrc_directives: [],
+  suggested_effort: 0,
+  equix_solve_ms: 0,
+  pqueue_depth: 0,
+  pqueue_utilization_pct: 0,
+  flood_throttled_pct: 0,
+  legit_survival_pct: 100,
+  legit_survival_latency_ms: 310,
+  baseline_latency_ms: 310,
+  telemetry_series: [],
+  mode: "simulated",
+  telemetry_mode: "simulated",
+  updated_at: "",
+};
+
 let cameraFocusNonce = 0;
 
 export const useGeoStore = create<GeoStoreState>((set, get) => ({
@@ -213,6 +275,7 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   recentFailovers: [],
   bgpHijack: DEFAULT_BGP_HIJACK,
   rpkiDefense: DEFAULT_RPKI_DEFENSE,
+  onionPow: DEFAULT_ONION_POW,
   selectedRogueCountry: "RU",
   selectedBgpTargetRole: "guard",
   lastCameraFocus: null,
@@ -257,6 +320,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       rpkiDefense:
         (res.rpki_defense as unknown as RpkiCounterRaptorStateModel | undefined) ??
         DEFAULT_RPKI_DEFENSE,
+      onionPow: {
+        ...DEFAULT_ONION_POW,
+        ...((res.onion_pow as unknown as Partial<OnionPowStateModel> | undefined) ?? {}),
+      },
       lastSeq: Math.max(get().lastSeq, res.as_of_seq ?? 0),
     });
   },
@@ -567,6 +634,64 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to toggle RPKI / Counter-RAPTOR defense",
+      });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setOnionIntroFlood: async (opts) => {
+    set({ mutating: true, error: null });
+    try {
+      const state = get();
+      const res = await onyxApi.setOnionIntroFlood({
+        active: opts.active,
+        flood_rate_rps: opts.floodRateRps ?? null,
+        legit_client_rate_rps: opts.legitClientRateRps ?? null,
+        botnet_sources: opts.botnetSources ?? null,
+        target_onion_node_id: opts.targetOnionNodeId ?? null,
+        topology_id: opts.topologyId ?? state.topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, "Onion Intro-Point Flood");
+      }
+      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to update Onion Intro-Point Flood",
+      });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setOnionPowDefense: async (opts) => {
+    set({ mutating: true, error: null });
+    try {
+      const state = get();
+      const res = await onyxApi.setOnionPowDefense({
+        pow_enabled: opts.powEnabled ?? null,
+        pow_queue_rate: opts.powQueueRate ?? null,
+        pow_queue_burst: opts.powQueueBurst ?? null,
+        intro_dos_enabled: opts.introDosEnabled ?? null,
+        intro_dos_rate_per_sec: opts.introDosRatePerSec ?? null,
+        intro_dos_burst_per_sec: opts.introDosBurstPerSec ?? null,
+        target_onion_node_id: opts.targetOnionNodeId ?? null,
+        topology_id: opts.topologyId ?? state.topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, "Equi-X PoW Defense");
+      }
+      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to update Equi-X PoW defense",
       });
     } finally {
       set({ mutating: false });

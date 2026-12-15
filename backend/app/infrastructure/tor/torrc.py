@@ -494,6 +494,16 @@ def render_torrc(
             lines.append("HiddenServiceDirGroupReadable 1")
         if cfg.get("pow_defense_enabled"):
             lines.append("HiddenServicePoWDefensesEnabled 1")
+            q_rate = max(1, min(50_000, int(cfg.get("pow_queue_rate", 250))))
+            q_burst = max(q_rate, min(250_000, int(cfg.get("pow_queue_burst", 2500))))
+            lines.append(f"HiddenServicePoWQueueRate {q_rate}")
+            lines.append(f"HiddenServicePoWQueueBurst {q_burst}")
+        if cfg.get("intro_dos_enabled"):
+            lines.append("HiddenServiceEnableIntroDoSDefense 1")
+            i_rate = max(1, min(10_000, int(cfg.get("intro_dos_rate_per_sec", 25))))
+            i_burst = max(i_rate, min(50_000, int(cfg.get("intro_dos_burst_per_sec", 200))))
+            lines.append(f"HiddenServiceEnableIntroDoSRatePerSec {i_rate}")
+            lines.append(f"HiddenServiceEnableIntroDoSBurstPerSec {i_burst}")
 
     else:
         _ = is_relay_node

@@ -112,6 +112,26 @@ class GeoRpkiToggleRequest(_StrictReq):
     topology_id: str | None = None
 
 
+class GeoOnionFloodRequest(_StrictReq):
+    active: bool
+    flood_rate_rps: int | None = Field(default=None, ge=50, le=10_000)
+    legit_client_rate_rps: int | None = Field(default=None, ge=1, le=500)
+    botnet_sources: int | None = Field(default=None, ge=1, le=10)
+    target_onion_node_id: str | None = None
+    topology_id: str | None = None
+
+
+class GeoOnionPowDefenseRequest(_StrictReq):
+    pow_enabled: bool | None = None
+    pow_queue_rate: int | None = Field(default=None, ge=1, le=50_000)
+    pow_queue_burst: int | None = Field(default=None, ge=1, le=250_000)
+    intro_dos_enabled: bool | None = None
+    intro_dos_rate_per_sec: int | None = Field(default=None, ge=1, le=10_000)
+    intro_dos_burst_per_sec: int | None = Field(default=None, ge=1, le=50_000)
+    target_onion_node_id: str | None = None
+    topology_id: str | None = None
+
+
 class GeoCountryItem(BaseModel):
     code: str
     iso3: str
@@ -147,6 +167,7 @@ class GeoStateResponse(BaseModel):
     recent_failovers: list[dict[str, Any]]
     bgp_hijack: dict[str, Any]
     rpki_defense: dict[str, Any]
+    onion_pow: dict[str, Any]
     as_of_seq: int
 
 
@@ -458,6 +479,44 @@ async def toggle_rpki_counter_raptor(
 ) -> GeoActionResponse:
     res = await _geo_service(request).set_rpki_counter_raptor(
         enabled=body.enabled,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/onion-pow/flood", response_model=GeoActionResponse)
+async def set_onion_intro_flood(
+    body: GeoOnionFloodRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_onion_intro_flood(
+        active=body.active,
+        flood_rate_rps=body.flood_rate_rps,
+        legit_client_rate_rps=body.legit_client_rate_rps,
+        botnet_sources=body.botnet_sources,
+        target_onion_node_id=body.target_onion_node_id,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/onion-pow/defense", response_model=GeoActionResponse)
+async def set_onion_pow_defense(
+    body: GeoOnionPowDefenseRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_onion_pow_defense(
+        pow_enabled=body.pow_enabled,
+        pow_queue_rate=body.pow_queue_rate,
+        pow_queue_burst=body.pow_queue_burst,
+        intro_dos_enabled=body.intro_dos_enabled,
+        intro_dos_rate_per_sec=body.intro_dos_rate_per_sec,
+        intro_dos_burst_per_sec=body.intro_dos_burst_per_sec,
+        target_onion_node_id=body.target_onion_node_id,
         topology_id=body.topology_id,
         actor=actor,
     )

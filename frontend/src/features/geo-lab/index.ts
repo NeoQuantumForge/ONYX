@@ -12,4 +12,9 @@ export {
   MultiCountryBuilderPanel,
   type MultiCountryBuilderPanelProps,
 } from "./MultiCountryBuilderPanel";
+export { OnionPowControls, type OnionPowControlsProps } from "./OnionPowControls";
+export {
+  OnionPowTelemetryCharts,
+  type OnionPowTelemetryChartsProps,
+} from "./OnionPowTelemetryCharts";
 export { VivaShowcaseBar, type VivaShowcaseBarProps } from "./VivaShowcaseBar";

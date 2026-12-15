@@ -168,6 +168,7 @@ const BASE_GEO_STATE: GeoStateResponse = {
       },
     ],
   },
+  onion_pow: {},
   as_of_seq: 20,
 };
 

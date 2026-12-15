@@ -1638,11 +1638,48 @@ class DefenceService:
                 verified[nid] = await ctrl.get_conf(list(relay_opts.keys()))
                 overrides_by_node[nid] = dict(relay_opts)
             if plan.node.kind == NodeKind.ONION_SERVICE:
-                # Record HS Intro DoS & PoW settings (note: Tor HiddenService* options are per-HS dir)
+                # Apply real HiddenServicePoW* & HiddenServiceEnableIntroDoS* directives to torrc + RELOAD
+                from app.geo.onion_pow import (
+                    OnionPowConfig,
+                    rewrite_torrc_with_onion_pow,
+                    verify_torrc_with_tor,
+                )
+
+                hs_cfg = OnionPowConfig(
+                    pow_enabled=pow_requested,
+                    pow_queue_rate=int(config.get("hs_pow_queue_rate", 250)),
+                    pow_queue_burst=int(config.get("hs_pow_queue_burst", 2500)),
+                    intro_dos_enabled=bool(config.get("hs_intro_dos_enabled", False)),
+                    intro_dos_rate_per_sec=int(config.get("hs_intro_dos_rate_per_sec", 25)),
+                    intro_dos_burst_per_sec=int(config.get("hs_intro_dos_burst_per_sec", 200)),
+                ).normalized()
+                tor_verify_ok = False
+                tor_verify_msg = "torrc_not_present"
+                reload_sent = False
+                if plan.torrc_path.exists():
+                    orig_text = plan.torrc_path.read_text(encoding="utf-8")
+                    updated_text = rewrite_torrc_with_onion_pow(orig_text, hs_cfg)
+                    plan.torrc_path.write_text(updated_text, encoding="utf-8")
+                    tor_verify_ok, tor_verify_msg = verify_torrc_with_tor(
+                        self.settings.tor_binary,
+                        plan.torrc_path,
+                    )
+                    if not tor_verify_ok:
+                        plan.torrc_path.write_text(orig_text, encoding="utf-8")
+                    elif ctrl is not None and ctrl.connected:
+                        await ctrl.signal("RELOAD")
+                        reload_sent = True
                 verified[nid] = {
-                    "hs_intro_dos_requested": bool(config.get("hs_intro_dos_enabled", False)),
-                    "hs_pow_requested": pow_requested,
+                    "hs_intro_dos_requested": hs_cfg.intro_dos_enabled,
+                    "hs_pow_requested": hs_cfg.pow_enabled,
                     "hs_pow_supported": pow_supported,
+                    "hs_pow_queue_rate": hs_cfg.pow_queue_rate,
+                    "hs_pow_queue_burst": hs_cfg.pow_queue_burst,
+                    "hs_intro_dos_rate_per_sec": hs_cfg.intro_dos_rate_per_sec,
+                    "hs_intro_dos_burst_per_sec": hs_cfg.intro_dos_burst_per_sec,
+                    "tor_verify_config_ok": tor_verify_ok,
+                    "tor_verify_message": tor_verify_msg,
+                    "tor_reload_sent": reload_sent,
                 }
             if tc_rate_kbit is not None and state.tor_backend == "namespaced" and state.ns_plan is not None:
                 np = state.ns_plan.nodes.get(nid)

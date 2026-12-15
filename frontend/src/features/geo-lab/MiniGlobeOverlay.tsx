@@ -15,6 +15,7 @@ import { useSystemStore } from "../../stores/systemStore";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useUiStore, type MiniGlobeDock } from "../../stores/uiStore";
 import { BgpRaptorControls } from "./BgpRaptorControls";
+import { OnionPowControls } from "./OnionPowControls";
 
 const DOCK_CYCLE: MiniGlobeDock[] = ["bottom-right", "bottom-left", "top-right"];
 
@@ -62,6 +63,7 @@ function useSharedGlobeCanvasProps() {
   const activeCommands = useGeoStore((s) => s.activeCommands);
   const bgpHijack = useGeoStore((s) => s.bgpHijack);
   const rpkiDefense = useGeoStore((s) => s.rpkiDefense);
+  const onionPow = useGeoStore((s) => s.onionPow);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
   const mutatingGeo = useGeoStore((s) => s.mutating);
 
@@ -103,6 +105,7 @@ function useSharedGlobeCanvasProps() {
     activeCommands,
     bgpHijack,
     rpkiDefense,
+    onionPow,
     externalCameraFocus: lastCameraFocus,
     mutatingGeo,
   };
@@ -213,6 +216,16 @@ export function MiniGlobeOverlay() {
               BGP HIJACK
             </span>
           )}
+          {globeProps.onionPow.flood_active && (
+            <span className="rounded bg-rose-900/90 px-1 py-0.5 text-[8px] font-bold text-rose-100">
+              ONION FLOOD
+            </span>
+          )}
+          {globeProps.onionPow.pow_enabled && (
+            <span className="rounded bg-cyan-900/90 px-1 py-0.5 text-[8px] font-bold text-cyan-100">
+              EQUI-X PoW
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -279,9 +292,12 @@ export function MiniGlobeOverlay() {
         />
       </div>
 
-      {/* Compact Mini-Globe BGP/RAPTOR/RPKI HUD */}
-      <div className="border-t border-onyx-border bg-onyx-panel/95 p-2">
+      {/* Compact Mini-Globe BGP/RAPTOR/RPKI & Onion Equi-X PoW HUD */}
+      <div className="max-h-[220px] space-y-2 overflow-y-auto border-t border-onyx-border bg-onyx-panel/95 p-2">
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
+        <div className="border-t border-slate-800/80 pt-1.5">
+          <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />
+        </div>
       </div>
     </div>
   );
@@ -349,7 +365,10 @@ export function SplitGlobePane() {
         />
       </div>
 
-      <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
+      <div className="space-y-2">
+        <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
+        <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />
+      </div>
     </section>
   );
 }

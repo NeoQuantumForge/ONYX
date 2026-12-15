@@ -11,9 +11,12 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type {
@@ -49,6 +52,10 @@ export function AttackLaboratoryPage() {
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
+  const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
+  const geoLoaded = useGeoStore((s) => s.loaded);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const onionPow = useGeoStore((s) => s.onionPow);
   const lastSeq = useEventStore((s) => s.lastSeq);
 
   const [tab, setTab] = useState<AttackTab>("compromise");
@@ -135,6 +142,12 @@ export function AttackLaboratoryPage() {
     () => attacks.find((a) => a.id === selectedAttackId) ?? attacks[0] ?? null,
     [attacks, selectedAttackId]
   );
+
+  useEffect(() => {
+    if (!geoLoaded) {
+      void loadGeoState(activeTopologyId);
+    }
+  }, [geoLoaded, activeTopologyId, loadGeoState]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -531,6 +544,50 @@ export function AttackLaboratoryPage() {
           source="api:/attacks"
         />
       </div>
+
+      {/* Phase 16: Tor v3 Onion Service Intro-Point Flood & Equi-X PoW DoS Panel */}
+      <Panel
+        title="Tor v3 Onion Service Intro-Point Flood & Equi-X PoW DoS Stress Lab"
+        actions={
+          <div className="flex items-center gap-1.5">
+            <ProvenanceBadge mode={onionPow.mode} />
+            <StatusBadge
+              variant={
+                onionPow.flood_active
+                  ? onionPow.pow_enabled
+                    ? "info"
+                    : "failed"
+                  : onionPow.pow_enabled
+                    ? "ok"
+                    : "defined"
+              }
+              label={
+                onionPow.flood_active
+                  ? onionPow.pow_enabled
+                    ? "EQUI-X MITIGATING FLOOD"
+                    : "INTRO POINTS FLOODED"
+                  : onionPow.pow_enabled
+                    ? "EQUI-X PoW ARMED"
+                    : "ONION IDLE"
+              }
+            />
+          </div>
+        }
+      >
+        <div className="space-y-3" data-testid="attack-lab-onion-pow-panel">
+          <p className="text-xs text-slate-400">
+            Launch a bounded distributed{" "}
+            <code className="text-rose-300">INTRODUCE2</code> flood against the lab&apos;s v3{" "}
+            <code className="text-cyan-300">.onion</code> service introduction points, watch live
+            red flood swarms vs. legitimate client pulses on the 3D Globe &amp; PiP Mini-Globe, and
+            engage Tor&apos;s Equi-X Proof-of-Work priority queue (
+            <code className="text-cyan-300">HiddenServicePoWDefensesEnabled 1</code>) alongside{" "}
+            <code className="text-amber-300">HiddenServiceEnableIntroDoSDefense</code>.
+          </p>
+          <OnionPowControls variant="attack-lab" />
+          <OnionPowTelemetryCharts />
+        </div>
+      </Panel>
 
       {/* Mode tabs */}
       <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">

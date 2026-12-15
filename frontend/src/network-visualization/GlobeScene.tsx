@@ -19,6 +19,7 @@ import type {
   GlobeThemeId,
   LinkModel,
   NodeModel,
+  OnionPowStateModel,
   RpkiCounterRaptorStateModel,
   SatelliteModel,
   SubmarineCableModel,
@@ -28,6 +29,7 @@ import {
   BgpRaptorRpkiLayer,
   ColoredParticleStream,
   ConfluxDualLegLayer,
+  OnionPowVfxLayer,
   OrbitalSatellitesLayer,
   SubmarineCablesLayer,
   type ColoredParticleArc,
@@ -88,6 +90,7 @@ export interface GlobeSceneProps {
   activeCommands?: ActiveGlobeCommandModel[];
   bgpHijack?: BgpHijackStateModel;
   rpkiDefense?: RpkiCounterRaptorStateModel;
+  onionPow?: OnionPowStateModel;
   cameraCommand: { type: "reset" | "focus"; target?: [number, number, number]; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onRepositionNode: (nodeId: string, lat: number, lon: number) => void;
@@ -397,6 +400,7 @@ export function GlobeScene({
   activeCommands = EMPTY_COMMANDS,
   bgpHijack,
   rpkiDefense,
+  onionPow,
   cameraCommand,
   onSelectNode,
   onRepositionNode,
@@ -1022,6 +1026,15 @@ export function GlobeScene({
         <BgpRaptorRpkiLayer
           bgpHijack={bgpHijack}
           rpkiDefense={rpkiDefense}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+        />
+      )}
+
+      {/* Phase 16: Tor v3 Onion Service Intro-Point Flood & Equi-X PoW Defense Layer */}
+      {onionPow && (onionPow.flood_active || onionPow.pow_enabled || onionPow.intro_dos_enabled) && (
+        <OnionPowVfxLayer
+          onionPow={onionPow}
           nodePositionsById={nodePositionsById}
           lightweight={lightweightMode}
         />

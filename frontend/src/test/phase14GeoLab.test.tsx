@@ -321,6 +321,7 @@ const SAMPLE_GEO_STATE: GeoStateResponse = {
     evacuated_circuit: null,
     updated_at: "",
   },
+  onion_pow: {},
   as_of_seq: 12,
 };
 

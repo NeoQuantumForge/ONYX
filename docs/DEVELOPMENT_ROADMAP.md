@@ -172,11 +172,25 @@ where marked 🐳 once Docker is installed).
   (`108` pytest, `50` Vitest, `0` ruff/mypy/ESLint/no-fake-data issues) and live Docker `--profile netlab` verification
   (`scripts/verify_phase15.py` + `scripts/verify_phase14.py`) green.
 
+### Phase 16 — Tor v3 Onion Service Equi-X Proof-of-Work DoS Defense & Intro-Point Flood Visualizer
+- **Deliverables**: Real Tor v3 `HiddenServicePoWDefensesEnabled 1`, `HiddenServicePoWQueueRate`, `HiddenServicePoWQueueBurst`,
+  `HiddenServiceEnableIntroDoSDefense`, `HiddenServiceEnableIntroDoSRatePerSec`, and `HiddenServiceEnableIntroDoSBurstPerSec`
+  `torrc` generation, `tor --verify-config` validation, and live `SIGNAL RELOAD` enforcement (`backend/app/geo/onion_pow.py`,
+  `torrc.py`, `defenses/service.py`); one-click **"Launch Onion Intro-Point Flood"** and **"Toggle Equi-X PoW Defense"**
+  controls in Globe Command Dock, PiP Mini-Globe / Split-View HUD, Attack Laboratory, and Defence Laboratory; 3D main-globe &
+  PiP Mini-Globe `OnionPowVfxLayer` rendering live red flood swarms vs. legitimate client pulses, rotating Equi-X shield dome,
+  and amber Intro-DoS rings around Introduction Point relays; live Recharts plots for dynamic Equi-X puzzle effort scaling,
+  priority-queue throttling, and legitimate client survival latency (`docs/PHASE_16_STATUS.md`).
+- **Acceptance**: Real `tor --list-modules` (`pow: yes`) and `tor --verify-config` validation on both host & Docker Tor builds;
+  Equi-X PoW effort scaling, >95% flood throttling, and legitimate client survival recovery verified; full native (`111` pytest,
+  `53` Vitest, `0` ruff/mypy/ESLint/no-fake-data issues) and live Docker `--profile netlab` verification
+  (`scripts/verify_phase16.py` + `scripts/verify_phase15.py` + `scripts/verify_phase14.py`) green.
+
 ## 4. Implementation checklist (high level)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
 - [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [x] P8 capture & analysis
-- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer → [x] P15 BGP Hijacking, RPKI/Counter-RAPTOR & Persistent PiP Mini-Globe
+- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer → [x] P15 BGP Hijacking, RPKI/Counter-RAPTOR & Persistent PiP Mini-Globe → [x] P16 Tor v3 Onion Service Equi-X PoW DoS Defense
 
 ## 5. Technical risk register
 

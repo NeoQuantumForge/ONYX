@@ -30,6 +30,7 @@ import type {
   GlobeThemeId,
   LinkModel,
   NodeModel,
+  OnionPowStateModel,
   OrbitalShell,
   RpkiCounterRaptorStateModel,
   SatelliteModel,
@@ -120,6 +121,7 @@ export interface GlobeViewportProps {
   activeCommands?: ActiveGlobeCommandModel[];
   bgpHijack?: BgpHijackStateModel;
   rpkiDefense?: RpkiCounterRaptorStateModel;
+  onionPow?: OnionPowStateModel;
   compactHud?: boolean;
   minHeightClass?: string;
   externalCameraFocus?: { lat: number; lon: number; label?: string; nonce: number } | null;
@@ -167,6 +169,7 @@ export function GlobeViewport({
   activeCommands = [],
   bgpHijack,
   rpkiDefense,
+  onionPow,
   compactHud = false,
   minHeightClass = "min-h-[500px]",
   externalCameraFocus = null,
@@ -321,6 +324,7 @@ export function GlobeViewport({
               activeCommands={activeCommands}
               bgpHijack={bgpHijack}
               rpkiDefense={rpkiDefense}
+              onionPow={onionPow}
               cameraCommand={effectiveCameraCommand}
               onSelectNode={onSelectNode}
               onRepositionNode={onRepositionNode}
@@ -418,6 +422,24 @@ export function GlobeViewport({
               >
                 EVACUATED → {rpkiDefense.evacuated_circuit.new_guard_name} (
                 {rpkiDefense.evacuated_circuit.new_guard_as})
+              </span>
+            )}
+            {onionPow?.flood_active && (
+              <span
+                data-testid="globe-onion-flood-badge"
+                className="rounded border border-rose-500 bg-rose-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-100 backdrop-blur-sm"
+              >
+                ONION FLOOD: {onionPow.flood_rate_rps}/s · SURVIVAL{" "}
+                {onionPow.legit_survival_pct.toFixed(1)}%
+              </span>
+            )}
+            {onionPow?.pow_enabled && (
+              <span
+                data-testid="globe-onion-pow-badge"
+                className="rounded border border-cyan-400 bg-cyan-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100 backdrop-blur-sm"
+              >
+                EQUI-X PoW: EFFORT {onionPow.suggested_effort} ·{" "}
+                {onionPow.legit_survival_latency_ms.toFixed(0)} ms
               </span>
             )}
             {rpkiDefense?.enabled && (
@@ -740,6 +762,8 @@ export function GlobeViewport({
               <span className="text-rose-400">⤹ Crimson: BGP Hijack</span>
               <span className="text-amber-400">⤸ Amber: RAPTOR ACK</span>
               <span className="text-emerald-300">⬡ Shield: RPKI / Evac</span>
+              <span className="text-red-400">✦ Red Swarm: Intro Flood</span>
+              <span className="text-cyan-300">⬢ Cyan Shield: Equi-X PoW</span>
             </div>
             <div className="mt-2 border-t border-slate-800 pt-1.5">
               <div className="mb-1 text-[9px] uppercase text-slate-400">Shared Runtime Status</div>

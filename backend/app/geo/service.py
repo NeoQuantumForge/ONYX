@@ -40,6 +40,16 @@ from app.geo.countries import (
     nearest_country_for_coords,
     resolve_country,
 )
+from app.geo.onion_pow import (
+    OnionPowConfig,
+    OnionPowState,
+    build_flood_sources,
+    compute_onion_pow_telemetry,
+    estimate_onion_baseline_latency_ms,
+    rewrite_torrc_with_onion_pow,
+    verify_onion_pow_directives_standalone,
+    verify_torrc_with_tor,
+)
 from app.geo.physics import (
     TransportPreference,
     compute_link_physics,
@@ -51,7 +61,7 @@ from app.geo.satellites import (
     build_default_satellites,
     pick_best_satellite,
 )
-from app.infrastructure.capabilities import inspect_capabilities
+from app.infrastructure.capabilities import detect_tor_pow_support, inspect_capabilities
 from app.infrastructure.labd_client import LabdClient
 from app.infrastructure.tor.manager import LiveDeploymentState, TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
@@ -242,6 +252,12 @@ class GeoInfrastructureService:
         self.recent_failovers: list[dict[str, Any]] = []
         self.bgp_hijack: BgpHijackState = BgpHijackState()
         self.rpki_defense: RpkiCounterRaptorState = RpkiCounterRaptorState()
+        pow_ok, pow_reason = detect_tor_pow_support(self.settings.tor_binary)
+        self.onion_pow: OnionPowState = OnionPowState(
+            pow_supported=pow_ok,
+            pow_support_reason=pow_reason,
+            torrc_directives=OnionPowConfig().torrc_lines(),
+        )
 
     def _topology_service(self) -> TopologyService:
         return TopologyService(
@@ -559,6 +575,9 @@ class GeoInfrastructureService:
             link_physics = self._compute_topology_link_physics(topo)
             jurisdiction_risks = self._compute_jurisdiction_risks(topo, node_meta, dep_state)
             self._refresh_rpki_tables(topo, node_meta, dep_state)
+            self._refresh_onion_pow_state(topo, node_meta, dep_state)
+        else:
+            self._refresh_onion_pow_state(None, {}, dep_state)
 
         shells_summary: dict[str, dict[str, Any]] = {}
         for shell in ("LEO", "MEO", "GEO"):
@@ -598,6 +617,7 @@ class GeoInfrastructureService:
             "recent_failovers": list(self.recent_failovers[-12:]),
             "bgp_hijack": self.bgp_hijack.to_dict(),
             "rpki_defense": self.rpki_defense.to_dict(),
+            "onion_pow": self.onion_pow.to_dict(),
             "as_of_seq": as_of_seq,
         }
 
@@ -2667,4 +2687,330 @@ class GeoInfrastructureService:
         self.recent_failovers.clear()
         self.bgp_hijack = BgpHijackState()
         self.rpki_defense = RpkiCounterRaptorState()
+        # Reset any modified live onion service torrc back to defaults cleanly
+        if dep_state is not None and self.onion_pow.tor_reload_sent and self.onion_pow.target_onion_node_id:
+            plan = dep_state.plans.get(self.onion_pow.target_onion_node_id)
+            ctrl = dep_state.controllers.get(self.onion_pow.target_onion_node_id)
+            if plan is not None and plan.torrc_path.exists():
+                default_cfg = OnionPowConfig()
+                orig_text = plan.torrc_path.read_text(encoding="utf-8")
+                reset_text = rewrite_torrc_with_onion_pow(orig_text, default_cfg)
+                plan.torrc_path.write_text(reset_text, encoding="utf-8")
+                if ctrl is not None and ctrl.connected:
+                    try:
+                        await ctrl.signal("RELOAD")
+                    except Exception as exc:
+                        logger.warning("onion_pow_reset_reload_failed", error=str(exc))
+        pow_ok, pow_reason = detect_tor_pow_support(self.settings.tor_binary)
+        self.onion_pow = OnionPowState(
+            pow_supported=pow_ok,
+            pow_support_reason=pow_reason,
+            torrc_directives=OnionPowConfig().torrc_lines(),
+        )
         return await self.get_state()
+
+    def _refresh_onion_pow_state(
+        self,
+        topo: TopologyModel | None,
+        node_meta: dict[str, dict[str, Any]],
+        dep_state: LiveDeploymentState | None,
+    ) -> None:
+        """Bind Onion Pow state to the active topology's .onion node, intro points, clients & telemetry."""
+        st = self.onion_pow
+        if topo is not None:
+            st.topology_id = topo.id
+            onion_nodes = [n for n in topo.nodes if n.kind == NodeKind.ONION_SERVICE]
+            target_node = None
+            if st.target_onion_node_id:
+                target_node = next((n for n in onion_nodes if n.id == st.target_onion_node_id), None)
+            if target_node is None and onion_nodes:
+                target_node = onion_nodes[0]
+
+            if target_node is not None:
+                meta = node_meta.get(target_node.id, {})
+                st.target_onion_node_id = target_node.id
+                st.target_onion_node_name = target_node.name
+                st.onion_country = str(meta.get("country_code", "CH"))
+                st.onion_lat = float(meta.get("lat", 47.3769))
+                st.onion_lon = float(meta.get("lon", 8.5417))
+                if dep_state is not None:
+                    st.onion_address = dep_state.node_onion_address.get(target_node.id)
+                else:
+                    st.onion_address = None
+            else:
+                st.target_onion_node_id = None
+                st.target_onion_node_name = None
+                st.onion_country = None
+                st.onion_lat = None
+                st.onion_lon = None
+                st.onion_address = None
+
+            # Select up to 3 Introduction Point relays (prefer middle relays, then guards/exits)
+            intro_candidates = [
+                n.id
+                for n in topo.nodes
+                if n.kind in (NodeKind.MIDDLE, NodeKind.GUARD, NodeKind.EXIT)
+                and n.id != st.target_onion_node_id
+            ]
+            st.intro_point_node_ids = intro_candidates[:3]
+            st.legit_client_node_ids = [n.id for n in topo.nodes if n.kind == NodeKind.TOR_CLIENT][:4]
+            client_coords = [
+                (float(node_meta[cid]["lat"]), float(node_meta[cid]["lon"]))
+                for cid in st.legit_client_node_ids
+                if cid in node_meta
+            ]
+            st.baseline_latency_ms = estimate_onion_baseline_latency_ms(
+                onion_lat=st.onion_lat,
+                onion_lon=st.onion_lon,
+                client_coords=client_coords,
+            )
+            st.flood_sources = build_flood_sources(
+                count=st.botnet_sources,
+                exclude_country=st.onion_country,
+            )
+        else:
+            st.topology_id = None
+            st.intro_point_node_ids = []
+            st.legit_client_node_ids = []
+            st.flood_sources = build_flood_sources(count=st.botnet_sources)
+            st.baseline_latency_ms = 310.0
+
+        cfg = st.config.normalized()
+        st.config = cfg
+        st.torrc_directives = cfg.torrc_lines()
+        series, status = compute_onion_pow_telemetry(
+            flood_active=st.flood_active,
+            config=cfg,
+            flood_rate_rps=st.flood_rate_rps,
+            legit_client_rate_rps=st.legit_client_rate_rps,
+            baseline_latency_ms=st.baseline_latency_ms,
+            num_intro_points=max(1, len(st.intro_point_node_ids) or 3),
+        )
+        st.status = status
+        st.telemetry_series = [pt.to_dict() for pt in series]
+        if series:
+            last = series[-1]
+            st.suggested_effort = last.suggested_effort
+            st.equix_solve_ms = last.equix_solve_ms
+            st.pqueue_depth = last.pqueue_depth
+            st.pqueue_utilization_pct = last.pqueue_utilization_pct
+            total_throttled = last.flood_intro_dropped_rps + last.flood_pqueue_throttled_rps
+            st.flood_throttled_pct = (
+                min(100.0, (total_throttled / max(1e-6, last.flood_offered_rps)) * 100.0)
+                if last.flood_offered_rps > 0
+                else 0.0
+            )
+            st.legit_survival_pct = last.legit_survival_pct
+            st.legit_survival_latency_ms = last.legit_latency_ms
+
+    async def set_onion_intro_flood(
+        self,
+        *,
+        active: bool,
+        flood_rate_rps: int | None = None,
+        legit_client_rate_rps: int | None = None,
+        botnet_sources: int | None = None,
+        target_onion_node_id: str | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Launch or stop a Tor v3 Onion Service Introduction-Point Flood (Phase 16)."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes} if topo else {}
+
+        st = self.onion_pow
+        st.flood_active = bool(active)
+        if flood_rate_rps is not None:
+            st.flood_rate_rps = max(50, min(10_000, int(flood_rate_rps)))
+        if legit_client_rate_rps is not None:
+            st.legit_client_rate_rps = max(1, min(500, int(legit_client_rate_rps)))
+        if botnet_sources is not None:
+            st.botnet_sources = max(1, min(10, int(botnet_sources)))
+        if target_onion_node_id is not None:
+            st.target_onion_node_id = target_onion_node_id
+        st.updated_at = datetime.now(UTC).isoformat()
+
+        self._refresh_onion_pow_state(topo, node_meta, dep_state)
+
+        focus = (
+            {"lat": st.onion_lat, "lon": st.onion_lon}
+            if st.onion_lat is not None and st.onion_lon is not None
+            else None
+        )
+        payload = {
+            "onion_pow": st.to_dict(),
+            "focus": focus,
+            "summary": (
+                f"Onion Intro-Point Flood ACTIVE ({st.flood_rate_rps} cells/s, "
+                f"{st.botnet_sources} origins -> {st.target_onion_node_name or '.onion'})"
+                if st.flood_active
+                else f"Onion Intro-Point Flood STOPPED on {st.target_onion_node_name or '.onion'}"
+            ),
+        }
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.onion_flood_updated",
+                target=st.target_onion_node_id or "onion_service",
+                outcome="ok",
+                details={
+                    "flood_active": st.flood_active,
+                    "flood_rate_rps": st.flood_rate_rps,
+                    "status": st.status,
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.onion_flood_updated",
+                payload=payload,
+                source="geo.onion_pow",
+                mode=Mode.REAL if st.mode == "real" else Mode.SIMULATED,
+                severity=EventSeverity.WARNING if st.flood_active else EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(
+                    node_id=st.target_onion_node_id,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    async def set_onion_pow_defense(
+        self,
+        *,
+        pow_enabled: bool | None = None,
+        pow_queue_rate: int | None = None,
+        pow_queue_burst: int | None = None,
+        intro_dos_enabled: bool | None = None,
+        intro_dos_rate_per_sec: int | None = None,
+        intro_dos_burst_per_sec: int | None = None,
+        target_onion_node_id: str | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle & configure Tor v3 Equi-X PoW and Intro-Point DoS defense controls (Phase 16)."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes} if topo else {}
+
+        st = self.onion_pow
+        pow_ok, pow_reason = detect_tor_pow_support(self.settings.tor_binary)
+        st.pow_supported = pow_ok
+        st.pow_support_reason = pow_reason
+
+        cur = st.config
+        next_cfg = OnionPowConfig(
+            pow_enabled=cur.pow_enabled if pow_enabled is None else bool(pow_enabled),
+            pow_queue_rate=cur.pow_queue_rate if pow_queue_rate is None else int(pow_queue_rate),
+            pow_queue_burst=cur.pow_queue_burst if pow_queue_burst is None else int(pow_queue_burst),
+            intro_dos_enabled=cur.intro_dos_enabled if intro_dos_enabled is None else bool(intro_dos_enabled),
+            intro_dos_rate_per_sec=(
+                cur.intro_dos_rate_per_sec if intro_dos_rate_per_sec is None else int(intro_dos_rate_per_sec)
+            ),
+            intro_dos_burst_per_sec=(
+                cur.intro_dos_burst_per_sec
+                if intro_dos_burst_per_sec is None
+                else int(intro_dos_burst_per_sec)
+            ),
+        ).normalized()
+
+        st.config = next_cfg
+        if target_onion_node_id is not None:
+            st.target_onion_node_id = target_onion_node_id
+
+        # Refresh target binding first so we know target_onion_node_id
+        self._refresh_onion_pow_state(topo, node_meta, dep_state)
+
+        # Apply to live Tor onion service daemon if deployed, else verify directives via `tor --verify-config`
+        applied_real = False
+        reload_sent = False
+        verify_ok: bool | None = None
+        verify_msg: str | None = None
+
+        if dep_state is not None and st.target_onion_node_id:
+            plan = dep_state.plans.get(st.target_onion_node_id)
+            ctrl = dep_state.controllers.get(st.target_onion_node_id)
+            if plan is not None and plan.node.kind == NodeKind.ONION_SERVICE and plan.torrc_path.exists():
+                orig_text = plan.torrc_path.read_text(encoding="utf-8")
+                updated_text = rewrite_torrc_with_onion_pow(orig_text, next_cfg)
+                plan.torrc_path.write_text(updated_text, encoding="utf-8")
+                verify_ok, verify_msg = verify_torrc_with_tor(
+                    self.settings.tor_binary,
+                    plan.torrc_path,
+                )
+                if not verify_ok:
+                    plan.torrc_path.write_text(orig_text, encoding="utf-8")
+                    raise OnyxError(
+                        "TOR_POW_CONFIG_INVALID",
+                        f"Tor rejected HiddenService PoW/IntroDoS torrc configuration: {verify_msg}",
+                        http_status=422,
+                    )
+                if ctrl is not None and ctrl.connected:
+                    await ctrl.signal("RELOAD")
+                    reload_sent = True
+                    applied_real = True
+        if verify_ok is None:
+            verify_ok, verify_msg = verify_onion_pow_directives_standalone(
+                self.settings.tor_binary,
+                next_cfg,
+            )
+
+        st.tor_verify_config_ok = verify_ok
+        st.tor_verify_message = verify_msg
+        st.tor_reload_sent = reload_sent
+        st.mode = "real" if applied_real else "simulated"
+        st.updated_at = datetime.now(UTC).isoformat()
+
+        # Recompute final telemetry & status after config change
+        self._refresh_onion_pow_state(topo, node_meta, dep_state)
+
+        focus = (
+            {"lat": st.onion_lat, "lon": st.onion_lon}
+            if st.onion_lat is not None and st.onion_lon is not None
+            else None
+        )
+        payload = {
+            "onion_pow": st.to_dict(),
+            "focus": focus,
+            "summary": (
+                f"Equi-X PoW {'ON' if next_cfg.pow_enabled else 'OFF'} "
+                f"(Rate={next_cfg.pow_queue_rate}/s, Burst={next_cfg.pow_queue_burst}) · "
+                f"IntroDoS {'ON' if next_cfg.intro_dos_enabled else 'OFF'} "
+                f"(Rate={next_cfg.intro_dos_rate_per_sec}/s, Burst={next_cfg.intro_dos_burst_per_sec})"
+            ),
+        }
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.onion_pow_updated",
+                target=st.target_onion_node_id or "onion_service",
+                outcome="ok",
+                details={
+                    **next_cfg.to_dict(),
+                    "tor_verify_config_ok": verify_ok,
+                    "tor_reload_sent": reload_sent,
+                    "mode": st.mode,
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.onion_pow_updated",
+                payload=payload,
+                source="geo.onion_pow",
+                mode=Mode.REAL if applied_real else Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(
+                    node_id=st.target_onion_node_id,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}

@@ -12,6 +12,7 @@ import {
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import type { ActiveGlobeCommandModel, GlobeCommandId } from "../../types/api";
 import { BgpRaptorControls } from "./BgpRaptorControls";
+import { OnionPowControls } from "./OnionPowControls";
 
 interface CommandButtonSpec {
   id: GlobeCommandId;
@@ -266,6 +267,11 @@ export function LiveCommandDock({
       {/* Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI / Counter-RAPTOR Dock Row */}
       <div className="mt-2 border-t border-slate-800/80 pt-2">
         <BgpRaptorControls variant="dock" targetNodeId={selectedNodeId} />
+      </div>
+
+      {/* Phase 16: Tor v3 Onion Service Intro-Point Flood & Equi-X PoW DoS Defense Dock Row */}
+      <div className="mt-2 border-t border-slate-800/80 pt-2">
+        <OnionPowControls variant="dock" targetOnionNodeId={selectedNodeId} />
       </div>
     </div>
   );

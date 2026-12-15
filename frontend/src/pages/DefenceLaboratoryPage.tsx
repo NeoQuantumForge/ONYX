@@ -11,9 +11,12 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type {
@@ -65,6 +68,10 @@ export function DefenceLaboratoryPage() {
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
+  const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
+  const geoLoaded = useGeoStore((s) => s.loaded);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const onionPow = useGeoStore((s) => s.onionPow);
   const events = useEventStore((s) => s.events);
   const lastDefenceSeq = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -505,6 +512,12 @@ export function DefenceLaboratoryPage() {
     }));
   }, [selectedComparison]);
 
+  useEffect(() => {
+    if (!geoLoaded) {
+      void loadGeoState(activeTopologyId);
+    }
+  }, [geoLoaded, activeTopologyId, loadGeoState]);
+
   return (
     <div className="space-y-5">
       {/* Header & KPI Strip */}
@@ -584,6 +597,47 @@ export function DefenceLaboratoryPage() {
           mode="inferred"
         />
       </div>
+
+      {/* Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense Panel */}
+      <Panel
+        title="Tor v3 Onion Service Equi-X Proof-of-Work (Proposal 327) & Intro DoS Defense"
+        actions={
+          <div className="flex items-center gap-1.5">
+            <ProvenanceBadge mode={onionPow.mode} />
+            <StatusBadge
+              variant={
+                onionPow.pow_enabled
+                  ? "ok"
+                  : onionPow.flood_active
+                    ? "failed"
+                    : "defined"
+              }
+              label={
+                onionPow.pow_enabled
+                  ? "EQUI-X PoW ENABLED (1)"
+                  : onionPow.intro_dos_enabled
+                    ? "INTRO-DOS ONLY"
+                    : "PoW DISABLED (0)"
+              }
+            />
+          </div>
+        }
+      >
+        <div className="space-y-3" data-testid="defence-lab-onion-pow-panel">
+          <p className="text-xs text-onyx-muted">
+            Configure Tor&apos;s native v3 Onion Service Equi-X Proof-of-Work defense (
+            <code className="text-cyan-300">HiddenServicePoWDefensesEnabled 1</code>,{" "}
+            <code className="text-cyan-300">HiddenServicePoWQueueRate</code>,{" "}
+            <code className="text-cyan-300">HiddenServicePoWQueueBurst</code>) alongside Proposal
+            305 Introduction-Point DoS rate limiting (
+            <code className="text-amber-300">HiddenServiceEnableIntroDoSDefense</code>) with live{" "}
+            <code className="text-emerald-300">tor --verify-config</code> validation and dynamic
+            effort-scaling, priority-queue throttling, and legitimate client survival latency plots.
+          </p>
+          <OnionPowControls variant="defence-lab" />
+          <OnionPowTelemetryCharts />
+        </div>
+      </Panel>
 
       {error && (
         <div className="rounded border border-onyx-danger/60 bg-onyx-danger/10 px-3.5 py-2.5 text-xs text-onyx-danger">

@@ -278,6 +278,9 @@ export type GeoBgpHijackRequest = Schema["GeoBgpHijackRequest"];
 export type GeoAsymmetricRaptorRequest = Schema["GeoAsymmetricRaptorRequest"];
 export type GeoBgpClearRequest = Schema["GeoBgpClearRequest"];
 export type GeoRpkiToggleRequest = Schema["GeoRpkiToggleRequest"];
+// Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense
+export type GeoOnionFloodRequest = Schema["GeoOnionFloodRequest"];
+export type GeoOnionPowDefenseRequest = Schema["GeoOnionPowDefenseRequest"];
 
 export type GlobeThemeId =
   | "obsidian-monochrome"
@@ -567,6 +570,80 @@ export interface RpkiCounterRaptorStateModel {
   guard_weights: CounterRaptorGuardWeightModel[];
   deflected_announcements: DeflectedBgpAnnouncementModel[];
   evacuated_circuit: EvacuatedCircuitModel | null;
+  updated_at: string;
+}
+
+export type OnionPowStatus =
+  | "idle"
+  | "under_flood"
+  | "pow_mitigating"
+  | "intro_dos_mitigating"
+  | "defended";
+
+export interface OnionFloodSourceModel {
+  id: string;
+  country_code: string;
+  country_name: string;
+  as_number: string;
+  lat: number;
+  lon: number;
+}
+
+export interface OnionPowTelemetryPointModel {
+  t_s: number;
+  suggested_effort: number;
+  equix_solve_ms: number;
+  flood_offered_rps: number;
+  flood_intro_dropped_rps: number;
+  flood_pqueue_throttled_rps: number;
+  flood_admitted_rps: number;
+  legit_offered_rps: number;
+  legit_admitted_rps: number;
+  legit_survival_pct: number;
+  legit_latency_ms: number;
+  pqueue_depth: number;
+  pqueue_utilization_pct: number;
+}
+
+export interface OnionPowStateModel {
+  flood_active: boolean;
+  status: OnionPowStatus;
+  topology_id: string | null;
+  target_onion_node_id: string | null;
+  target_onion_node_name: string | null;
+  onion_address: string | null;
+  onion_country: string | null;
+  onion_lat: number | null;
+  onion_lon: number | null;
+  intro_point_node_ids: string[];
+  legit_client_node_ids: string[];
+  flood_sources: OnionFloodSourceModel[];
+  flood_rate_rps: number;
+  legit_client_rate_rps: number;
+  botnet_sources: number;
+  pow_enabled: boolean;
+  pow_queue_rate: number;
+  pow_queue_burst: number;
+  intro_dos_enabled: boolean;
+  intro_dos_rate_per_sec: number;
+  intro_dos_burst_per_sec: number;
+  pow_supported: boolean;
+  pow_support_reason: string;
+  tor_verify_config_ok: boolean | null;
+  tor_verify_message: string | null;
+  tor_reload_sent: boolean;
+  torrc_directives: string[];
+  suggested_effort: number;
+  equix_solve_ms: number;
+  pqueue_depth: number;
+  pqueue_utilization_pct: number;
+  flood_throttled_pct: number;
+  legit_survival_pct: number;
+  legit_survival_latency_ms: number;
+  baseline_latency_ms: number;
+  telemetry_series: OnionPowTelemetryPointModel[];
+  mode: "real" | "simulated";
+  telemetry_mode: "real" | "simulated";
   updated_at: string;
 }
 

@@ -6,6 +6,7 @@ import type {
   BgpHijackStateModel,
   ConfluxStateModel,
   GeoLinkPhysicsModel,
+  OnionPowStateModel,
   OrbitalShell,
   RpkiCounterRaptorStateModel,
   SatelliteModel,
@@ -1106,6 +1107,316 @@ export function BgpRaptorRpkiLayer({
 
       {/* Animated BGP Hijack / RAPTOR ACK / Evacuated Circuit Packet Particles */}
       <ColoredParticleStream arcs={bgpParticles} lightweight={lightweight} />
+    </group>
+  );
+}
+
+function EquiXPowShieldDome({
+  position,
+  effort,
+}: {
+  position: [number, number, number];
+  effort: number;
+}) {
+  const outerRef = useRef<THREE.Mesh | null>(null);
+  const innerRef = useRef<THREE.Mesh | null>(null);
+  const speedScale = 0.55 + Math.min(2.4, effort / 1800);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (outerRef.current) {
+      outerRef.current.rotation.y = t * speedScale;
+      outerRef.current.rotation.x = t * speedScale * 0.45;
+    }
+    if (innerRef.current) {
+      const pulse = 1 + Math.sin(t * (2.2 + speedScale * 0.8)) * 0.08;
+      innerRef.current.scale.setScalar(pulse);
+    }
+  });
+
+  return (
+    <group position={position}>
+      <mesh ref={outerRef}>
+        <icosahedronGeometry args={[0.145, 1]} />
+        <meshBasicMaterial color="#22D3EE" wireframe transparent opacity={0.9} />
+      </mesh>
+      <mesh ref={innerRef}>
+        <sphereGeometry args={[0.125, 16, 12]} />
+        <meshBasicMaterial color="#10B981" transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+export interface OnionPowVfxLayerProps {
+  onionPow?: OnionPowStateModel;
+  nodePositionsById: Record<string, { lat: number; lon: number; pos: [number, number, number] }>;
+  lightweight: boolean;
+}
+
+/**
+ * Phase 16 3D VFX Layer for Tor v3 Onion Service Intro-Point Flood & Equi-X PoW Defense.
+ * Renders on BOTH the main 3D Globe and the PiP Mini-Globe / Split-View:
+ * - Crimson/red flood arcs & dense particle streams converging from global botnet origins
+ *   onto the .onion node's Introduction Points and service (clipped/damped when PoW/IntroDoS throttles).
+ * - Emerald/cyan legitimate client pulses punching through the Equi-X priority-queue shield
+ *   (vs. stressed amber pulses when unprotected under flood).
+ * - Rotating Equi-X cryptographic shield dome around the .onion node + amber Intro-DoS rings.
+ */
+export function OnionPowVfxLayer({
+  onionPow,
+  nodePositionsById,
+  lightweight,
+}: OnionPowVfxLayerProps) {
+  const targetOnion = useMemo(() => {
+    if (!onionPow) return null;
+    if (onionPow.target_onion_node_id && nodePositionsById[onionPow.target_onion_node_id]) {
+      return nodePositionsById[onionPow.target_onion_node_id];
+    }
+    if (onionPow.onion_lat !== null && onionPow.onion_lon !== null) {
+      return {
+        lat: onionPow.onion_lat,
+        lon: onionPow.onion_lon,
+        pos: latLonToCartesian(onionPow.onion_lat, onionPow.onion_lon, NODE_SURFACE_RADIUS),
+      };
+    }
+    return null;
+  }, [onionPow, nodePositionsById]);
+
+  const { floodArcGeom, legitPulseGeom, onionParticles } = useMemo(() => {
+    const floodPos: number[] = [];
+    const legitPos: number[] = [];
+    const particles: ColoredParticleArc[] = [];
+    if (!onionPow || !targetOnion) {
+      return { floodArcGeom: null, legitPulseGeom: null, onionParticles: particles };
+    }
+
+    const segs = lightweight ? 14 : 24;
+    const introTargets = onionPow.intro_point_node_ids
+      .map((id) => nodePositionsById[id])
+      .filter((v): v is { lat: number; lon: number; pos: [number, number, number] } => Boolean(v));
+
+    // 1. Live Red Flood Particles & Arcs converging on Intro Points & .onion Node
+    if (onionPow.flood_active) {
+      const throttledRatio = Math.min(1, Math.max(0, onionPow.flood_throttled_pct / 100));
+      const defendCut = onionPow.pow_enabled || onionPow.intro_dos_enabled;
+      const floodReach = defendCut ? Math.max(0.58, 0.92 - throttledRatio * 0.28) : 1.0;
+
+      onionPow.flood_sources.forEach((src, idx) => {
+        const intro = introTargets.length > 0 ? introTargets[idx % introTargets.length] : null;
+        if (intro) {
+          const leg1 = sampleGreatCircleArcPoints(
+            src.lat,
+            src.lon,
+            intro.lat,
+            intro.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.22
+          );
+          const leg2 = sampleGreatCircleArcPoints(
+            intro.lat,
+            intro.lon,
+            targetOnion.lat,
+            targetOnion.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.16
+          );
+          const fullPath = [...leg1, ...leg2.slice(1)];
+          const endIdx = Math.max(3, Math.floor(fullPath.length * floodReach));
+          const sliced = fullPath.slice(0, endIdx);
+          for (let k = 0; k < sliced.length - 1; k += defendCut ? 2 : 1) {
+            floodPos.push(
+              sliced[k][0],
+              sliced[k][1],
+              sliced[k][2],
+              sliced[k + 1][0],
+              sliced[k + 1][1],
+              sliced[k + 1][2]
+            );
+          }
+          particles.push({
+            points: sliced,
+            speed: defendCut ? 0.55 : 0.92,
+            particlesPerArc: lightweight ? (defendCut ? 2 : 3) : defendCut ? 3 : 6,
+            colorHex: "#EF4444",
+            size: defendCut ? 1.0 : 1.35,
+          });
+        } else {
+          const fullPath = sampleGreatCircleArcPoints(
+            src.lat,
+            src.lon,
+            targetOnion.lat,
+            targetOnion.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.24
+          );
+          const endIdx = Math.max(3, Math.floor(fullPath.length * floodReach));
+          const sliced = fullPath.slice(0, endIdx);
+          for (let k = 0; k < sliced.length - 1; k += defendCut ? 2 : 1) {
+            floodPos.push(
+              sliced[k][0],
+              sliced[k][1],
+              sliced[k][2],
+              sliced[k + 1][0],
+              sliced[k + 1][1],
+              sliced[k + 1][2]
+            );
+          }
+          particles.push({
+            points: sliced,
+            speed: defendCut ? 0.55 : 0.92,
+            particlesPerArc: lightweight ? 2 : defendCut ? 3 : 6,
+            colorHex: "#EF4444",
+            size: defendCut ? 1.0 : 1.35,
+          });
+        }
+      });
+    }
+
+    // 2. Live Legitimate Client Pulses -> Intro Point -> .onion Node
+    const clients = onionPow.legit_client_node_ids
+      .map((id) => nodePositionsById[id])
+      .filter((v): v is { lat: number; lon: number; pos: [number, number, number] } => Boolean(v));
+
+    const legitHealthy = !onionPow.flood_active || onionPow.pow_enabled || onionPow.legit_survival_pct >= 65;
+    const legitColor = onionPow.pow_enabled ? "#34D399" : legitHealthy ? "#22D3EE" : "#F59E0B";
+
+    clients.forEach((client, idx) => {
+      const intro = introTargets.length > 0 ? introTargets[idx % introTargets.length] : null;
+      const pathPts = intro
+        ? [
+            ...sampleGreatCircleArcPoints(
+              client.lat,
+              client.lon,
+              intro.lat,
+              intro.lon,
+              NODE_SURFACE_RADIUS,
+              segs,
+              0.26
+            ),
+            ...sampleGreatCircleArcPoints(
+              intro.lat,
+              intro.lon,
+              targetOnion.lat,
+              targetOnion.lon,
+              NODE_SURFACE_RADIUS,
+              segs,
+              0.24
+            ).slice(1),
+          ]
+        : sampleGreatCircleArcPoints(
+            client.lat,
+            client.lon,
+            targetOnion.lat,
+            targetOnion.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.26
+          );
+
+      for (let k = 0; k < pathPts.length - 1; k += 1) {
+        legitPos.push(
+          pathPts[k][0],
+          pathPts[k][1],
+          pathPts[k][2],
+          pathPts[k + 1][0],
+          pathPts[k + 1][1],
+          pathPts[k + 1][2]
+        );
+      }
+
+      particles.push({
+        points: pathPts,
+        speed: legitHealthy ? 0.58 : 0.16,
+        particlesPerArc: legitHealthy ? (lightweight ? 3 : 5) : 1,
+        colorHex: legitColor,
+        size: legitHealthy ? 1.3 : 0.9,
+      });
+    });
+
+    const fGeom = floodPos.length > 0 ? new THREE.BufferGeometry() : null;
+    if (fGeom) fGeom.setAttribute("position", new THREE.Float32BufferAttribute(floodPos, 3));
+    const lGeom = legitPos.length > 0 ? new THREE.BufferGeometry() : null;
+    if (lGeom) lGeom.setAttribute("position", new THREE.Float32BufferAttribute(legitPos, 3));
+
+    return { floodArcGeom: fGeom, legitPulseGeom: lGeom, onionParticles: particles };
+  }, [onionPow, targetOnion, nodePositionsById, lightweight]);
+
+  useEffect(() => {
+    return () => {
+      floodArcGeom?.dispose();
+      legitPulseGeom?.dispose();
+    };
+  }, [floodArcGeom, legitPulseGeom]);
+
+  if (!onionPow || !targetOnion) return null;
+
+  const legitHealthy =
+    !onionPow.flood_active || onionPow.pow_enabled || onionPow.legit_survival_pct >= 65;
+
+  return (
+    <group>
+      {/* Red Intro-Point Flood Arcs */}
+      {floodArcGeom && (
+        <lineSegments geometry={floodArcGeom}>
+          <lineBasicMaterial
+            color="#EF4444"
+            transparent
+            opacity={onionPow.pow_enabled ? 0.52 : 0.92}
+          />
+        </lineSegments>
+      )}
+
+      {/* Legitimate Client Pulse Arcs */}
+      {legitPulseGeom && (
+        <lineSegments geometry={legitPulseGeom}>
+          <lineBasicMaterial
+            color={onionPow.pow_enabled ? "#34D399" : legitHealthy ? "#22D3EE" : "#F59E0B"}
+            transparent
+            opacity={legitHealthy ? 0.94 : 0.55}
+          />
+        </lineSegments>
+      )}
+
+      {/* Flood Shockwave around .onion Node when under flood */}
+      {onionPow.flood_active && (
+        <PulsingImpactRing
+          position={targetOnion.pos}
+          color={onionPow.pow_enabled ? "#FB7185" : "#EF4444"}
+          maxScale={onionPow.pow_enabled ? 2.1 : 3.5}
+          speed={onionPow.pow_enabled ? 1.7 : 3.2}
+        />
+      )}
+
+      {/* Equi-X PoW Cryptographic Priority-Queue Shield around .onion Node */}
+      {onionPow.pow_enabled && (
+        <group>
+          <EquiXPowShieldDome position={targetOnion.pos} effort={onionPow.suggested_effort} />
+          <PulsingImpactRing position={targetOnion.pos} color="#34D399" maxScale={2.6} speed={1.9} />
+        </group>
+      )}
+
+      {/* Proposal 305 Intro-Point DoS Token-Bucket Rings around Introduction Point Relays */}
+      {onionPow.intro_dos_enabled &&
+        onionPow.intro_point_node_ids.map((nid) => {
+          const intro = nodePositionsById[nid];
+          if (!intro) return null;
+          return (
+            <PulsingImpactRing
+              key={`intro-dos-${nid}`}
+              position={intro.pos}
+              color="#F59E0B"
+              maxScale={2.2}
+              speed={1.8}
+            />
+          );
+        })}
+
+      {/* Live Red Flood Particles vs. Emerald/Cyan Legitimate Client Pulses */}
+      <ColoredParticleStream arcs={onionParticles} lightweight={lightweight} />
     </group>
   );
 }

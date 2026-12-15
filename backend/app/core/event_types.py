@@ -307,6 +307,9 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "geo.correlation_risk_alert": (EventCategory.ATTACK, GenericDomainPayload),
     "geo.rpki_defense_updated": (EventCategory.DEFENCE, GenericDomainPayload),
     "geo.circuit_evacuated": (EventCategory.TOR, GenericDomainPayload),
+    # Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense
+    "geo.onion_flood_updated": (EventCategory.ATTACK, GenericDomainPayload),
+    "geo.onion_pow_updated": (EventCategory.DEFENCE, GenericDomainPayload),
 }
 
 
