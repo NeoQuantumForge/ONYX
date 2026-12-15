@@ -1,3 +1,4 @@
+export { BgpRaptorControls, type BgpRaptorControlsProps } from "./BgpRaptorControls";
 export {
   GlobeGeoSidebar,
   NodeGeoControls,
@@ -6,6 +7,7 @@ export {
   type NodeGeoControlsProps,
 } from "./GlobeGeoSidebar";
 export { LiveCommandDock, type LiveCommandDockProps } from "./LiveCommandDock";
+export { MiniGlobeOverlay, SplitGlobePane } from "./MiniGlobeOverlay";
 export {
   MultiCountryBuilderPanel,
   type MultiCountryBuilderPanelProps,

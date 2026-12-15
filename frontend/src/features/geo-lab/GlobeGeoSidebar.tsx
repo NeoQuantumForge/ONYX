@@ -20,6 +20,7 @@ import type {
   GeoNodeMetaModel,
   JurisdictionRiskModel,
   OrbitalShell,
+  RpkiCounterRaptorStateModel,
   SatelliteModel,
   SatelliteShellSummary,
   SubmarineCableModel,
@@ -41,6 +42,7 @@ export interface GlobeGeoSidebarProps {
   linkPhysics: Record<string, GeoLinkPhysicsModel>;
   jurisdictionRisks: JurisdictionRiskModel[];
   conflux: ConfluxStateModel;
+  rpkiDefense?: RpkiCounterRaptorStateModel;
   mutating: boolean;
   onToggleCable: (cableId: string, nextStatus: "operational" | "severed") => void;
   onFocusCoords: (lat: number, lon: number) => void;
@@ -74,6 +76,7 @@ export function GlobeGeoSidebar({
   linkPhysics,
   jurisdictionRisks,
   conflux,
+  rpkiDefense,
   mutating,
   onToggleCable,
   onFocusCoords,
@@ -479,6 +482,40 @@ export function GlobeGeoSidebar({
                 </button>
               )}
             </div>
+
+            {/* Counter-RAPTOR Guard Resilience & RPKI ROA Summary */}
+            {rpkiDefense && rpkiDefense.guard_weights.length > 0 && (
+              <div
+                data-testid="sidebar-counter-raptor-weights"
+                className="space-y-1.5 rounded border border-emerald-700/50 bg-emerald-950/15 p-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase text-emerald-300">
+                    Counter-RAPTOR Guard Resilience
+                  </span>
+                  <span className="rounded border border-emerald-700/70 px-1 py-0.2 text-[8px] font-bold uppercase text-emerald-200">
+                    {rpkiDefense.enabled ? "ROV ON" : "ROV OFF"}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {rpkiDefense.guard_weights.map((gw) => (
+                    <button
+                      key={gw.node_id}
+                      type="button"
+                      onClick={() => onSelectNode(gw.node_id)}
+                      className="flex w-full items-center justify-between rounded border border-slate-800 bg-onyx-bg/80 px-2 py-1 text-left text-[9px] hover:border-emerald-500/60"
+                    >
+                      <span className="truncate font-semibold text-slate-200">
+                        {gw.node_name} ({gw.country_code} · {gw.as_number})
+                      </span>
+                      <span className="shrink-0 font-mono text-emerald-300">
+                        {gw.resilience_score}/100 ({Math.round(gw.selection_weight * 100)}%)
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* AS & Jurisdiction Correlation Risk Warnings */}
             <div className="space-y-1.5">

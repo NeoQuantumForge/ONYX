@@ -3,9 +3,11 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type {
   ActiveGlobeCommandModel,
+  BgpHijackStateModel,
   ConfluxStateModel,
   GeoLinkPhysicsModel,
   OrbitalShell,
+  RpkiCounterRaptorStateModel,
   SatelliteModel,
   SubmarineCableModel,
 } from "../types/api";
@@ -789,6 +791,321 @@ export function AttackDefenceVfxLayer({
           return null;
         })
       )}
+    </group>
+  );
+}
+
+function RpkiShieldDome({ position }: { position: [number, number, number] }) {
+  const ref = useRef<THREE.Mesh | null>(null);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    ref.current.rotation.y = -clock.getElapsedTime() * 0.65;
+    ref.current.rotation.z = clock.getElapsedTime() * 0.3;
+  });
+  return (
+    <group position={position}>
+      <mesh ref={ref}>
+        <icosahedronGeometry args={[0.13, 1]} />
+        <meshBasicMaterial color="#34D399" wireframe transparent opacity={0.85} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[0.118, 14, 10]} />
+        <meshBasicMaterial color="#10B981" transparent opacity={0.18} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+export interface BgpRaptorRpkiLayerProps {
+  bgpHijack?: BgpHijackStateModel;
+  rpkiDefense?: RpkiCounterRaptorStateModel;
+  nodePositionsById: Record<string, { lat: number; lon: number; pos: [number, number, number] }>;
+  lightweight: boolean;
+}
+
+export function BgpRaptorRpkiLayer({
+  bgpHijack,
+  rpkiDefense,
+  nodePositionsById,
+  lightweight,
+}: BgpRaptorRpkiLayerProps) {
+  const roguePos = useMemo<[number, number, number] | null>(() => {
+    if (!bgpHijack || bgpHijack.status === "idle") return null;
+    return latLonToCartesian(bgpHijack.rogue_lat, bgpHijack.rogue_lon, NODE_SURFACE_RADIUS + 0.02);
+  }, [bgpHijack]);
+
+  const {
+    bentArcGeom,
+    raptorReturnGeom,
+    deflectedGeom,
+    evacuatedGeom,
+    bgpParticles,
+  } = useMemo(() => {
+    const bentPos: number[] = [];
+    const raptorPos: number[] = [];
+    const deflectedPos: number[] = [];
+    const evacPos: number[] = [];
+    const particles: ColoredParticleArc[] = [];
+    const segs = lightweight ? 14 : 24;
+
+    if (bgpHijack?.active && bgpHijack.target_node_id) {
+      const rLat = bgpHijack.rogue_lat;
+      const rLon = bgpHijack.rogue_lon;
+      const pathIds = bgpHijack.diverted_path_node_ids;
+      const targetId = bgpHijack.target_node_id;
+
+      // Visibly bend every hop incident to the hijacked Guard/Exit through the rogue AS coordinates
+      for (let i = 0; i < pathIds.length - 1; i += 1) {
+        const fromId = pathIds[i];
+        const toId = pathIds[i + 1];
+        const a = nodePositionsById[fromId];
+        const b = nodePositionsById[toId];
+        if (!a || !b) continue;
+
+        if (fromId === targetId || toId === targetId) {
+          const leg1 = sampleGreatCircleArcPoints(
+            a.lat,
+            a.lon,
+            rLat,
+            rLon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.16
+          );
+          const leg2 = sampleGreatCircleArcPoints(
+            rLat,
+            rLon,
+            b.lat,
+            b.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.16
+          );
+          const combined = [...leg1, ...leg2.slice(1)];
+          for (let k = 0; k < combined.length - 1; k += 1) {
+            bentPos.push(
+              combined[k][0],
+              combined[k][1],
+              combined[k][2],
+              combined[k + 1][0],
+              combined[k + 1][1],
+              combined[k + 1][2]
+            );
+          }
+          particles.push({
+            points: combined,
+            speed: 0.48,
+            particlesPerArc: lightweight ? 2 : 4,
+            colorHex: "#F43F5E",
+            size: 1.25,
+          });
+        }
+      }
+
+      // If Asymmetric AS Path (RAPTOR) is active, draw distinct reverse TCP ACK return path via Rogue AS
+      if (bgpHijack.asymmetric_raptor && pathIds.length >= 2) {
+        const firstNode = nodePositionsById[pathIds[0]];
+        const lastNode = nodePositionsById[pathIds[pathIds.length - 1]];
+        if (firstNode && lastNode) {
+          const ret1 = sampleGreatCircleArcPoints(
+            lastNode.lat,
+            lastNode.lon,
+            rLat,
+            rLon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.28
+          );
+          const ret2 = sampleGreatCircleArcPoints(
+            rLat,
+            rLon,
+            firstNode.lat,
+            firstNode.lon,
+            NODE_SURFACE_RADIUS,
+            segs,
+            0.28
+          );
+          const retCombined = [...ret1, ...ret2.slice(1)];
+          for (let k = 0; k < retCombined.length - 1; k += 2) {
+            raptorPos.push(
+              retCombined[k][0],
+              retCombined[k][1],
+              retCombined[k][2],
+              retCombined[k + 1][0],
+              retCombined[k + 1][1],
+              retCombined[k + 1][2]
+            );
+          }
+          particles.push({
+            points: retCombined,
+            speed: 0.54,
+            particlesPerArc: lightweight ? 2 : 4,
+            colorHex: "#F59E0B",
+            size: 1.2,
+          });
+        }
+      }
+    }
+
+    // Live Hijack Deflection wave (Rogue AS -> ROA Shielded Target Relay)
+    if (bgpHijack && bgpHijack.status === "deflected" && bgpHijack.target_node_id) {
+      const target = nodePositionsById[bgpHijack.target_node_id];
+      if (target) {
+        const pts = sampleGreatCircleArcPoints(
+          bgpHijack.rogue_lat,
+          bgpHijack.rogue_lon,
+          target.lat,
+          target.lon,
+          NODE_SURFACE_RADIUS,
+          segs,
+          0.2
+        );
+        // Stop the rejected BGP announcement at 75% (deflected by RPKI ROV shield)
+        const cutoff = Math.max(2, Math.floor(pts.length * 0.78));
+        for (let k = 0; k < cutoff - 1; k += 2) {
+          deflectedPos.push(
+            pts[k][0],
+            pts[k][1],
+            pts[k][2],
+            pts[k + 1][0],
+            pts[k + 1][1],
+            pts[k + 1][2]
+          );
+        }
+      }
+    }
+
+    // Automated Counter-RAPTOR ONYX Circuit Evacuation emerald path
+    const evac = rpkiDefense?.evacuated_circuit;
+    if (rpkiDefense?.enabled && evac && evac.evacuated_path_node_ids.length >= 2) {
+      const hops = evac.evacuated_path_node_ids;
+      for (let i = 0; i < hops.length - 1; i += 1) {
+        const a = nodePositionsById[hops[i]];
+        const b = nodePositionsById[hops[i + 1]];
+        if (!a || !b) continue;
+        const pts = sampleGreatCircleArcPoints(
+          a.lat,
+          a.lon,
+          b.lat,
+          b.lon,
+          NODE_SURFACE_RADIUS,
+          segs,
+          0.19
+        );
+        for (let k = 0; k < pts.length - 1; k += 1) {
+          evacPos.push(pts[k][0], pts[k][1], pts[k][2], pts[k + 1][0], pts[k + 1][1], pts[k + 1][2]);
+        }
+        particles.push({
+          points: pts,
+          speed: 0.46,
+          particlesPerArc: lightweight ? 2 : 3,
+          colorHex: "#34D399",
+          size: 1.18,
+        });
+      }
+    }
+
+    const toGeom = (arr: number[]) => {
+      if (arr.length === 0) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+      return g;
+    };
+
+    return {
+      bentArcGeom: toGeom(bentPos),
+      raptorReturnGeom: toGeom(raptorPos),
+      deflectedGeom: toGeom(deflectedPos),
+      evacuatedGeom: toGeom(evacPos),
+      bgpParticles: particles,
+    };
+  }, [bgpHijack, rpkiDefense, nodePositionsById, lightweight]);
+
+  useEffect(() => {
+    return () => {
+      bentArcGeom?.dispose();
+      raptorReturnGeom?.dispose();
+      deflectedGeom?.dispose();
+      evacuatedGeom?.dispose();
+    };
+  }, [bentArcGeom, raptorReturnGeom, deflectedGeom, evacuatedGeom]);
+
+  const roaShieldNodeIds = useMemo(() => {
+    if (!rpkiDefense?.enabled) return [] as string[];
+    const ids: string[] = [];
+    if (bgpHijack?.status === "deflected" && bgpHijack.target_node_id) {
+      ids.push(bgpHijack.target_node_id);
+    }
+    if (rpkiDefense.evacuated_circuit?.new_guard_id) {
+      ids.push(rpkiDefense.evacuated_circuit.new_guard_id);
+    }
+    return Array.from(new Set(ids));
+  }, [rpkiDefense, bgpHijack]);
+
+  return (
+    <group>
+      {/* Bent Crimson BGP Hijacked Circuit Arcs */}
+      {bentArcGeom && (
+        <lineSegments geometry={bentArcGeom}>
+          <lineBasicMaterial color="#F43F5E" transparent opacity={0.98} />
+        </lineSegments>
+      )}
+
+      {/* Asymmetric RAPTOR Return TCP ACK Interception Path (Dashed Amber) */}
+      {raptorReturnGeom && (
+        <lineSegments geometry={raptorReturnGeom}>
+          <lineBasicMaterial color="#F59E0B" transparent opacity={0.95} />
+        </lineSegments>
+      )}
+
+      {/* Deflected BGP Prefix Announcement (Terminated at ROA Shield) */}
+      {deflectedGeom && (
+        <lineSegments geometry={deflectedGeom}>
+          <lineBasicMaterial color="#FB7185" transparent opacity={0.75} />
+        </lineSegments>
+      )}
+
+      {/* Evacuated Counter-RAPTOR Emerald ONYX Circuit */}
+      {evacuatedGeom && (
+        <lineSegments geometry={evacuatedGeom}>
+          <lineBasicMaterial color="#34D399" transparent opacity={0.98} />
+        </lineSegments>
+      )}
+
+      {/* Rogue Hijacking AS Beacon & Shockwave Rings */}
+      {bgpHijack?.active && roguePos && (
+        <group>
+          <mesh position={roguePos}>
+            <octahedronGeometry args={[0.075, 0]} />
+            <meshStandardMaterial
+              color="#F43F5E"
+              emissive="#E11D48"
+              emissiveIntensity={0.9}
+              roughness={0.25}
+              metalness={0.3}
+            />
+          </mesh>
+          <PulsingImpactRing position={roguePos} color="#F43F5E" maxScale={3.4} speed={2.5} />
+          {bgpHijack.asymmetric_raptor && (
+            <PulsingImpactRing position={roguePos} color="#F59E0B" maxScale={2.6} speed={1.7} />
+          )}
+        </group>
+      )}
+
+      {/* RPKI / ROV Deflection & Counter-RAPTOR Evacuation Shields */}
+      {roaShieldNodeIds.map((nid) => {
+        const target = nodePositionsById[nid];
+        if (!target) return null;
+        return (
+          <group key={`rpki-shield-${nid}`}>
+            <RpkiShieldDome position={target.pos} />
+            <PulsingImpactRing position={target.pos} color="#34D399" maxScale={2.4} speed={1.6} />
+          </group>
+        );
+      })}
+
+      {/* Animated BGP Hijack / RAPTOR ACK / Evacuated Circuit Packet Particles */}
+      <ColoredParticleStream arcs={bgpParticles} lightweight={lightweight} />
     </group>
   );
 }

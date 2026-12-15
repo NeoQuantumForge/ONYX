@@ -301,6 +301,12 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     "geo.censorship_updated": (EventCategory.EMULATION, GenericDomainPayload),
     "geo.conflux_updated": (EventCategory.TOR, GenericDomainPayload),
     "geo.command_visual": (EventCategory.ATTACK, GenericDomainPayload),
+    # Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI / Counter-RAPTOR
+    "geo.bgp_hijack_updated": (EventCategory.ATTACK, GenericDomainPayload),
+    "geo.bgp_hijack_deflected": (EventCategory.DEFENCE, GenericDomainPayload),
+    "geo.correlation_risk_alert": (EventCategory.ATTACK, GenericDomainPayload),
+    "geo.rpki_defense_updated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "geo.circuit_evacuated": (EventCategory.TOR, GenericDomainPayload),
 }
 
 

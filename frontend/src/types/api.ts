@@ -273,6 +273,11 @@ export type GeoCensorshipBypassRequest = Schema["GeoCensorshipBypassRequest"];
 export type GeoConfluxEnableRequest = Schema["GeoConfluxEnableRequest"];
 export type GeoCommandRequest = Schema["GeoCommandRequest"];
 export type GeoCommandClearRequest = Schema["GeoCommandClearRequest"];
+// Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI/Counter-RAPTOR
+export type GeoBgpHijackRequest = Schema["GeoBgpHijackRequest"];
+export type GeoAsymmetricRaptorRequest = Schema["GeoAsymmetricRaptorRequest"];
+export type GeoBgpClearRequest = Schema["GeoBgpClearRequest"];
+export type GeoRpkiToggleRequest = Schema["GeoRpkiToggleRequest"];
 
 export type GlobeThemeId =
   | "obsidian-monochrome"
@@ -406,7 +411,7 @@ export interface GeoLinkPhysicsModel {
 
 export interface JurisdictionRiskModel {
   id: string;
-  source_kind: "live_circuit" | "topology_pair";
+  source_kind: "live_circuit" | "topology_pair" | "bgp_hijack";
   circuit_id: string | null;
   guard_node_id: string;
   guard_name: string;
@@ -453,6 +458,116 @@ export interface ActiveGlobeCommandModel {
   backend_record_id: string | null;
   summary: string;
   started_at: string;
+}
+
+export type BgpHijackStatus = "idle" | "hijacked" | "deflected" | "evacuated";
+export type BgpTargetRole = "guard" | "exit";
+
+export interface BgpCorrelationRiskAlertModel {
+  severity: "critical" | "high";
+  title: string;
+  detail: string;
+  rogue_as: string;
+  rogue_country: string;
+  target_node_id: string;
+  target_node_name: string;
+  asymmetric_raptor: boolean;
+  observed_directions: string[];
+  detour_added_rtt_ms: number;
+}
+
+export interface BgpHijackStateModel {
+  active: boolean;
+  status: BgpHijackStatus;
+  hijack_id: string;
+  topology_id: string | null;
+  rogue_as: string;
+  rogue_org: string;
+  rogue_country: string;
+  rogue_country_name: string;
+  rogue_lat: number;
+  rogue_lon: number;
+  target_role: BgpTargetRole;
+  target_node_id: string | null;
+  target_node_name: string | null;
+  target_as: string | null;
+  target_country: string | null;
+  legitimate_prefix: string;
+  announced_prefix: string;
+  asymmetric_raptor: boolean;
+  detour_added_rtt_ms: number;
+  affected_link_ids: string[];
+  diverted_path_node_ids: string[];
+  asymmetric_return_node_ids: string[];
+  correlation_risk_alert: BgpCorrelationRiskAlertModel | null;
+  enforced_namespaces: string[];
+  mode: "real" | "simulated";
+  rov_verdict: string | null;
+  rov_reason: string | null;
+  updated_at: string;
+}
+
+export interface RoaEntryModel {
+  node_id: string;
+  node_name: string;
+  node_kind: string;
+  origin_as: string;
+  country_code: string;
+  prefix: string;
+  max_length: number;
+  roa_protected: boolean;
+}
+
+export interface CounterRaptorGuardWeightModel {
+  node_id: string;
+  node_name: string;
+  as_number: string;
+  country_code: string;
+  jurisdiction_bloc: JurisdictionBloc;
+  roa_protected: boolean;
+  resilience_score: number;
+  selection_weight: number;
+  hijack_targeted: boolean;
+}
+
+export interface DeflectedBgpAnnouncementModel {
+  timestamp: string;
+  rogue_as: string;
+  rogue_country: string;
+  rogue_org: string;
+  announced_prefix: string;
+  target_node_id: string | null;
+  target_node_name: string | null;
+  expected_origin_as: string;
+  max_length: number;
+  verdict: string;
+  reason: string;
+}
+
+export interface EvacuatedCircuitModel {
+  previous_guard_id: string | null;
+  previous_guard_name: string | null;
+  new_guard_id: string;
+  new_guard_name: string;
+  new_guard_as: string;
+  new_guard_country: string;
+  new_guard_resilience_score: number;
+  evacuated_path_node_ids: string[];
+  circuit_id: string | null;
+  evacuation_time_ms: number;
+  mode: "real" | "simulated";
+  evacuated_at: string;
+}
+
+export interface RpkiCounterRaptorStateModel {
+  enabled: boolean;
+  rpki_rov_enabled: boolean;
+  counter_raptor_enabled: boolean;
+  roa_entries: RoaEntryModel[];
+  guard_weights: CounterRaptorGuardWeightModel[];
+  deflected_announcements: DeflectedBgpAnnouncementModel[];
+  evacuated_circuit: EvacuatedCircuitModel | null;
+  updated_at: string;
 }
 
 export type SectionId =

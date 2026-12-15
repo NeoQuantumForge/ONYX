@@ -36,6 +36,9 @@ export interface PanicFeedback {
   at: string;
 }
 
+export type MiniGlobeDock = "bottom-right" | "bottom-left" | "top-right" | "floating";
+export type MiniGlobeSize = "compact" | "expanded";
+
 export interface UiStoreState {
   activeSection: SectionId;
   wsStatus: WsConnectionState;
@@ -48,6 +51,12 @@ export interface UiStoreState {
   selectedInspection: InspectorTarget | null;
   selectedNodeId: string | null;
   panicFeedback: PanicFeedback | null;
+  // Phase 15: Persistent PiP Mini-Globe & Split-View Mode
+  miniGlobeOpen: boolean;
+  globeSplitView: boolean;
+  miniGlobeDock: MiniGlobeDock;
+  miniGlobePosition: { x: number; y: number } | null;
+  miniGlobeSize: MiniGlobeSize;
 
   setActiveSection: (section: SectionId) => void;
   setWsStatus: (status: WsConnectionState, reconnectAttempt?: number) => void;
@@ -58,6 +67,13 @@ export interface UiStoreState {
   selectInspection: (target: InspectorTarget | null, openPanel?: boolean) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
   setPanicFeedback: (feedback: PanicFeedback | null) => void;
+  setMiniGlobeOpen: (open: boolean) => void;
+  toggleMiniGlobe: () => void;
+  setGlobeSplitView: (open: boolean) => void;
+  toggleGlobeSplitView: () => void;
+  setMiniGlobeDock: (dock: MiniGlobeDock) => void;
+  setMiniGlobePosition: (pos: { x: number; y: number } | null) => void;
+  setMiniGlobeSize: (size: MiniGlobeSize) => void;
   reset: () => void;
 }
 
@@ -73,10 +89,19 @@ export const useUiStore = create<UiStoreState>((set) => ({
   selectedInspection: null,
   selectedNodeId: null,
   panicFeedback: null,
+  miniGlobeOpen: false,
+  globeSplitView: false,
+  miniGlobeDock: "bottom-right",
+  miniGlobePosition: null,
+  miniGlobeSize: "compact",
 
   setActiveSection: (section) => {
     writeSectionHash(section);
-    set({ activeSection: section });
+    set((state) => ({
+      activeSection: section,
+      // Keep Split-View off when explicitly navigating to Full Globe Mode
+      globeSplitView: section === "globe-mode" ? false : state.globeSplitView,
+    }));
   },
 
   setWsStatus: (status, reconnectAttempt) =>
@@ -123,6 +148,50 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   setPanicFeedback: (feedback) => set({ panicFeedback: feedback }),
 
+  setMiniGlobeOpen: (open) =>
+    set((state) => ({
+      miniGlobeOpen: open,
+      globeSplitView: open ? false : state.globeSplitView,
+    })),
+
+  toggleMiniGlobe: () =>
+    set((state) => {
+      const next = !state.miniGlobeOpen;
+      return {
+        miniGlobeOpen: next,
+        globeSplitView: next ? false : state.globeSplitView,
+      };
+    }),
+
+  setGlobeSplitView: (open) =>
+    set((state) => ({
+      globeSplitView: open,
+      miniGlobeOpen: open ? false : state.miniGlobeOpen,
+    })),
+
+  toggleGlobeSplitView: () =>
+    set((state) => {
+      const next = !state.globeSplitView;
+      return {
+        globeSplitView: next,
+        miniGlobeOpen: next ? false : state.miniGlobeOpen,
+      };
+    }),
+
+  setMiniGlobeDock: (dock) =>
+    set({
+      miniGlobeDock: dock,
+      miniGlobePosition: dock === "floating" ? { x: 24, y: 80 } : null,
+    }),
+
+  setMiniGlobePosition: (pos) =>
+    set({
+      miniGlobePosition: pos,
+      miniGlobeDock: pos ? "floating" : "bottom-right",
+    }),
+
+  setMiniGlobeSize: (size) => set({ miniGlobeSize: size }),
+
   reset: () =>
     set({
       activeSection: "overview",
@@ -136,5 +205,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
       selectedInspection: null,
       selectedNodeId: null,
       panicFeedback: null,
+      miniGlobeOpen: false,
+      globeSplitView: false,
+      miniGlobeDock: "bottom-right",
+      miniGlobePosition: null,
+      miniGlobeSize: "compact",
     }),
 }));

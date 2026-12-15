@@ -22,6 +22,7 @@ import type {
 } from "../stores/runtimeStore";
 import type {
   ActiveGlobeCommandModel,
+  BgpHijackStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
   GeoLinkPhysicsModel,
@@ -30,6 +31,7 @@ import type {
   LinkModel,
   NodeModel,
   OrbitalShell,
+  RpkiCounterRaptorStateModel,
   SatelliteModel,
   SatelliteShellSummary,
   SubmarineCableModel,
@@ -116,6 +118,10 @@ export interface GlobeViewportProps {
   linkPhysics?: Record<string, GeoLinkPhysicsModel>;
   conflux?: ConfluxStateModel;
   activeCommands?: ActiveGlobeCommandModel[];
+  bgpHijack?: BgpHijackStateModel;
+  rpkiDefense?: RpkiCounterRaptorStateModel;
+  compactHud?: boolean;
+  minHeightClass?: string;
   externalCameraFocus?: { lat: number; lon: number; label?: string; nonce: number } | null;
   mutatingGeo?: boolean;
   onToggleCable?: (cableId: string, nextStatus: "operational" | "severed") => void;
@@ -159,6 +165,10 @@ export function GlobeViewport({
   linkPhysics = {},
   conflux = { enabled: false },
   activeCommands = [],
+  bgpHijack,
+  rpkiDefense,
+  compactHud = false,
+  minHeightClass = "min-h-[500px]",
   externalCameraFocus = null,
   mutatingGeo = false,
   onToggleCable,
@@ -266,9 +276,9 @@ export function GlobeViewport({
 
   return (
     <div
-      data-testid="globe-viewport"
+      data-testid={compactHud ? "mini-globe-viewport" : "globe-viewport"}
       data-globe-theme={themeId}
-      className="relative h-full min-h-[500px] w-full overflow-hidden rounded-lg border border-onyx-border"
+      className={`relative h-full ${minHeightClass} w-full overflow-hidden rounded-lg border border-onyx-border`}
       style={{ backgroundColor: theme.voidBg }}
     >
       {/* 3D WebGL Canvas (React Three Fiber) */}
@@ -309,6 +319,8 @@ export function GlobeViewport({
               linkPhysics={linkPhysics}
               conflux={conflux}
               activeCommands={activeCommands}
+              bgpHijack={bgpHijack}
+              rpkiDefense={rpkiDefense}
               cameraCommand={effectiveCameraCommand}
               onSelectNode={onSelectNode}
               onRepositionNode={onRepositionNode}
@@ -342,7 +354,7 @@ export function GlobeViewport({
       {/* Top HUD Bar */}
       <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col items-start gap-1.5">
-          {hasIllustrative && (
+          {!compactHud && hasIllustrative && (
             <div
               data-testid="illustrative-geo-watermark"
               title="One or more visible lab nodes use illustrative coordinates rather than real geographic locations."
@@ -353,18 +365,20 @@ export function GlobeViewport({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-1.5">
-            {topologyName && (
+            {!compactHud && topologyName && (
               <span className="rounded border border-onyx-border bg-onyx-panel/85 px-2 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur-sm">
                 {topologyName} {topologyVersion !== null ? `(v${topologyVersion})` : ""}
               </span>
             )}
-            <span
-              data-testid="globe-active-theme-badge"
-              className="rounded border border-slate-700 bg-onyx-panel/90 px-2 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur-sm"
-            >
-              {theme.label}
-            </span>
-            {lightweightMode && (
+            {!compactHud && (
+              <span
+                data-testid="globe-active-theme-badge"
+                className="rounded border border-slate-700 bg-onyx-panel/90 px-2 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur-sm"
+              >
+                {theme.label}
+              </span>
+            )}
+            {!compactHud && lightweightMode && (
               <span
                 data-testid="globe-lightweight-badge"
                 className="rounded border border-cyan-700/60 bg-cyan-950/75 px-2 py-0.5 font-mono text-[10px] text-cyan-200 backdrop-blur-sm"
@@ -380,6 +394,40 @@ export function GlobeViewport({
                 CONFLUX 2× (+{conflux.gain_pct ?? 0}%)
               </span>
             )}
+            {bgpHijack?.active && (
+              <span
+                data-testid="globe-bgp-hijack-badge"
+                className="rounded border border-rose-500 bg-rose-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-100 backdrop-blur-sm"
+              >
+                BGP HIJACK: {bgpHijack.rogue_as} ({bgpHijack.announced_prefix})
+                {bgpHijack.asymmetric_raptor ? " · RAPTOR ACK" : ""}
+              </span>
+            )}
+            {bgpHijack?.status === "deflected" && (
+              <span
+                data-testid="globe-rpki-deflected-badge"
+                className="rounded border border-emerald-400 bg-emerald-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-100 backdrop-blur-sm"
+              >
+                RPKI ROV DEFLECTED: {bgpHijack.rogue_as}
+              </span>
+            )}
+            {bgpHijack?.status === "evacuated" && rpkiDefense?.evacuated_circuit && (
+              <span
+                data-testid="globe-rpki-evacuated-badge"
+                className="rounded border border-emerald-400 bg-emerald-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-100 backdrop-blur-sm"
+              >
+                EVACUATED → {rpkiDefense.evacuated_circuit.new_guard_name} (
+                {rpkiDefense.evacuated_circuit.new_guard_as})
+              </span>
+            )}
+            {rpkiDefense?.enabled && (
+              <span
+                data-testid="globe-rpki-active-badge"
+                className="rounded border border-emerald-500/70 bg-emerald-950/80 px-2 py-0.5 font-mono text-[10px] text-emerald-200 backdrop-blur-sm"
+              >
+                RPKI/ROV + COUNTER-RAPTOR ON
+              </span>
+            )}
             {activeCommands.length > 0 && (
               <span
                 data-testid="globe-active-commands-badge"
@@ -388,7 +436,7 @@ export function GlobeViewport({
                 LIVE VFX: {activeCommands.length}
               </span>
             )}
-            {repositionMode && selectedNodeId && (
+            {!compactHud && repositionMode && selectedNodeId && (
               <span
                 data-testid="globe-reposition-banner"
                 className="rounded border border-emerald-500/80 bg-emerald-950/85 px-2 py-0.5 font-mono text-[10px] text-emerald-200 backdrop-blur-sm"
@@ -397,9 +445,25 @@ export function GlobeViewport({
               </span>
             )}
           </div>
+          {/* Live End-to-End Correlation Risk Alert Banner on BGP / RAPTOR Hijack */}
+          {bgpHijack?.active && bgpHijack.correlation_risk_alert && (
+            <div
+              role="alert"
+              data-testid={compactHud ? "mini-globe-correlation-alert" : "globe-correlation-alert"}
+              className="pointer-events-auto max-w-md rounded border border-rose-500/90 bg-rose-950/90 px-2.5 py-1.5 font-mono text-[10px] text-rose-100 shadow-lg backdrop-blur-sm"
+            >
+              <div className="font-bold uppercase tracking-wider text-rose-300">
+                ⚠ {bgpHijack.correlation_risk_alert.title}
+              </div>
+              <div className="mt-0.5 text-[9px] text-rose-100/90">
+                {bgpHijack.correlation_risk_alert.detail} (+{bgpHijack.detour_added_rtt_ms} ms)
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Controls: Theme Switcher + Layer Toggles + Orbital Shell Quick Toggles */}
+        {!compactHud && (
         <div className="pointer-events-auto flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap items-center justify-end gap-1">
             {onThemeChange && (
@@ -591,6 +655,7 @@ export function GlobeViewport({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Live Telemetry & Onion-Peel Popover (when user clicks any arc, cable, or satellite) */}
@@ -652,6 +717,7 @@ export function GlobeViewport({
       </div>
 
       {/* Bottom-Right Collapsible Visual Legend */}
+      {!compactHud && (
       <div className="absolute bottom-3 right-3 flex flex-col items-end gap-1.5">
         {legendOpen && (
           <div className="w-80 rounded-lg border border-onyx-border bg-onyx-panel/95 p-3 font-mono text-[10px] text-slate-300 shadow-xl backdrop-blur-md">
@@ -671,6 +737,9 @@ export function GlobeViewport({
               <span className="text-emerald-300">━ Green: WebTunnel Bypass</span>
               <span className="text-fuchsia-300">═ Dual Arc: Conflux 2×</span>
               <span className="text-amber-300">✦ Orbit: LEO/MEO/GEO Sat</span>
+              <span className="text-rose-400">⤹ Crimson: BGP Hijack</span>
+              <span className="text-amber-400">⤸ Amber: RAPTOR ACK</span>
+              <span className="text-emerald-300">⬡ Shield: RPKI / Evac</span>
             </div>
             <div className="mt-2 border-t border-slate-800 pt-1.5">
               <div className="mb-1 text-[9px] uppercase text-slate-400">Shared Runtime Status</div>
@@ -702,6 +771,7 @@ export function GlobeViewport({
           Legend
         </button>
       </div>
+      )}
     </div>
   );
 }

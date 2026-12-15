@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.permissions import require_operator
+from app.geo.bgp import BgpTargetRole
 from app.geo.cables import CableStatus, export_submarine_cables_geojson
 from app.geo.countries import COUNTRIES_CATALOGUE
 from app.geo.physics import TransportPreference
@@ -88,6 +89,29 @@ class GeoCommandClearRequest(_StrictReq):
     command_id: GlobeCommandId | None = None
 
 
+class GeoBgpHijackRequest(_StrictReq):
+    rogue_country_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+    rogue_as: str | None = Field(default=None, pattern=r"^AS[0-9]{1,10}$")
+    target_role: BgpTargetRole = "guard"
+    target_node_id: str | None = None
+    asymmetric_raptor: bool | None = None
+    topology_id: str | None = None
+
+
+class GeoAsymmetricRaptorRequest(_StrictReq):
+    enabled: bool
+    topology_id: str | None = None
+
+
+class GeoBgpClearRequest(_StrictReq):
+    topology_id: str | None = None
+
+
+class GeoRpkiToggleRequest(_StrictReq):
+    enabled: bool
+    topology_id: str | None = None
+
+
 class GeoCountryItem(BaseModel):
     code: str
     iso3: str
@@ -121,6 +145,8 @@ class GeoStateResponse(BaseModel):
     conflux: dict[str, Any]
     active_commands: list[dict[str, Any]]
     recent_failovers: list[dict[str, Any]]
+    bgp_hijack: dict[str, Any]
+    rpki_defense: dict[str, Any]
     as_of_seq: int
 
 
@@ -372,6 +398,67 @@ async def clear_globe_command(
     req = body or GeoCommandClearRequest()
     res = await _geo_service(request).clear_globe_command(
         command_id=req.command_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/bgp/hijack", response_model=GeoActionResponse)
+async def trigger_bgp_hijack(
+    request: Request,
+    body: GeoBgpHijackRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoBgpHijackRequest()
+    res = await _geo_service(request).trigger_bgp_hijack(
+        rogue_country_code=req.rogue_country_code,
+        rogue_as=req.rogue_as,
+        target_role=req.target_role,
+        target_node_id=req.target_node_id,
+        asymmetric_raptor=req.asymmetric_raptor,
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/bgp/raptor", response_model=GeoActionResponse)
+async def toggle_asymmetric_raptor(
+    body: GeoAsymmetricRaptorRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_asymmetric_raptor(
+        enabled=body.enabled,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/bgp/clear", response_model=GeoActionResponse)
+async def clear_bgp_hijack(
+    request: Request,
+    body: GeoBgpClearRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoBgpClearRequest()
+    res = await _geo_service(request).clear_bgp_hijack(
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/rpki/toggle", response_model=GeoActionResponse)
+async def toggle_rpki_counter_raptor(
+    body: GeoRpkiToggleRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_rpki_counter_raptor(
+        enabled=body.enabled,
+        topology_id=body.topology_id,
         actor=actor,
     )
     return GeoActionResponse(**res)

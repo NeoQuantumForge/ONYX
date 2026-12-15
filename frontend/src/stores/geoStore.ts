@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { onyxApi } from "../services/api";
 import type {
   ActiveGlobeCommandModel,
+  BgpHijackStateModel,
+  BgpTargetRole,
   BypassMethod,
   CensorshipMode,
   ConfluxStateModel,
@@ -16,6 +18,7 @@ import type {
   GlobeThemeId,
   JurisdictionRiskModel,
   OrbitalShell,
+  RpkiCounterRaptorStateModel,
   SatelliteModel,
   SatelliteShellSummary,
   SubmarineCableModel,
@@ -54,6 +57,10 @@ export interface GeoStoreState {
   conflux: ConfluxStateModel;
   activeCommands: ActiveGlobeCommandModel[];
   recentFailovers: Record<string, unknown>[];
+  bgpHijack: BgpHijackStateModel;
+  rpkiDefense: RpkiCounterRaptorStateModel;
+  selectedRogueCountry: string;
+  selectedBgpTargetRole: BgpTargetRole;
   lastCameraFocus: CameraFocusEvent | null;
   lastSeq: number;
 
@@ -62,6 +69,8 @@ export interface GeoStoreState {
   setShowSatellites: (v: boolean) => void;
   setShowJurisdictionOverlay: (v: boolean) => void;
   setShowConfluxOverlay: (v: boolean) => void;
+  setSelectedRogueCountry: (cc: string) => void;
+  setSelectedBgpTargetRole: (role: BgpTargetRole) => void;
   focusCamera: (lat: number, lon: number, label?: string) => void;
   clearError: () => void;
 
@@ -112,6 +121,17 @@ export interface GeoStoreState {
     targetNodeId?: string | null
   ) => Promise<void>;
   clearCommand: (commandId?: GlobeCommandId | null) => Promise<void>;
+  triggerBgpHijack: (opts?: {
+    rogueCountryCode?: string;
+    rogueAs?: string;
+    targetRole?: BgpTargetRole;
+    targetNodeId?: string | null;
+    asymmetricRaptor?: boolean;
+    topologyId?: string | null;
+  }) => Promise<void>;
+  setAsymmetricRaptor: (enabled: boolean, topologyId?: string | null) => Promise<void>;
+  clearBgpHijack: (topologyId?: string | null) => Promise<void>;
+  setRpkiCounterRaptor: (enabled: boolean, topologyId?: string | null) => Promise<void>;
   resetAll: () => Promise<void>;
   applyGeoEvent: (event: EventEnvelope) => void;
 }
@@ -120,6 +140,48 @@ const DEFAULT_SHELLS: Record<OrbitalShell, SatelliteShellSummary> = {
   LEO: { shell: "LEO", total: 6, operational: 6, status: "operational" },
   MEO: { shell: "MEO", total: 4, operational: 4, status: "operational" },
   GEO: { shell: "GEO", total: 3, operational: 3, status: "operational" },
+};
+
+export const DEFAULT_BGP_HIJACK: BgpHijackStateModel = {
+  active: false,
+  status: "idle",
+  hijack_id: "bgp-hijack-1",
+  topology_id: null,
+  rogue_as: "AS12389",
+  rogue_org: "Rostelecom",
+  rogue_country: "RU",
+  rogue_country_name: "Russia",
+  rogue_lat: 55.7558,
+  rogue_lon: 37.6173,
+  target_role: "guard",
+  target_node_id: null,
+  target_node_name: null,
+  target_as: null,
+  target_country: null,
+  legitimate_prefix: "10.66.0.0/24",
+  announced_prefix: "10.66.0.0/25",
+  asymmetric_raptor: false,
+  detour_added_rtt_ms: 0,
+  affected_link_ids: [],
+  diverted_path_node_ids: [],
+  asymmetric_return_node_ids: [],
+  correlation_risk_alert: null,
+  enforced_namespaces: [],
+  mode: "simulated",
+  rov_verdict: null,
+  rov_reason: null,
+  updated_at: "",
+};
+
+export const DEFAULT_RPKI_DEFENSE: RpkiCounterRaptorStateModel = {
+  enabled: false,
+  rpki_rov_enabled: false,
+  counter_raptor_enabled: false,
+  roa_entries: [],
+  guard_weights: [],
+  deflected_announcements: [],
+  evacuated_circuit: null,
+  updated_at: "",
 };
 
 let cameraFocusNonce = 0;
@@ -149,6 +211,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   conflux: { enabled: false },
   activeCommands: [],
   recentFailovers: [],
+  bgpHijack: DEFAULT_BGP_HIJACK,
+  rpkiDefense: DEFAULT_RPKI_DEFENSE,
+  selectedRogueCountry: "RU",
+  selectedBgpTargetRole: "guard",
   lastCameraFocus: null,
   lastSeq: 0,
 
@@ -157,6 +223,8 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setShowSatellites: (showSatellites) => set({ showSatellites }),
   setShowJurisdictionOverlay: (showJurisdictionOverlay) => set({ showJurisdictionOverlay }),
   setShowConfluxOverlay: (showConfluxOverlay) => set({ showConfluxOverlay }),
+  setSelectedRogueCountry: (selectedRogueCountry) => set({ selectedRogueCountry }),
+  setSelectedBgpTargetRole: (selectedBgpTargetRole) => set({ selectedBgpTargetRole }),
   focusCamera: (lat, lon, label) => {
     cameraFocusNonce += 1;
     set({ lastCameraFocus: { lat, lon, label, nonce: cameraFocusNonce } });
@@ -184,6 +252,11 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       conflux: (res.conflux ?? { enabled: false }) as unknown as ConfluxStateModel,
       activeCommands: (res.active_commands ?? []) as unknown as ActiveGlobeCommandModel[],
       recentFailovers: (res.recent_failovers ?? []) as Record<string, unknown>[],
+      bgpHijack:
+        (res.bgp_hijack as unknown as BgpHijackStateModel | undefined) ?? DEFAULT_BGP_HIJACK,
+      rpkiDefense:
+        (res.rpki_defense as unknown as RpkiCounterRaptorStateModel | undefined) ??
+        DEFAULT_RPKI_DEFENSE,
       lastSeq: Math.max(get().lastSeq, res.as_of_seq ?? 0),
     });
   },
@@ -417,6 +490,84 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       await get().loadGeoState(get().topologyId);
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to clear command" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  triggerBgpHijack: async (opts) => {
+    set({ mutating: true, error: null });
+    try {
+      const state = get();
+      const res = await onyxApi.triggerBgpHijack({
+        rogue_country_code: opts?.rogueCountryCode ?? state.selectedRogueCountry,
+        rogue_as: opts?.rogueAs ?? null,
+        target_role: opts?.targetRole ?? state.selectedBgpTargetRole,
+        target_node_id: opts?.targetNodeId ?? null,
+        asymmetric_raptor: opts?.asymmetricRaptor ?? state.bgpHijack.asymmetric_raptor,
+        topology_id: opts?.topologyId ?? state.topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, "BGP Prefix Hijack");
+      }
+      await get().loadGeoState(opts?.topologyId ?? state.topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to trigger BGP prefix hijack" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setAsymmetricRaptor: async (enabled, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.setAsymmetricRaptor({
+        enabled,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to toggle Asymmetric RAPTOR" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  clearBgpHijack: async (topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.clearBgpHijack({
+        topology_id: topologyId ?? get().topologyId,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to clear BGP prefix hijack" });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setRpkiCounterRaptor: async (enabled, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.setRpkiCounterRaptor({
+        enabled,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, "RPKI / Counter-RAPTOR");
+      }
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to toggle RPKI / Counter-RAPTOR defense",
+      });
     } finally {
       set({ mutating: false });
     }

@@ -61,6 +61,11 @@ from labd.ops.proc import (
     op_proc_stop,
     op_proc_tor_keygen,
 )
+from labd.ops.route import (
+    op_route_apply_bgp_hijack,
+    op_route_clear_bgp_hijack,
+    op_route_list_bgp_hijack,
+)
 from labd.ops.tc import op_tc_apply, op_tc_clear, op_tc_show
 from labd.schemas import (
     RPC_PARAM_MODELS,
@@ -95,6 +100,9 @@ from labd.schemas import (
     ProcStatusParams,
     ProcStopParams,
     ProcTorKeygenParams,
+    RouteApplyBgpHijackParams,
+    RouteClearBgpHijackParams,
+    RouteListBgpHijackParams,
     RpcError,
     RpcRequest,
     RpcResponse,
@@ -121,6 +129,7 @@ _READONLY_METHODS = frozenset(
         "cap.status",
         "fw.selective_drop_stats",
         "fw.isolation_stats",
+        "route.list_bgp_hijack",
     }
 )
 
@@ -277,6 +286,15 @@ def dispatch_rpc_sync(
         if m == "fw.clear_country_dpi":
             assert isinstance(validated, FwClearCountryDpiParams)
             return op_fw_clear_country_dpi(state, validated)
+        if m == "route.apply_bgp_hijack":
+            assert isinstance(validated, RouteApplyBgpHijackParams)
+            return op_route_apply_bgp_hijack(state, validated)
+        if m == "route.clear_bgp_hijack":
+            assert isinstance(validated, RouteClearBgpHijackParams)
+            return op_route_clear_bgp_hijack(state, validated)
+        if m == "route.list_bgp_hijack":
+            assert isinstance(validated, RouteListBgpHijackParams)
+            return op_route_list_bgp_hijack(state, validated)
         if m == "proc.tor_keygen":
             assert isinstance(validated, ProcTorKeygenParams)
             return op_proc_tor_keygen(state, validated)

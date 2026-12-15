@@ -15,6 +15,7 @@ DEPLOYMENT_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,48}$")
 PARTITION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 DROP_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 ISOLATION_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
+HIJACK_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,48}$")
 PROC_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_.:-]{2,64}$")
 CAPTURE_ID_PATTERN = re.compile(r"^cap_[a-zA-Z0-9_-]{4,44}$")
 
@@ -55,6 +56,16 @@ def validate_lab_interface_cidr(value: str, lab_cidr: str = DEFAULT_LAB_CIDR) ->
     if iface.network.prefixlen < net.prefixlen or iface.network.prefixlen > 30:
         raise ValueError(f"Interface CIDR '{value}' has unsupported prefix length.")
     return str(iface)
+
+
+def validate_lab_prefix(value: str, lab_cidr: str = DEFAULT_LAB_CIDR) -> str:
+    net = ipaddress.IPv4Network(lab_cidr, strict=False)
+    prefix = ipaddress.IPv4Network(value, strict=False)
+    if not prefix.subnet_of(net):
+        raise ValueError(f"BGP prefix '{value}' is outside allowed lab CIDR '{net}'.")
+    if prefix.prefixlen < net.prefixlen or prefix.prefixlen > 32:
+        raise ValueError(f"BGP prefix '{value}' has unsupported prefix length.")
+    return str(prefix)
 
 
 class _StrictModel(BaseModel):
@@ -428,6 +439,51 @@ class FwClearCountryDpiParams(_StrictModel):
         return validate_ns_name(v)
 
 
+class RouteApplyBgpHijackParams(_StrictModel):
+    deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
+    ns: str
+    hijack_id: str = Field(pattern=HIJACK_ID_PATTERN.pattern)
+    announced_prefix: str
+    rogue_as: str = Field(pattern=r"^AS[0-9]{1,10}$")
+    asymmetric_raptor: bool = False
+    detour_delay_ms: float = Field(default=0.0, ge=0.0, le=2000.0)
+    nexthop_ip: str | None = None
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+    @field_validator("announced_prefix")
+    @classmethod
+    def _v_prefix(cls, v: str) -> str:
+        return validate_lab_prefix(v)
+
+    @field_validator("nexthop_ip")
+    @classmethod
+    def _v_nh(cls, v: str | None) -> str | None:
+        return validate_lab_ipv4(v) if v is not None else None
+
+
+class RouteClearBgpHijackParams(_StrictModel):
+    ns: str
+    hijack_id: str = Field(pattern=HIJACK_ID_PATTERN.pattern)
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
+class RouteListBgpHijackParams(_StrictModel):
+    ns: str
+
+    @field_validator("ns")
+    @classmethod
+    def _v_ns(cls, v: str) -> str:
+        return validate_ns_name(v)
+
+
 class ProcTorKeygenParams(_StrictModel):
     deployment_id: str = Field(pattern=DEPLOYMENT_ID_PATTERN.pattern)
     node_rel_dir: str = Field(pattern=r"^[a-zA-Z0-9_/-]{1,80}$")
@@ -659,6 +715,9 @@ RPC_PARAM_MODELS: dict[str, type[BaseModel]] = {
     "fw.isolation_stats": FwIsolationStatsParams,
     "fw.apply_country_dpi": FwCountryDpiParams,
     "fw.clear_country_dpi": FwClearCountryDpiParams,
+    "route.apply_bgp_hijack": RouteApplyBgpHijackParams,
+    "route.clear_bgp_hijack": RouteClearBgpHijackParams,
+    "route.list_bgp_hijack": RouteListBgpHijackParams,
     "proc.tor_keygen": ProcTorKeygenParams,
     "proc.spawn": ProcSpawnParams,
     "proc.run_probe": ProcRunProbeParams,

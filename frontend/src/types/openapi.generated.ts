@@ -1136,6 +1136,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geo/bgp/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Bgp Hijack */
+        post: operations["clear_bgp_hijack_api_v1_geo_bgp_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/bgp/hijack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Bgp Hijack */
+        post: operations["trigger_bgp_hijack_api_v1_geo_bgp_hijack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/bgp/raptor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Asymmetric Raptor */
+        post: operations["toggle_asymmetric_raptor_api_v1_geo_bgp_raptor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geo/cables/geojson": {
         parameters: {
             query?: never;
@@ -1317,6 +1368,23 @@ export interface paths {
         put?: never;
         /** Reset Geo Infrastructure */
         post: operations["reset_geo_infrastructure_api_v1_geo_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/rpki/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Rpki Counter Raptor */
+        post: operations["toggle_rpki_counter_raptor_api_v1_geo_rpki_toggle_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5373,6 +5441,37 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** GeoAsymmetricRaptorRequest */
+        GeoAsymmetricRaptorRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoBgpClearRequest */
+        GeoBgpClearRequest: {
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoBgpHijackRequest */
+        GeoBgpHijackRequest: {
+            /** Asymmetric Raptor */
+            asymmetric_raptor?: boolean | null;
+            /** Rogue As */
+            rogue_as?: string | null;
+            /** Rogue Country Code */
+            rogue_country_code?: string | null;
+            /** Target Node Id */
+            target_node_id?: string | null;
+            /**
+             * Target Role
+             * @default guard
+             * @enum {string}
+             */
+            target_role: "guard" | "exit";
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoBuildTopologyRequest */
         GeoBuildTopologyRequest: {
             /**
@@ -5554,6 +5653,13 @@ export interface components {
             /** Lon */
             lon: number;
         };
+        /** GeoRpkiToggleRequest */
+        GeoRpkiToggleRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoSatelliteToggleRequest */
         GeoSatelliteToggleRequest: {
             /** Status */
@@ -5569,6 +5675,10 @@ export interface components {
             }[];
             /** As Of Seq */
             as_of_seq: number;
+            /** Bgp Hijack */
+            bgp_hijack: {
+                [key: string]: unknown;
+            };
             /** Cables */
             cables: {
                 [key: string]: unknown;
@@ -5605,6 +5715,10 @@ export interface components {
             recent_failovers: {
                 [key: string]: unknown;
             }[];
+            /** Rpki Defense */
+            rpki_defense: {
+                [key: string]: unknown;
+            };
             /** Satellite Shells */
             satellite_shells: {
                 [key: string]: unknown;
@@ -10722,6 +10836,105 @@ export interface operations {
             };
         };
     };
+    clear_bgp_hijack_api_v1_geo_bgp_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoBgpClearRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_bgp_hijack_api_v1_geo_bgp_hijack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoBgpHijackRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_asymmetric_raptor_api_v1_geo_bgp_raptor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoAsymmetricRaptorRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_submarine_cables_geojson_api_v1_geo_cables_geojson_get: {
         parameters: {
             query?: never;
@@ -11039,6 +11252,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GeoStateResponse"];
+                };
+            };
+        };
+    };
+    toggle_rpki_counter_raptor_api_v1_geo_rpki_toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoRpkiToggleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

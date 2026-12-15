@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import type { ActiveGlobeCommandModel, GlobeCommandId } from "../../types/api";
+import { BgpRaptorControls } from "./BgpRaptorControls";
 
 interface CommandButtonSpec {
   id: GlobeCommandId;
@@ -123,6 +124,7 @@ export interface LiveCommandDockProps {
   activeCommands: ActiveGlobeCommandModel[];
   mutating: boolean;
   compact?: boolean;
+  selectedNodeId?: string | null;
   selectedNodeName?: string | null;
   onTrigger: (commandId: GlobeCommandId) => void;
   onClear: (commandId?: GlobeCommandId) => void;
@@ -132,6 +134,7 @@ export function LiveCommandDock({
   activeCommands,
   mutating,
   compact = false,
+  selectedNodeId = null,
   selectedNodeName,
   onTrigger,
   onClear,
@@ -259,6 +262,11 @@ export function LiveCommandDock({
           ))}
         </div>
       )}
+
+      {/* Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI / Counter-RAPTOR Dock Row */}
+      <div className="mt-2 border-t border-slate-800/80 pt-2">
+        <BgpRaptorControls variant="dock" targetNodeId={selectedNodeId} />
+      </div>
     </div>
   );
 }

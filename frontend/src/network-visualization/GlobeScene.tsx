@@ -12,17 +12,20 @@ import {
 } from "../stores/runtimeStore";
 import type {
   ActiveGlobeCommandModel,
+  BgpHijackStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
   GeoLinkPhysicsModel,
   GlobeThemeId,
   LinkModel,
   NodeModel,
+  RpkiCounterRaptorStateModel,
   SatelliteModel,
   SubmarineCableModel,
 } from "../types/api";
 import {
   AttackDefenceVfxLayer,
+  BgpRaptorRpkiLayer,
   ColoredParticleStream,
   ConfluxDualLegLayer,
   OrbitalSatellitesLayer,
@@ -83,6 +86,8 @@ export interface GlobeSceneProps {
   linkPhysics?: Record<string, GeoLinkPhysicsModel>;
   conflux?: ConfluxStateModel;
   activeCommands?: ActiveGlobeCommandModel[];
+  bgpHijack?: BgpHijackStateModel;
+  rpkiDefense?: RpkiCounterRaptorStateModel;
   cameraCommand: { type: "reset" | "focus"; target?: [number, number, number]; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onRepositionNode: (nodeId: string, lat: number, lon: number) => void;
@@ -390,6 +395,8 @@ export function GlobeScene({
   linkPhysics = EMPTY_LINK_PHYSICS,
   conflux = EMPTY_CONFLUX,
   activeCommands = EMPTY_COMMANDS,
+  bgpHijack,
+  rpkiDefense,
   cameraCommand,
   onSelectNode,
   onRepositionNode,
@@ -640,6 +647,9 @@ export function GlobeScene({
       if (!a || !b) continue;
 
       const severed = isLinkSeveredByPartitions(link.id, link.a, link.b, partitions);
+      const bgpAffected = Boolean(
+        bgpHijack?.active && bgpHijack.affected_link_ids.includes(link.id)
+      );
       const lp = linkPhysics[link.id];
       const cableSevered = lp?.transport_medium === "severed";
       const dpiBlocked = Boolean(lp?.censorship_blocked);
@@ -659,6 +669,10 @@ export function GlobeScene({
       let dashed = false;
       if (severed || cableSevered || dpiBlocked) {
         colorHex = "#EF4444";
+        dashed = true;
+      } else if (bgpAffected) {
+        // Original straight link dimmed & dashed while traffic visibly bends through Rogue AS
+        colorHex = "#9F1239";
         dashed = true;
       } else if (webtunnelPierced) {
         colorHex = "#34D399";
@@ -725,6 +739,7 @@ export function GlobeScene({
     linkThroughputBps,
     lightweightMode,
     theme.circuitPrimaryHex,
+    bgpHijack,
   ]);
 
   // Highlighted Tor circuits drawn strictly from hops reported by Tor in runtimeStore + live circuit particles
@@ -997,6 +1012,16 @@ export function GlobeScene({
       {activeCommands.length > 0 && (
         <AttackDefenceVfxLayer
           activeCommands={activeCommands}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+        />
+      )}
+
+      {/* Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI/Counter-RAPTOR Layer */}
+      {(bgpHijack?.status !== "idle" || rpkiDefense?.enabled) && (
+        <BgpRaptorRpkiLayer
+          bgpHijack={bgpHijack}
+          rpkiDefense={rpkiDefense}
           nodePositionsById={nodePositionsById}
           lightweight={lightweightMode}
         />

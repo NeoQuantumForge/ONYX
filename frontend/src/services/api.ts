@@ -51,6 +51,9 @@ import type {
   EnvironmentSnapshot,
   EventsListResponse,
   GeoActionResponse,
+  GeoAsymmetricRaptorRequest,
+  GeoBgpClearRequest,
+  GeoBgpHijackRequest,
   GeoBuildTopologyRequest,
   GeoCableToggleRequest,
   GeoCensorshipBypassRequest,
@@ -61,6 +64,7 @@ import type {
   GeoCountriesListResponse,
   GeoNodeTransportRequest,
   GeoPinNodeCountryRequest,
+  GeoRpkiToggleRequest,
   GeoSatelliteToggleRequest,
   GeoStateResponse,
   HealthResponse,
@@ -1066,6 +1070,27 @@ export const onyxApi = {
     requestJson<GeoActionResponse>("/geo/command/clear", {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
+    }),
+  // Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI/Counter-RAPTOR
+  triggerBgpHijack: (payload?: GeoBgpHijackRequest) =>
+    requestJson<GeoActionResponse>("/geo/bgp/hijack", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  setAsymmetricRaptor: (payload: GeoAsymmetricRaptorRequest) =>
+    requestJson<GeoActionResponse>("/geo/bgp/raptor", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  clearBgpHijack: (payload?: GeoBgpClearRequest) =>
+    requestJson<GeoActionResponse>("/geo/bgp/clear", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  setRpkiCounterRaptor: (payload: GeoRpkiToggleRequest) =>
+    requestJson<GeoActionResponse>("/geo/rpki/toggle", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   resetGeoInfrastructure: () =>
     requestJson<GeoStateResponse>("/geo/reset", {

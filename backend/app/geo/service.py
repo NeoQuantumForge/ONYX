@@ -20,6 +20,17 @@ from app.database.repositories.measurements import MeasurementRepository
 from app.database.repositories.system import AuditRepository
 from app.database.repositories.topologies import TopologyRepository
 from app.defenses.service import DefenceService
+from app.geo.bgp import (
+    BgpHijackState,
+    BgpTargetRole,
+    RpkiCounterRaptorState,
+    build_roa_table,
+    compute_counter_raptor_guard_weights,
+    compute_detour_added_rtt_ms,
+    derive_lab_prefixes,
+    evaluate_roa_validation,
+    resolve_rogue_as_profile,
+)
 from app.geo.cables import CableStatus, SubmarineCable, build_default_cables
 from app.geo.countries import (
     COUNTRIES_CATALOGUE,
@@ -229,6 +240,8 @@ class GeoInfrastructureService:
         self.conflux: ConfluxSession | None = None
         self.active_commands: dict[GlobeCommandId, ActiveGlobeCommand] = {}
         self.recent_failovers: list[dict[str, Any]] = []
+        self.bgp_hijack: BgpHijackState = BgpHijackState()
+        self.rpki_defense: RpkiCounterRaptorState = RpkiCounterRaptorState()
 
     def _topology_service(self) -> TopologyService:
         return TopologyService(
@@ -461,8 +474,76 @@ class GeoInfrastructureService:
                     }
                 )
         severity_order = {"critical": 0, "high": 1, "moderate": 2, "low": 3}
+        if self.bgp_hijack.active and (
+            self.bgp_hijack.topology_id is None or self.bgp_hijack.topology_id == topo.id
+        ):
+            alert = self.bgp_hijack.correlation_risk_alert or {}
+            t_nid = self.bgp_hijack.target_node_id or (guards[0].id if guards else "")
+            t_name = self.bgp_hijack.target_node_name or "target-relay"
+            e_nid = exits[0].id if exits else t_nid
+            e_name = exits[0].name if exits else t_name
+            risks.insert(
+                0,
+                {
+                    "id": f"bgp_hijack_{self.bgp_hijack.hijack_id}",
+                    "source_kind": "bgp_hijack",
+                    "circuit_id": None,
+                    "guard_node_id": t_nid,
+                    "guard_name": t_name,
+                    "exit_node_id": e_nid,
+                    "exit_name": e_name,
+                    "mode": "inferred",
+                    "risk_level": "critical",
+                    "reasons": [
+                        str(
+                            alert.get("detail")
+                            or (
+                                f"Rogue {self.bgp_hijack.rogue_as} ({self.bgp_hijack.rogue_country}) "
+                                f"hijacked {self.bgp_hijack.announced_prefix} via more-specific BGP prefix."
+                            )
+                        )
+                    ],
+                    "guard_country": self.bgp_hijack.rogue_country,
+                    "guard_as": self.bgp_hijack.rogue_as,
+                    "guard_bloc": "non_aligned",
+                    "exit_country": self.bgp_hijack.target_country,
+                    "exit_as": self.bgp_hijack.target_as,
+                    "exit_bloc": "non_aligned",
+                },
+            )
         risks.sort(key=lambda r: severity_order.get(str(r["risk_level"]), 9))
         return risks[:16]
+
+    def _refresh_rpki_tables(
+        self,
+        topo: TopologyModel,
+        node_meta: dict[str, dict[str, Any]],
+        dep_state: LiveDeploymentState | None,
+    ) -> None:
+        node_ips: dict[str, str] = {}
+        if dep_state is not None and dep_state.ns_plan is not None:
+            for nid, np in dep_state.ns_plan.nodes.items():
+                node_ips[nid] = np.ipv4_address
+        roa_list = build_roa_table(
+            node_meta=node_meta,
+            lab_cidr=topo.lab_cidr or self.settings.lab_cidr,
+            rpki_enabled=self.rpki_defense.rpki_rov_enabled,
+            node_ips=node_ips,
+        )
+        self.rpki_defense.roa_entries = [r.to_dict() for r in roa_list]
+        self.rpki_defense.guard_weights = compute_counter_raptor_guard_weights(
+            node_meta=node_meta,
+            rogue_as=self.bgp_hijack.rogue_as,
+            rogue_country=self.bgp_hijack.rogue_country,
+            rogue_lat=self.bgp_hijack.rogue_lat,
+            rogue_lon=self.bgp_hijack.rogue_lon,
+            rpki_enabled=self.rpki_defense.enabled,
+            compromised_guard_id=(
+                self.bgp_hijack.target_node_id
+                if self.bgp_hijack.active and self.bgp_hijack.target_role == "guard"
+                else None
+            ),
+        )
 
     async def get_state(self, *, topology_id: str | None = None) -> dict[str, Any]:
         """Return full Phase 14 geo-infrastructure state snapshot."""
@@ -477,6 +558,7 @@ class GeoInfrastructureService:
             node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
             link_physics = self._compute_topology_link_physics(topo)
             jurisdiction_risks = self._compute_jurisdiction_risks(topo, node_meta, dep_state)
+            self._refresh_rpki_tables(topo, node_meta, dep_state)
 
         shells_summary: dict[str, dict[str, Any]] = {}
         for shell in ("LEO", "MEO", "GEO"):
@@ -514,6 +596,8 @@ class GeoInfrastructureService:
             "conflux": conflux_payload,
             "active_commands": [cmd.to_dict() for cmd in self.active_commands.values()],
             "recent_failovers": list(self.recent_failovers[-12:]),
+            "bgp_hijack": self.bgp_hijack.to_dict(),
+            "rpki_defense": self.rpki_defense.to_dict(),
             "as_of_seq": as_of_seq,
         }
 
@@ -1927,8 +2011,636 @@ class GeoInfrastructureService:
             "as_of_seq": env.seq,
         }
 
+    async def trigger_bgp_hijack(
+        self,
+        *,
+        rogue_country_code: str | None = None,
+        rogue_as: str | None = None,
+        target_role: BgpTargetRole = "guard",
+        target_node_id: str | None = None,
+        asymmetric_raptor: bool | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Trigger a BGP more-specific prefix hijack (and optional asymmetric RAPTOR path) via labd."""
+        topo = await self._load_topology(topology_id)
+        if topo is None:
+            raise NotFoundError("topology", topology_id or "active")
+
+        dep_state = self.tor_manager.get_active()
+        namespaced = bool(
+            dep_state is not None
+            and dep_state.topology.id == topo.id
+            and dep_state.tor_backend == "namespaced"
+            and dep_state.ns_plan is not None
+        )
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+        rogue_prof = resolve_rogue_as_profile(
+            rogue_country_code=rogue_country_code,
+            rogue_as=rogue_as,
+        )
+
+        # Pick target relay (Guard or Exit)
+        target_kind = NodeKind.GUARD if target_role == "guard" else NodeKind.EXIT
+        role_nodes = [n for n in topo.nodes if n.kind == target_kind]
+        target_node = next((n for n in topo.nodes if n.id == target_node_id), None)
+        if target_node is None:
+            target_node = role_nodes[0] if role_nodes else (topo.nodes[0] if topo.nodes else None)
+        if target_node is None:
+            raise OnyxError(
+                "BGP_TARGET_MISSING",
+                "Topology has no target Guard or Exit relay for BGP prefix hijacking.",
+                http_status=422,
+            )
+
+        clients = [n for n in topo.nodes if n.kind == NodeKind.TOR_CLIENT]
+        middles = [n for n in topo.nodes if n.kind == NodeKind.MIDDLE]
+        exits = [n for n in topo.nodes if n.kind == NodeKind.EXIT]
+        guards = [n for n in topo.nodes if n.kind == NodeKind.GUARD]
+
+        target_meta = node_meta[target_node.id]
+        source_node = (
+            clients[0]
+            if (target_role == "guard" and clients)
+            else (middles[0] if middles else (guards[0] if guards else target_node))
+        )
+        source_meta = node_meta[source_node.id]
+
+        target_ip: str | None = None
+        if namespaced and dep_state is not None and dep_state.ns_plan is not None:
+            np_t = dep_state.ns_plan.nodes.get(target_node.id)
+            if np_t is not None:
+                target_ip = np_t.ipv4_address
+
+        lab_cidr = topo.lab_cidr or self.settings.lab_cidr
+        legit_prefix, announced_prefix = derive_lab_prefixes(lab_cidr=lab_cidr, target_ip=target_ip)
+        effective_raptor = (
+            self.bgp_hijack.asymmetric_raptor if asymmetric_raptor is None else bool(asymmetric_raptor)
+        )
+
+        self._refresh_rpki_tables(topo, node_meta, dep_state)
+
+        # Check RPKI / Route Origin Validation (ROV) BEFORE applying hijack!
+        roa_list = build_roa_table(
+            node_meta=node_meta,
+            lab_cidr=lab_cidr,
+            rpki_enabled=self.rpki_defense.rpki_rov_enabled,
+            node_ips={target_node.id: target_ip} if target_ip else None,
+        )
+        target_roa = next((r for r in roa_list if r.node_id == target_node.id), None)
+        if self.rpki_defense.enabled and self.rpki_defense.rpki_rov_enabled and target_roa is not None:
+            verdict, rov_reason = evaluate_roa_validation(
+                announced_prefix=announced_prefix,
+                rogue_as=rogue_prof.as_number,
+                roa=target_roa,
+            )
+            if verdict != "valid":
+                now_iso = datetime.now(UTC).isoformat()
+                deflection_rec = {
+                    "timestamp": now_iso,
+                    "rogue_as": rogue_prof.as_number,
+                    "rogue_country": rogue_prof.code,
+                    "rogue_org": rogue_prof.as_org,
+                    "announced_prefix": announced_prefix,
+                    "target_node_id": target_node.id,
+                    "target_node_name": target_node.name,
+                    "expected_origin_as": target_roa.origin_as,
+                    "max_length": target_roa.max_length,
+                    "verdict": verdict,
+                    "reason": rov_reason,
+                }
+                self.rpki_defense.deflected_announcements.append(deflection_rec)
+                self.rpki_defense.updated_at = now_iso
+                self.bgp_hijack = BgpHijackState(
+                    active=False,
+                    status="deflected",
+                    hijack_id=self.bgp_hijack.hijack_id,
+                    topology_id=topo.id,
+                    rogue_as=rogue_prof.as_number,
+                    rogue_org=rogue_prof.as_org,
+                    rogue_country=rogue_prof.code,
+                    rogue_country_name=rogue_prof.name,
+                    rogue_lat=rogue_prof.lat,
+                    rogue_lon=rogue_prof.lon,
+                    target_role=target_role,
+                    target_node_id=target_node.id,
+                    target_node_name=target_node.name,
+                    target_as=str(target_meta["as_number"]),
+                    target_country=str(target_meta["country_code"]),
+                    legitimate_prefix=legit_prefix,
+                    announced_prefix=announced_prefix,
+                    asymmetric_raptor=effective_raptor,
+                    detour_added_rtt_ms=0.0,
+                    affected_link_ids=[],
+                    diverted_path_node_ids=[],
+                    asymmetric_return_node_ids=[],
+                    correlation_risk_alert=None,
+                    enforced_namespaces=[],
+                    mode="real" if namespaced else "simulated",
+                    rov_verdict=verdict,
+                    rov_reason=rov_reason,
+                    updated_at=now_iso,
+                )
+                self._refresh_rpki_tables(topo, node_meta, dep_state)
+                payload = {
+                    "bgp_hijack": self.bgp_hijack.to_dict(),
+                    "rpki_defense": self.rpki_defense.to_dict(),
+                    "deflected": True,
+                    "focus": {"lat": float(target_meta["lat"]), "lon": float(target_meta["lon"])},
+                }
+                async with self.db.write_session() as session:
+                    await AuditRepository.record(
+                        session,
+                        actor=actor,
+                        action="geo.bgp_hijack_deflected",
+                        target=target_node.id,
+                        outcome="deflected",
+                        details=deflection_rec,
+                    )
+                    env = await self.bus.stage_in_tx(
+                        session,
+                        event_type="geo.bgp_hijack_deflected",
+                        payload=payload,
+                        source="geo.rpki_rov",
+                        mode=Mode.REAL if namespaced else Mode.SIMULATED,
+                        severity=EventSeverity.NOTICE,
+                        topology_id=topo.id,
+                        topology_version=topo.version,
+                        subject=SubjectRef(
+                            node_id=target_node.id,
+                            deployment_id=dep_state.deployment_id if dep_state else None,
+                        ),
+                    )
+                self.bus.fanout(env)
+                return {**payload, "as_of_seq": env.seq}
+
+        # Apply real kernel labd routing rules when namespaced deployment is active
+        enforced_ns: list[str] = []
+        detour_rtt = compute_detour_added_rtt_ms(
+            src_lat=float(source_meta["lat"]),
+            src_lon=float(source_meta["lon"]),
+            dst_lat=float(target_meta["lat"]),
+            dst_lon=float(target_meta["lon"]),
+            rogue_lat=rogue_prof.lat,
+            rogue_lon=rogue_prof.lon,
+        )
+        hijack_id = f"bgp-{rogue_prof.code.lower()}-{target_role}"
+
+        if namespaced and dep_state is not None and dep_state.ns_plan is not None:
+            candidate_ids = [source_node.id, target_node.id]
+            for cid in dict.fromkeys(candidate_ids):
+                np = dep_state.ns_plan.nodes.get(cid)
+                if np is None:
+                    continue
+                try:
+                    await self.labd_client.route_apply_bgp_hijack(
+                        deployment_id=dep_state.deployment_id,
+                        ns=np.ns_name,
+                        hijack_id=hijack_id,
+                        announced_prefix=announced_prefix,
+                        rogue_as=rogue_prof.as_number,
+                        asymmetric_raptor=effective_raptor,
+                        detour_delay_ms=detour_rtt,
+                    )
+                    enforced_ns.append(np.ns_name)
+                except OnyxError as exc:
+                    logger.warning("geo_bgp_labd_error", ns=np.ns_name, error=exc.detail)
+
+        # Identify affected topology links & active circuit hop sequence
+        affected_links = [
+            lk.id
+            for lk in topo.links
+            if lk.kind != "logical" and (lk.a == target_node.id or lk.b == target_node.id)
+        ]
+        diverted_path: list[str] = []
+        if clients:
+            diverted_path.append(clients[0].id)
+        if target_role == "guard":
+            diverted_path.append(target_node.id)
+            if middles:
+                diverted_path.append(middles[0].id)
+            if exits:
+                diverted_path.append(exits[0].id)
+        else:
+            if guards:
+                diverted_path.append(guards[0].id)
+            if middles:
+                diverted_path.append(middles[0].id)
+            diverted_path.append(target_node.id)
+        diverted_path = list(dict.fromkeys(diverted_path))
+
+        asymmetric_return = list(reversed(diverted_path)) if effective_raptor else []
+        alert = {
+            "severity": "critical",
+            "title": (
+                "RAPTOR Asymmetric BGP End-to-End Correlation Risk"
+                if effective_raptor
+                else "BGP Prefix Hijack — End-to-End Correlation Risk"
+            ),
+            "detail": (
+                f"Rogue {rogue_prof.as_number} ({rogue_prof.as_org}, {rogue_prof.name}) announced "
+                f"more-specific {announced_prefix} diverting {target_node.name} ({target_role.upper()}) "
+                + (
+                    "and asymmetric TCP ACK return paths through its jurisdiction."
+                    if effective_raptor
+                    else "traffic through its AS jurisdiction."
+                )
+            ),
+            "rogue_as": rogue_prof.as_number,
+            "rogue_country": rogue_prof.code,
+            "target_node_id": target_node.id,
+            "target_node_name": target_node.name,
+            "asymmetric_raptor": effective_raptor,
+            "observed_directions": ["forward", "reverse_tcp_ack"] if effective_raptor else ["forward"],
+            "detour_added_rtt_ms": detour_rtt,
+        }
+
+        prov_mode: Literal["real", "simulated"] = "real" if (namespaced and enforced_ns) else "simulated"
+        now_iso = datetime.now(UTC).isoformat()
+        self.bgp_hijack = BgpHijackState(
+            active=True,
+            status="hijacked",
+            hijack_id=hijack_id,
+            topology_id=topo.id,
+            rogue_as=rogue_prof.as_number,
+            rogue_org=rogue_prof.as_org,
+            rogue_country=rogue_prof.code,
+            rogue_country_name=rogue_prof.name,
+            rogue_lat=rogue_prof.lat,
+            rogue_lon=rogue_prof.lon,
+            target_role=target_role,
+            target_node_id=target_node.id,
+            target_node_name=target_node.name,
+            target_as=str(target_meta["as_number"]),
+            target_country=str(target_meta["country_code"]),
+            legitimate_prefix=legit_prefix,
+            announced_prefix=announced_prefix,
+            asymmetric_raptor=effective_raptor,
+            detour_added_rtt_ms=detour_rtt,
+            affected_link_ids=affected_links,
+            diverted_path_node_ids=diverted_path,
+            asymmetric_return_node_ids=asymmetric_return,
+            correlation_risk_alert=alert,
+            enforced_namespaces=enforced_ns,
+            mode=prov_mode,
+            rov_verdict=None,
+            rov_reason=None,
+            updated_at=now_iso,
+        )
+        self.rpki_defense.evacuated_circuit = None
+        self._refresh_rpki_tables(topo, node_meta, dep_state)
+
+        payload = {
+            "bgp_hijack": self.bgp_hijack.to_dict(),
+            "rpki_defense": self.rpki_defense.to_dict(),
+            "correlation_risk_alert": alert,
+            "deflected": False,
+            "namespaced_enforced": bool(namespaced and enforced_ns),
+            "focus": {"lat": rogue_prof.lat, "lon": rogue_prof.lon},
+            "mode": prov_mode,
+        }
+        ev_mode = Mode.REAL if prov_mode == "real" else Mode.SIMULATED
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.bgp_hijack_triggered",
+                target=target_node.id,
+                outcome="ok",
+                details={
+                    "rogue_as": rogue_prof.as_number,
+                    "rogue_country": rogue_prof.code,
+                    "announced_prefix": announced_prefix,
+                    "asymmetric_raptor": effective_raptor,
+                    "enforced_ns": len(enforced_ns),
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.bgp_hijack_updated",
+                payload=payload,
+                source="geo.bgp_hijack",
+                mode=ev_mode,
+                severity=EventSeverity.WARNING,
+                topology_id=topo.id,
+                topology_version=topo.version,
+                subject=SubjectRef(
+                    node_id=target_node.id,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+            env_alert = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.correlation_risk_alert",
+                payload=alert,
+                source="geo.bgp_raptor",
+                mode=Mode.INFERRED,
+                severity=EventSeverity.CRITICAL,
+                topology_id=topo.id,
+                topology_version=topo.version,
+                subject=SubjectRef(
+                    node_id=target_node.id,
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+        self.bus.fanout(env)
+        self.bus.fanout(env_alert)
+        return {**payload, "as_of_seq": env_alert.seq}
+
+    async def set_asymmetric_raptor(
+        self,
+        *,
+        enabled: bool,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle Asymmetric AS Path (RAPTOR) TCP ACK return-path interception."""
+        self.bgp_hijack.asymmetric_raptor = bool(enabled)
+        self.bgp_hijack.updated_at = datetime.now(UTC).isoformat()
+        if self.bgp_hijack.active:
+            return await self.trigger_bgp_hijack(
+                rogue_country_code=self.bgp_hijack.rogue_country,
+                rogue_as=self.bgp_hijack.rogue_as,
+                target_role=self.bgp_hijack.target_role,
+                target_node_id=self.bgp_hijack.target_node_id,
+                asymmetric_raptor=bool(enabled),
+                topology_id=topology_id or self.bgp_hijack.topology_id,
+                actor=actor,
+            )
+        topo = await self._load_topology(topology_id)
+        async with self.db.write_session() as session:
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.bgp_hijack_updated",
+                payload={"bgp_hijack": self.bgp_hijack.to_dict()},
+                source="geo.bgp_raptor",
+                mode=Mode.SIMULATED,
+                severity=EventSeverity.INFO,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+            )
+        self.bus.fanout(env)
+        return {"bgp_hijack": self.bgp_hijack.to_dict(), "as_of_seq": env.seq}
+
+    async def clear_bgp_hijack(
+        self,
+        *,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Withdraw active BGP prefix hijack and remove labd routing rules."""
+        dep_state = self.tor_manager.get_active()
+        for ns in list(self.bgp_hijack.enforced_namespaces):
+            try:
+                await self.labd_client.route_clear_bgp_hijack(ns, self.bgp_hijack.hijack_id)
+            except OnyxError as exc:
+                logger.warning("geo_bgp_clear_labd_error", ns=ns, error=exc.detail)
+
+        prev_raptor = self.bgp_hijack.asymmetric_raptor
+        prev_rogue_cc = self.bgp_hijack.rogue_country
+        prev_rogue_as = self.bgp_hijack.rogue_as
+        prev_rogue_org = self.bgp_hijack.rogue_org
+        prev_rogue_name = self.bgp_hijack.rogue_country_name
+        prev_lat = self.bgp_hijack.rogue_lat
+        prev_lon = self.bgp_hijack.rogue_lon
+
+        self.bgp_hijack = BgpHijackState(
+            active=False,
+            status="idle",
+            rogue_as=prev_rogue_as,
+            rogue_org=prev_rogue_org,
+            rogue_country=prev_rogue_cc,
+            rogue_country_name=prev_rogue_name,
+            rogue_lat=prev_lat,
+            rogue_lon=prev_lon,
+            asymmetric_raptor=prev_raptor,
+        )
+        topo = await self._load_topology(topology_id)
+        if topo is not None:
+            node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+            self._refresh_rpki_tables(topo, node_meta, dep_state)
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.bgp_hijack_cleared",
+                target=self.bgp_hijack.hijack_id,
+                outcome="ok",
+                details={"rogue_as": prev_rogue_as},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.bgp_hijack_updated",
+                payload={"bgp_hijack": self.bgp_hijack.to_dict()},
+                source="geo.bgp_hijack",
+                mode=Mode.SIMULATED,
+                severity=EventSeverity.INFO,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+            )
+        self.bus.fanout(env)
+        return {
+            "bgp_hijack": self.bgp_hijack.to_dict(),
+            "rpki_defense": self.rpki_defense.to_dict(),
+            "as_of_seq": env.seq,
+        }
+
+    async def set_rpki_counter_raptor(
+        self,
+        *,
+        enabled: bool,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle RPKI / ROV + Counter-RAPTOR guard defense and execute automated circuit evacuation."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        now_iso = datetime.now(UTC).isoformat()
+
+        self.rpki_defense.enabled = bool(enabled)
+        self.rpki_defense.rpki_rov_enabled = bool(enabled)
+        self.rpki_defense.counter_raptor_enabled = bool(enabled)
+        self.rpki_defense.updated_at = now_iso
+
+        evacuated_info: dict[str, Any] | None = None
+        focus: dict[str, float] | None = None
+
+        if topo is not None:
+            node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+            was_hijacked = self.bgp_hijack.active
+            targeted_guard_id = (
+                self.bgp_hijack.target_node_id
+                if was_hijacked and self.bgp_hijack.target_role == "guard"
+                else None
+            )
+
+            # Compute Counter-RAPTOR Guard weights first so evacuation selects an alternate Guard
+            self._refresh_rpki_tables(topo, node_meta, dep_state)
+            guard_weights = list(self.rpki_defense.guard_weights)
+
+            if enabled and was_hijacked:
+                t0 = time.monotonic()
+                # 1. Clear kernel labd hijack rules immediately
+                for ns in list(self.bgp_hijack.enforced_namespaces):
+                    try:
+                        await self.labd_client.route_clear_bgp_hijack(ns, self.bgp_hijack.hijack_id)
+                    except OnyxError as exc:
+                        logger.warning("geo_rpki_clear_labd_error", ns=ns, error=exc.detail)
+
+                # 2. Record ROA rejection of the hijacking announcement
+                rov_reason = (
+                    f"RPKI ROV REJECTED active hijack {self.bgp_hijack.announced_prefix} from "
+                    f"{self.bgp_hijack.rogue_as}; Counter-RAPTOR evacuated ONYX circuits."
+                )
+                self.rpki_defense.deflected_announcements.append(
+                    {
+                        "timestamp": now_iso,
+                        "rogue_as": self.bgp_hijack.rogue_as,
+                        "rogue_country": self.bgp_hijack.rogue_country,
+                        "rogue_org": self.bgp_hijack.rogue_org,
+                        "announced_prefix": self.bgp_hijack.announced_prefix,
+                        "target_node_id": self.bgp_hijack.target_node_id,
+                        "target_node_name": self.bgp_hijack.target_node_name,
+                        "expected_origin_as": self.bgp_hijack.target_as or "AS64512",
+                        "max_length": 24,
+                        "verdict": "invalid_origin_and_length",
+                        "reason": rov_reason,
+                    }
+                )
+
+                # 3. Select highest Counter-RAPTOR resilience Guard relay for automated circuit evacuation
+                clients = [n for n in topo.nodes if n.kind == NodeKind.TOR_CLIENT]
+                middles = [n for n in topo.nodes if n.kind == NodeKind.MIDDLE]
+                exits = [n for n in topo.nodes if n.kind == NodeKind.EXIT]
+
+                best_guard_row = (
+                    next((g for g in guard_weights if g["node_id"] != targeted_guard_id), guard_weights[0])
+                    if guard_weights
+                    else None
+                )
+                evac_path: list[str] = []
+                if clients:
+                    evac_path.append(clients[0].id)
+                if best_guard_row is not None:
+                    evac_path.append(str(best_guard_row["node_id"]))
+                if middles:
+                    evac_path.append(middles[0].id)
+                if exits:
+                    evac_path.append(exits[0].id)
+                evac_path = list(dict.fromkeys(evac_path))
+
+                evac_circuit_id: str | None = None
+                evac_mode: Literal["real", "simulated"] = "simulated"
+                if (
+                    dep_state is not None
+                    and dep_state.topology.id == topo.id
+                    and clients
+                    and len(evac_path) >= 2
+                ):
+                    try:
+                        created_circ = await self.tor_manager.create_directed_circuit(
+                            deployment_id=dep_state.deployment_id,
+                            controller_node_id=clients[0].id,
+                            hop_node_ids=evac_path[1:],
+                            actor=actor,
+                        )
+                        evac_circuit_id = str(created_circ.get("id") or created_circ.get("circuit_id") or "")
+                        evac_mode = "real"
+                    except Exception as exc:
+                        logger.info("rpki_evacuation_circuit_fallback", error=str(exc))
+
+                elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+                if best_guard_row is not None:
+                    g_meta = node_meta.get(str(best_guard_row["node_id"]))
+                    if g_meta:
+                        focus = {"lat": float(g_meta["lat"]), "lon": float(g_meta["lon"])}
+                    evacuated_info = {
+                        "previous_guard_id": targeted_guard_id,
+                        "previous_guard_name": self.bgp_hijack.target_node_name,
+                        "new_guard_id": best_guard_row["node_id"],
+                        "new_guard_name": best_guard_row["node_name"],
+                        "new_guard_as": best_guard_row["as_number"],
+                        "new_guard_country": best_guard_row["country_code"],
+                        "new_guard_resilience_score": best_guard_row["resilience_score"],
+                        "evacuated_path_node_ids": evac_path,
+                        "circuit_id": evac_circuit_id,
+                        "evacuation_time_ms": elapsed_ms,
+                        "mode": evac_mode,
+                        "evacuated_at": now_iso,
+                    }
+
+                self.rpki_defense.evacuated_circuit = evacuated_info
+                self.bgp_hijack.active = False
+                self.bgp_hijack.status = "evacuated"
+                self.bgp_hijack.enforced_namespaces = []
+                self.bgp_hijack.correlation_risk_alert = None
+                self.bgp_hijack.rov_verdict = "invalid_origin_and_length"
+                self.bgp_hijack.rov_reason = rov_reason
+                self.bgp_hijack.updated_at = now_iso
+            elif not enabled:
+                self.rpki_defense.evacuated_circuit = None
+                if self.bgp_hijack.status in ("deflected", "evacuated"):
+                    self.bgp_hijack.status = "idle"
+                    self.bgp_hijack.rov_verdict = None
+                    self.bgp_hijack.rov_reason = None
+
+            self._refresh_rpki_tables(topo, node_meta, dep_state)
+
+        payload: dict[str, Any] = {
+            "rpki_defense": self.rpki_defense.to_dict(),
+            "bgp_hijack": self.bgp_hijack.to_dict(),
+            "evacuated": evacuated_info is not None,
+        }
+        if focus is not None:
+            payload["focus"] = focus
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.rpki_defense_updated",
+                target="rpki_counter_raptor",
+                outcome="ok",
+                details={"enabled": bool(enabled), "evacuated": evacuated_info is not None},
+            )
+            evac_is_real = bool(evacuated_info and evacuated_info.get("mode") == "real")
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.rpki_defense_updated",
+                payload=payload,
+                source="geo.rpki_counter_raptor",
+                mode=Mode.REAL if evac_is_real else Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(deployment_id=dep_state.deployment_id if dep_state else None),
+            )
+            last_seq = env.seq
+            evac_env = None
+            if evacuated_info is not None:
+                evac_env = await self.bus.stage_in_tx(
+                    session,
+                    event_type="geo.circuit_evacuated",
+                    payload=evacuated_info,
+                    source="geo.counter_raptor",
+                    mode=Mode.REAL if evacuated_info.get("mode") == "real" else Mode.SIMULATED,
+                    severity=EventSeverity.NOTICE,
+                    topology_id=topo.id if topo else None,
+                    topology_version=topo.version if topo else None,
+                    subject=SubjectRef(
+                        node_id=str(evacuated_info["new_guard_id"]),
+                        deployment_id=dep_state.deployment_id if dep_state else None,
+                    ),
+                )
+                last_seq = evac_env.seq
+        self.bus.fanout(env)
+        if evac_env is not None:
+            self.bus.fanout(evac_env)
+        return {**payload, "as_of_seq": last_seq}
+
     async def reset_all(self, *, actor: str = "operator") -> dict[str, Any]:
-        """Reset all cables, satellites, node transports, censorship rules, Conflux, and command visuals."""
+        """Reset cables, satellites, transports, censorship, Conflux, BGP/RPKI, and command visuals."""
         await self.clear_globe_command(command_id=None, actor=actor)
         for c in self.cables.values():
             c.status = "operational"
@@ -1936,7 +2648,7 @@ class GeoInfrastructureService:
             s.status = "operational"
         self.node_transport.clear()
 
-        # Clear any enforced country DPI rules cleanly
+        # Clear any enforced country DPI & BGP hijack rules cleanly
         dep_state = self.tor_manager.get_active()
         for cc, st in list(self.censorship.items()):
             if dep_state is not None and dep_state.ns_plan is not None:
@@ -1945,7 +2657,14 @@ class GeoInfrastructureService:
                         await self.labd_client.fw_clear_country_dpi(ns, cc)
                     except OnyxError:
                         pass
+        for ns in list(self.bgp_hijack.enforced_namespaces):
+            try:
+                await self.labd_client.route_clear_bgp_hijack(ns, self.bgp_hijack.hijack_id)
+            except OnyxError:
+                pass
         self.censorship.clear()
         self.conflux = None
         self.recent_failovers.clear()
+        self.bgp_hijack = BgpHijackState()
+        self.rpki_defense = RpkiCounterRaptorState()
         return await self.get_state()

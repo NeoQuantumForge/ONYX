@@ -3,6 +3,9 @@ import {
   AlertOctagon,
   ChevronDown,
   ChevronUp,
+  Columns2,
+  Compass,
+  Globe2,
   Info,
   KeyRound,
   PanelRight,
@@ -11,8 +14,10 @@ import {
   ShieldAlert,
   WifiOff,
 } from "lucide-react";
+import { MiniGlobeOverlay, SplitGlobePane } from "../features/geo-lab/MiniGlobeOverlay";
 import { useEventStore } from "../stores/eventStore";
 import { useExperimentStore } from "../stores/experimentStore";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
@@ -47,6 +52,14 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const selectInspection = useUiStore((s) => s.selectInspection);
   const panicFeedback = useUiStore((s) => s.panicFeedback);
   const setPanicFeedback = useUiStore((s) => s.setPanicFeedback);
+  const miniGlobeOpen = useUiStore((s) => s.miniGlobeOpen);
+  const toggleMiniGlobe = useUiStore((s) => s.toggleMiniGlobe);
+  const globeSplitView = useUiStore((s) => s.globeSplitView);
+  const toggleGlobeSplitView = useUiStore((s) => s.toggleGlobeSplitView);
+
+  const bgpHijackActive = useGeoStore((s) => s.bgpHijack.active);
+  const isGlobeMode = activeSection === "globe-mode";
+  const splitActive = globeSplitView && !isGlobeMode;
 
   const events = useEventStore((s) => s.events);
   const lastSeq = useEventStore((s) => s.lastSeq);
@@ -152,6 +165,73 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
 
           <div className="hidden rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs uppercase text-slate-300 md:block">
             Profile: <span className="text-cyan-300">{health?.active_profile ?? "—"}</span>
+          </div>
+
+          {/* Phase 15: Persistent PiP Mini-Globe, Split-View & Full Globe Controls */}
+          <div className="flex items-center gap-1 rounded border border-onyx-border bg-onyx-bg p-0.5 font-mono text-[11px]">
+            <button
+              type="button"
+              data-testid="topbar-mini-globe-toggle"
+              aria-pressed={miniGlobeOpen && !isGlobeMode}
+              title={
+                isGlobeMode
+                  ? "PiP paused while Full Globe Mode is active"
+                  : "Toggle floating live Mini-Globe PiP overlay"
+              }
+              onClick={toggleMiniGlobe}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                miniGlobeOpen && !isGlobeMode
+                  ? "bg-cyan-950/90 text-cyan-200 ring-1 ring-cyan-500/70"
+                  : "text-slate-300 hover:bg-onyx-surface"
+              }`}
+            >
+              <Globe2
+                className={`h-3.5 w-3.5 ${
+                  bgpHijackActive
+                    ? "text-rose-400"
+                    : miniGlobeOpen && !isGlobeMode
+                      ? "text-cyan-300"
+                      : "text-slate-400"
+                }`}
+              />
+              <span className="hidden sm:inline">
+                Mini-Globe: {miniGlobeOpen && !isGlobeMode ? "ON" : "OFF"}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="topbar-split-view-toggle"
+              aria-pressed={splitActive}
+              title="Toggle 50/50 side-by-side Split-View (Live Globe + active module)"
+              onClick={() => {
+                if (isGlobeMode) {
+                  setActiveSection("attack-laboratory");
+                }
+                toggleGlobeSplitView();
+              }}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                splitActive
+                  ? "bg-indigo-950/90 text-indigo-200 ring-1 ring-indigo-500/70"
+                  : "text-slate-300 hover:bg-onyx-surface"
+              }`}
+            >
+              <Columns2 className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Split-View</span>
+            </button>
+            <button
+              type="button"
+              data-testid="topbar-full-globe-btn"
+              title="Jump directly to Full Globe Mode (#globe-mode)"
+              onClick={() => setActiveSection("globe-mode")}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                isGlobeMode
+                  ? "bg-emerald-950/80 text-emerald-200 ring-1 ring-emerald-500/60"
+                  : "text-slate-300 hover:bg-onyx-surface hover:text-cyan-200"
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Full Globe</span>
+            </button>
           </div>
 
           <button
@@ -311,10 +391,23 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
           ))}
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+        {splitActive ? (
+          <div
+            data-testid="split-view-workspace"
+            className="grid min-h-0 min-w-0 flex-1 grid-cols-1 xl:grid-cols-2"
+          >
+            <SplitGlobePane />
+            <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+          </div>
+        ) : (
+          <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+        )}
 
         <InspectorPanel />
       </div>
+
+      {/* Phase 15: Persistent Floating PiP Mini-Globe (auto-paused when OFF, Split-View, or #globe-mode) */}
+      <MiniGlobeOverlay />
 
       {/* Expandable bottom live event stream drawer */}
       <div className="shrink-0 border-t border-onyx-border bg-onyx-panel">

@@ -598,6 +598,7 @@ export function NetworkArchitectPage() {
             activeCommands={geoCommands}
             mutating={geoMutating}
             compact
+            selectedNodeId={selectedNodeId}
             selectedNodeName={selectedNode?.name ?? null}
             onTrigger={(commandId) => {
               if (!ensureAuth()) return;

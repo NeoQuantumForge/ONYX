@@ -19,6 +19,7 @@ ResourceKind = Literal[
     "fw_selective_drop",
     "fw_isolation",
     "fw_country_dpi",
+    "route_bgp_hijack",
     "proc",
     "cap",
 ]

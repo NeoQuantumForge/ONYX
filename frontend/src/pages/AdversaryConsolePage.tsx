@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge } from "../components/ui";
+import { BgpRaptorControls } from "../features/geo-lab";
 import { ApiError, onyxApi } from "../services/api";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type {
@@ -61,6 +64,11 @@ export function AdversaryConsolePage() {
   const auth = useSystemStore((s) => s.auth);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
+  const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
+  const geoLoaded = useGeoStore((s) => s.loaded);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const bgpHijack = useGeoStore((s) => s.bgpHijack);
+  const rpkiDefense = useGeoStore((s) => s.rpkiDefense);
 
   const [profiles, setProfiles] = useState<AdversaryProfileResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -132,6 +140,12 @@ export function AdversaryConsolePage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!geoLoaded) {
+      void loadGeoState(activeTopologyId);
+    }
+  }, [geoLoaded, activeTopologyId, loadGeoState]);
 
   const selectedProfileId = selectedProfile?.id ?? "";
   useEffect(() => {
@@ -324,6 +338,102 @@ export function AdversaryConsolePage() {
           source="attacks.visibility"
         />
       </div>
+
+      {/* Phase 15: BGP Prefix Hijacking, Asymmetric RAPTOR & RPKI / Counter-RAPTOR Control Panel */}
+      <Panel
+        title="BGP Prefix Hijacking (RAPTOR) & RPKI / Counter-RAPTOR Defenses"
+        actions={
+          <div className="flex items-center gap-1.5">
+            <ProvenanceBadge mode={bgpHijack.mode} />
+            <StatusBadge
+              variant={
+                bgpHijack.active ? "failed" : rpkiDefense.enabled ? "ok" : "defined"
+              }
+              label={
+                bgpHijack.active
+                  ? "BGP HIJACK ACTIVE"
+                  : rpkiDefense.enabled
+                    ? "RPKI / ROV PROTECTED"
+                    : "BGP IDLE"
+              }
+            />
+          </div>
+        }
+      >
+        <div className="space-y-3" data-testid="adversary-bgp-raptor-panel">
+          <p className="text-xs text-slate-400">
+            Announce a more-specific BGP prefix from a rogue Autonomous System via{" "}
+            <code className="text-cyan-300">labd</code> routing rules to divert Guard/Exit traffic
+            or asymmetric TCP ACK return paths (RAPTOR), then engage RPKI Route Origin Validation
+            (ROV) &amp; Counter-RAPTOR guard weighting to deflect announcements and evacuate active
+            ONYX circuits.
+          </p>
+
+          <BgpRaptorControls variant="adversary-console" />
+
+          {rpkiDefense.guard_weights.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="rounded border border-slate-800 bg-slate-950/70 p-2.5">
+                <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase text-emerald-300">
+                  Counter-RAPTOR Guard Resilience Weights ({rpkiDefense.guard_weights.length})
+                </div>
+                <div className="space-y-1 font-mono text-[11px]">
+                  {rpkiDefense.guard_weights.map((gw) => (
+                    <div
+                      key={gw.node_id}
+                      className="flex items-center justify-between rounded border border-slate-800/80 bg-slate-900/60 px-2 py-1"
+                    >
+                      <span className="text-slate-200">
+                        {gw.node_name} ({gw.country_code} · {gw.as_number})
+                      </span>
+                      <span className="text-emerald-300">
+                        score {gw.resilience_score} · wt {(gw.selection_weight * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded border border-slate-800 bg-slate-950/70 p-2.5">
+                <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase text-cyan-300">
+                  RPKI ROA Table &amp; Deflected Announcements ({rpkiDefense.roa_entries.length}{" "}
+                  ROAs)
+                </div>
+                {rpkiDefense.deflected_announcements.length > 0 ? (
+                  <div className="space-y-1 font-mono text-[10px] text-emerald-200">
+                    {rpkiDefense.deflected_announcements.slice(-4).map((def, idx) => (
+                      <div
+                        key={`${def.timestamp}-${idx}`}
+                        className="rounded border border-emerald-700/50 bg-emerald-950/30 px-2 py-1"
+                      >
+                        <strong>{def.verdict.toUpperCase()}:</strong> {def.rogue_as} →{" "}
+                        {def.announced_prefix} (expected {def.expected_origin_as}/
+                        {def.max_length})
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-1 font-mono text-[10px] text-slate-400">
+                    {rpkiDefense.roa_entries.slice(0, 4).map((roa) => (
+                      <div
+                        key={roa.node_id}
+                        className="flex items-center justify-between rounded border border-slate-800/70 px-2 py-1"
+                      >
+                        <span className="text-slate-200">
+                          {roa.node_name} ({roa.origin_as})
+                        </span>
+                        <span className={roa.roa_protected ? "text-emerald-300" : "text-slate-500"}>
+                          {roa.prefix} · {roa.roa_protected ? "ROA ACTIVE" : "UNPROTECTED"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </Panel>
 
       {showCreator && (
         <Panel title="Create Custom Adversary Profile">

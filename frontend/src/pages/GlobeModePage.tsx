@@ -237,6 +237,8 @@ export function GlobeModePage() {
   const geoRisks = useGeoStore((s) => s.jurisdictionRisks);
   const geoConflux = useGeoStore((s) => s.conflux);
   const geoCommands = useGeoStore((s) => s.activeCommands);
+  const geoBgpHijack = useGeoStore((s) => s.bgpHijack);
+  const geoRpkiDefense = useGeoStore((s) => s.rpkiDefense);
   const geoMutating = useGeoStore((s) => s.mutating);
   const geoError = useGeoStore((s) => s.error);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
@@ -853,6 +855,8 @@ export function GlobeModePage() {
               linkPhysics={geoLinkPhysics}
               conflux={geoConflux}
               activeCommands={geoCommands}
+              bgpHijack={geoBgpHijack}
+              rpkiDefense={geoRpkiDefense}
               externalCameraFocus={lastCameraFocus}
               mutatingGeo={geoMutating}
               inspectedEntity={inspectedEntity}
@@ -895,6 +899,7 @@ export function GlobeModePage() {
               linkPhysics={geoLinkPhysics}
               jurisdictionRisks={geoRisks}
               conflux={geoConflux}
+              rpkiDefense={geoRpkiDefense}
               mutating={geoMutating || mutating}
               onToggleCable={(cableId, nextStatus) => {
                 if (!ensureAuth()) return;
@@ -942,6 +947,7 @@ export function GlobeModePage() {
           <LiveCommandDock
             activeCommands={geoCommands}
             mutating={geoMutating}
+            selectedNodeId={selectedNodeId}
             selectedNodeName={selectedNode?.name ?? null}
             onTrigger={(commandId) => {
               if (!ensureAuth()) return;

@@ -361,6 +361,40 @@ class LabdClient:
             {"ns": ns, "country_code": country_code},
         )
 
+    async def route_apply_bgp_hijack(
+        self,
+        *,
+        deployment_id: str,
+        ns: str,
+        hijack_id: str,
+        announced_prefix: str,
+        rogue_as: str,
+        asymmetric_raptor: bool = False,
+        detour_delay_ms: float = 0.0,
+        nexthop_ip: str | None = None,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "deployment_id": deployment_id,
+            "ns": ns,
+            "hijack_id": hijack_id,
+            "announced_prefix": announced_prefix,
+            "rogue_as": rogue_as,
+            "asymmetric_raptor": asymmetric_raptor,
+            "detour_delay_ms": detour_delay_ms,
+        }
+        if nexthop_ip is not None:
+            params["nexthop_ip"] = nexthop_ip
+        return await self.call("route.apply_bgp_hijack", params)
+
+    async def route_clear_bgp_hijack(self, ns: str, hijack_id: str) -> dict[str, Any]:
+        return await self.call(
+            "route.clear_bgp_hijack",
+            {"ns": ns, "hijack_id": hijack_id},
+        )
+
+    async def route_list_bgp_hijack(self, ns: str) -> dict[str, Any]:
+        return await self.call("route.list_bgp_hijack", {"ns": ns}, timeout_s=5.0)
+
     async def proc_tor_keygen(
         self,
         *,

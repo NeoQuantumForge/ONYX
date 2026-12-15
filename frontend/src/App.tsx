@@ -20,6 +20,7 @@ import { TorInfrastructurePage } from "./pages/TorInfrastructurePage";
 import { TrafficResearchPage } from "./pages/TrafficResearchPage";
 import { TunnelObservatoryPage } from "./pages/TunnelObservatoryPage";
 import { getSharedWsClient } from "./services/ws";
+import { useGeoStore } from "./stores/geoStore";
 import { useSystemStore } from "./stores/systemStore";
 import { useTopologyStore } from "./stores/topologyStore";
 import { useTorStore } from "./stores/torStore";
@@ -30,7 +31,9 @@ export function App() {
   const setActiveSection = useUiStore((s) => s.setActiveSection);
   const loadFullSnapshot = useSystemStore((s) => s.loadFullSnapshot);
   const loadTopologyList = useTopologyStore((s) => s.loadTopologyList);
+  const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
 
   useEffect(() => {
     const wsClient = getSharedWsClient();
@@ -43,6 +46,10 @@ export function App() {
       wsClient.stop();
     };
   }, [loadFullSnapshot, loadTopologyList, loadDeployments]);
+
+  useEffect(() => {
+    void loadGeoState(activeTopologyId);
+  }, [activeTopologyId, loadGeoState]);
 
   useEffect(() => {
     const onHashChange = () => {

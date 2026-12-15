@@ -159,11 +159,24 @@ where marked 🐳 once Docker is installed).
   WebTunnel bypass verified; cable & satellite mid-simulation failover verified; Conflux dual-leg gains recorded; full native
   (`105` pytest, `47` Vitest) and live Docker `--profile netlab` verification (`scripts/verify_phase14.py`) green.
 
+### Phase 15 — BGP Route Hijacking, RPKI/Counter-RAPTOR Defenses & Persistent PiP Mini-Globe Overlay
+- **Deliverables**: Persistent draggable/dockable Picture-in-Picture Mini-Globe Overlay & 50/50 Split-View Mode inside `AppShell`
+  with top-bar controls (`Mini-Globe: ON / OFF`, `Split-View`, `Full Globe`) and automatic canvas pause/unmount when OFF or on
+  `#globe-mode`; one-click **BGP Prefix Hijacking** & **Asymmetric AS Path (RAPTOR)** visualizer in Globe Command Dock,
+  Mini-Globe HUD, and Adversary Console backed by real `onyx-labd` Linux policy routing (`route.apply_bgp_hijack`,
+  `route.clear_bgp_hijack`, `route.list_bgp_hijack`, `table 166`, `nftables` forward & TCP ACK return-path marks), bent 3D circuit
+  arcs & End-to-End Correlation Risk alerts; one-click **RPKI / ROV + Counter-RAPTOR** guard defense with RFC 6811 ROA validation,
+  AS-hijack resilience guard weighting, live hijack deflection, and automated ONYX circuit evacuation (`docs/PHASE_15_STATUS.md`).
+- **Acceptance**: Zero duplicate WebGL rendering cost on OFF / Split-View / `#globe-mode`; live `onyx-labd` kernel BGP policy
+  routing & clean teardown (`inventory.clean == True`); ROA rejection & Counter-RAPTOR evacuation verified; full native
+  (`108` pytest, `50` Vitest, `0` ruff/mypy/ESLint/no-fake-data issues) and live Docker `--profile netlab` verification
+  (`scripts/verify_phase15.py` + `scripts/verify_phase14.py`) green.
+
 ## 4. Implementation checklist (high level)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
 - [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [x] P8 capture & analysis
-- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer
+- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer → [x] P15 BGP Hijacking, RPKI/Counter-RAPTOR & Persistent PiP Mini-Globe
 
 ## 5. Technical risk register
 
