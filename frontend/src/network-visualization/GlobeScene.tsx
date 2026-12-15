@@ -13,6 +13,8 @@ import {
 import type {
   ActiveGlobeCommandModel,
   BgpHijackStateModel,
+  CircuitOnionXRayModel,
+  CircuitPaddingStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
   GeoLinkPhysicsModel,
@@ -27,6 +29,7 @@ import type {
 import {
   AttackDefenceVfxLayer,
   BgpRaptorRpkiLayer,
+  CircuitPaddingVfxLayer,
   ColoredParticleStream,
   ConfluxDualLegLayer,
   OnionPowVfxLayer,
@@ -91,12 +94,15 @@ export interface GlobeSceneProps {
   bgpHijack?: BgpHijackStateModel;
   rpkiDefense?: RpkiCounterRaptorStateModel;
   onionPow?: OnionPowStateModel;
+  circuitPadding?: CircuitPaddingStateModel;
+  circuitXrays?: CircuitOnionXRayModel[];
   cameraCommand: { type: "reset" | "focus"; target?: [number, number, number]; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onRepositionNode: (nodeId: string, lat: number, lon: number) => void;
   onClickCable?: (cable: SubmarineCableModel) => void;
   onClickSatellite?: (sat: SatelliteModel) => void;
   onClickLink?: (linkId: string) => void;
+  onClickCircuit?: (xray: CircuitOnionXRayModel) => void;
   onPerfUpdate: (perf: GlobePerfTelemetry) => void;
 }
 
@@ -401,12 +407,15 @@ export function GlobeScene({
   bgpHijack,
   rpkiDefense,
   onionPow,
+  circuitPadding,
+  circuitXrays = [],
   cameraCommand,
   onSelectNode,
   onRepositionNode,
   onClickCable,
   onClickSatellite,
   onClickLink,
+  onClickCircuit,
   onPerfUpdate,
 }: GlobeSceneProps) {
   const { camera, gl } = useThree();
@@ -1001,6 +1010,55 @@ export function GlobeScene({
         <lineSegments geometry={circuitLineGeometry}>
           <lineBasicMaterial vertexColors transparent opacity={0.98} />
         </lineSegments>
+      )}
+
+      {/* Phase 17: Clickable Active Circuit Onion-Peel X-Ray Nodes at Circuit Midpoints */}
+      {onClickCircuit &&
+        circuitXrays.map((xray) => {
+          const hopIds = xray.hop_node_ids;
+          if (hopIds.length < 2) return null;
+          const a = nodePositionsById[hopIds[0]];
+          const b = nodePositionsById[hopIds[1]];
+          if (!a || !b) return null;
+          const pts = sampleGreatCircleArcPoints(
+            a.lat,
+            a.lon,
+            b.lat,
+            b.lon,
+            GLOBE_RADIUS * 1.022,
+            8,
+            0.18
+          );
+          const mid = pts[Math.floor(pts.length / 2)];
+          return (
+            <mesh
+              key={`xray-hit-${xray.circuit_id}`}
+              position={mid}
+              onClick={(e: ThreeEvent<MouseEvent>) => {
+                e.stopPropagation();
+                onClickCircuit(xray);
+              }}
+              onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+                e.stopPropagation();
+                document.body.style.cursor = "pointer";
+              }}
+              onPointerOut={() => {
+                document.body.style.cursor = "auto";
+              }}
+            >
+              <octahedronGeometry args={[0.032, 0]} />
+              <meshBasicMaterial color="#22D3EE" transparent opacity={0.85} />
+            </mesh>
+          );
+        })}
+
+      {/* Phase 17: Adaptive Circuit Padding State Machine VFX Layer */}
+      {circuitPadding?.enabled && (
+        <CircuitPaddingVfxLayer
+          circuitPadding={circuitPadding}
+          nodePositionsById={nodePositionsById}
+          lightweight={lightweightMode}
+        />
       )}
 
       {/* Phase 14: Conflux Dual-Leg Multipath Visualization (Proposal 329) */}

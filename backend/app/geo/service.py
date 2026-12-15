@@ -6,6 +6,7 @@ import math
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from app.attacks.service import AttackService
@@ -32,6 +33,13 @@ from app.geo.bgp import (
     resolve_rogue_as_profile,
 )
 from app.geo.cables import CableStatus, SubmarineCable, build_default_cables
+from app.geo.circuit_padding import (
+    PROFILE_SPECS,
+    CircuitPaddingConfig,
+    CircuitPaddingState,
+    PaddingMachineProfile,
+    simulate_circuit_padding_machine,
+)
 from app.geo.countries import (
     COUNTRIES_CATALOGUE,
     CountryProfile,
@@ -50,10 +58,12 @@ from app.geo.onion_pow import (
     verify_onion_pow_directives_standalone,
     verify_torrc_with_tor,
 )
+from app.geo.onion_xray import build_circuit_xrays
 from app.geo.physics import (
     TransportPreference,
     compute_link_physics,
 )
+from app.geo.research_bundle import package_research_bundle
 from app.geo.satellites import (
     OrbitalShell,
     SatelliteNode,
@@ -258,6 +268,9 @@ class GeoInfrastructureService:
             pow_support_reason=pow_reason,
             torrc_directives=OnionPowConfig().torrc_lines(),
         )
+        self.circuit_padding: CircuitPaddingState = CircuitPaddingState()
+        self.research_bundles: dict[str, dict[str, Any]] = {}
+        self._refresh_circuit_padding_state(None, {}, None)
 
     def _topology_service(self) -> TopologyService:
         return TopologyService(
@@ -570,14 +583,18 @@ class GeoInfrastructureService:
         node_meta: dict[str, dict[str, Any]] = {}
         link_physics: dict[str, dict[str, Any]] = {}
         jurisdiction_risks: list[dict[str, Any]] = []
+        circuit_xrays: list[dict[str, Any]] = []
         if topo is not None:
             node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
             link_physics = self._compute_topology_link_physics(topo)
             jurisdiction_risks = self._compute_jurisdiction_risks(topo, node_meta, dep_state)
             self._refresh_rpki_tables(topo, node_meta, dep_state)
             self._refresh_onion_pow_state(topo, node_meta, dep_state)
+            self._refresh_circuit_padding_state(topo, node_meta, dep_state)
+            circuit_xrays = self._build_circuit_xrays(topo, node_meta, link_physics, dep_state)
         else:
             self._refresh_onion_pow_state(None, {}, dep_state)
+            self._refresh_circuit_padding_state(None, {}, dep_state)
 
         shells_summary: dict[str, dict[str, Any]] = {}
         for shell in ("LEO", "MEO", "GEO"):
@@ -618,6 +635,8 @@ class GeoInfrastructureService:
             "bgp_hijack": self.bgp_hijack.to_dict(),
             "rpki_defense": self.rpki_defense.to_dict(),
             "onion_pow": self.onion_pow.to_dict(),
+            "circuit_padding": self.circuit_padding.to_dict(),
+            "circuit_xrays": circuit_xrays,
             "as_of_seq": as_of_seq,
         }
 
@@ -2707,6 +2726,8 @@ class GeoInfrastructureService:
             pow_support_reason=pow_reason,
             torrc_directives=OnionPowConfig().torrc_lines(),
         )
+        self.circuit_padding = CircuitPaddingState()
+        self._refresh_circuit_padding_state(None, {}, None)
         return await self.get_state()
 
     def _refresh_onion_pow_state(
@@ -3014,3 +3035,297 @@ class GeoInfrastructureService:
             )
         self.bus.fanout(env)
         return {**payload, "as_of_seq": env.seq}
+
+    # --- Phase 17: Adaptive Circuit Padding State Machine, Onion-Peel X-Ray & Research Bundle ---
+
+    def _refresh_circuit_padding_state(
+        self,
+        topo: TopologyModel | None,
+        node_meta: dict[str, dict[str, Any]],
+        dep_state: LiveDeploymentState | None,
+    ) -> None:
+        st = self.circuit_padding
+        cfg = CircuitPaddingConfig(
+            enabled=st.enabled,
+            profile=st.profile,
+            gap_threshold_ms=st.gap_threshold_ms,
+            max_padding_overhead_pct=st.max_padding_overhead_pct,
+            target_hs_obfuscation=st.target_hs_obfuscation,
+        ).normalized()
+        spec = PROFILE_SPECS[cfg.profile]
+        st.machine_id = str(spec["machine_id"])
+        st.machine_label = str(spec["label"])
+        st.profile = cfg.profile
+        st.gap_threshold_ms = cfg.gap_threshold_ms
+        st.max_padding_overhead_pct = cfg.max_padding_overhead_pct
+        st.topology_id = topo.id if topo is not None else st.topology_id
+        st.tor_directives = [
+            f"CircuitPadding {1 if cfg.enabled else 0}",
+            f"ReducedCircuitPadding {0 if cfg.enabled else 1}",
+            f"ConnectionPadding {'1' if cfg.enabled else 'auto'}",
+        ]
+
+        hops: list[str] = []
+        if topo is not None:
+            for kind in ("tor_client", "guard_relay", "middle_relay", "onion_service", "exit_relay"):
+                found = next((n.id for n in topo.nodes if n.kind.value == kind), None)
+                if found and found not in hops:
+                    hops.append(found)
+                if len(hops) >= 4:
+                    break
+        st.target_circuit_hops = hops
+
+        (
+            transitions,
+            final_state,
+            counts,
+            total_real,
+            total_pad,
+            overhead_pct,
+            hs_masked_pct,
+            comparison,
+            baseline_gaps,
+            defended_gaps,
+        ) = simulate_circuit_padding_machine(config=cfg)
+
+        st.status = "active" if cfg.enabled else "idle"
+        st.current_state = final_state if cfg.enabled else "IDLE"
+        st.negotiated_command = "PADDING_NEGOTIATED" if cfg.enabled else "NONE"
+        st.real_cells_sent = total_real
+        st.padding_cells_sent = total_pad
+        st.padding_overhead_pct = overhead_pct
+        st.hs_intro_rend_masked_pct = hs_masked_pct
+        st.state_counts = counts
+        st.transitions = [t.to_dict() for t in transitions]
+        st.classifier_comparison = comparison
+        st.baseline_gaps_ms = baseline_gaps
+        st.defended_gaps_ms = defended_gaps
+        if dep_state is None:
+            st.mode = "simulated"
+        st.updated_at = datetime.now(UTC).isoformat()
+
+    def _build_circuit_xrays(
+        self,
+        topo: TopologyModel,
+        node_meta: dict[str, dict[str, Any]],
+        link_physics: dict[str, dict[str, Any]],
+        dep_state: LiveDeploymentState | None,
+    ) -> list[dict[str, Any]]:
+        topo_nodes_dicts = [{"id": n.id, "name": n.name, "kind": n.kind.value} for n in topo.nodes]
+        live_circs: list[dict[str, Any]] = []
+        if dep_state is not None and dep_state.topology.id == topo.id:
+            for c in dep_state.registry.circuits.values():
+                hop_ids = [str(h["node_id"]) for h in c.path if isinstance(h, dict) and h.get("node_id")]
+                live_circs.append(
+                    {
+                        "circuit_id": c.id,
+                        "tor_circ_id": c.tor_circ_id,
+                        "controller_node_id": c.controller_node_id,
+                        "purpose": c.purpose or "GENERAL",
+                        "status": c.status,
+                        "hop_node_ids": hop_ids,
+                    }
+                )
+        return build_circuit_xrays(
+            topology_nodes=topo_nodes_dicts,
+            node_meta=node_meta,
+            link_physics=link_physics,
+            live_circuits=live_circs,
+            padding_enabled=self.circuit_padding.enabled,
+            bgp_hijack_active=self.bgp_hijack.active,
+            bgp_target_node_id=self.bgp_hijack.target_node_id,
+        )
+
+    async def set_circuit_padding(
+        self,
+        *,
+        enabled: bool,
+        profile: PaddingMachineProfile | None = None,
+        gap_threshold_ms: float | None = None,
+        max_padding_overhead_pct: float | None = None,
+        target_hs_obfuscation: bool | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Toggle/configure Tor Adaptive Circuit Padding State Machine (padding-spec.txt / Interspace)."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes} if topo else {}
+
+        st = self.circuit_padding
+        st.enabled = bool(enabled)
+        if profile is not None:
+            st.profile = profile
+        if gap_threshold_ms is not None:
+            st.gap_threshold_ms = float(gap_threshold_ms)
+        if max_padding_overhead_pct is not None:
+            st.max_padding_overhead_pct = float(max_padding_overhead_pct)
+        if target_hs_obfuscation is not None:
+            st.target_hs_obfuscation = bool(target_hs_obfuscation)
+
+        applied_real = False
+        if dep_state is not None:
+            for ctrl in dep_state.controllers.values():
+                if ctrl.connected:
+                    try:
+                        await ctrl.set_conf(
+                            {
+                                "CircuitPadding": "1" if st.enabled else "0",
+                                "ReducedCircuitPadding": "0" if st.enabled else "1",
+                            }
+                        )
+                        applied_real = True
+                    except Exception as exc:
+                        logger.warning("circuit_padding_setconf_failed", error=str(exc))
+        st.tor_conf_applied = applied_real
+        st.mode = "real" if applied_real else "simulated"
+
+        self._refresh_circuit_padding_state(topo, node_meta, dep_state)
+
+        focus: dict[str, float] | None = None
+        if st.target_circuit_hops:
+            first_meta = node_meta.get(st.target_circuit_hops[0])
+            if first_meta:
+                focus = {"lat": float(first_meta["lat"]), "lon": float(first_meta["lon"])}
+
+        payload = {
+            "circuit_padding": st.to_dict(),
+            "focus": focus,
+            "summary": (
+                f"Circuit Padding Machine {'ENABLED' if st.enabled else 'DISABLED'} "
+                f"({st.machine_id}, state={st.current_state}, overhead={st.padding_overhead_pct:.1f}%)"
+            ),
+        }
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.circuit_padding_updated",
+                target=st.machine_id,
+                outcome="ok",
+                details={
+                    "enabled": st.enabled,
+                    "profile": st.profile,
+                    "current_state": st.current_state,
+                    "padding_overhead_pct": st.padding_overhead_pct,
+                    "mode": st.mode,
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.circuit_padding_updated",
+                payload=payload,
+                source="geo.circuit_padding",
+                mode=Mode.REAL if applied_real else Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+                topology_version=topo.version if topo else None,
+                subject=SubjectRef(
+                    deployment_id=dep_state.deployment_id if dep_state else None,
+                ),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    async def get_circuit_xrays(self, *, topology_id: str | None = None) -> dict[str, Any]:
+        """Return live 3-Layer Cryptographic Onion-Peel X-Rays for active circuits."""
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        as_of_seq = await self.bus.latest_seq()
+        if topo is None:
+            return {"topology_id": None, "circuits": [], "as_of_seq": as_of_seq}
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes}
+        link_physics = self._compute_topology_link_physics(topo)
+        xrays = self._build_circuit_xrays(topo, node_meta, link_physics, dep_state)
+        return {"topology_id": topo.id, "circuits": xrays, "as_of_seq": as_of_seq}
+
+    async def export_research_bundle(
+        self,
+        *,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Package a one-click Wireshark (.pcapng) + Reproducible Jupyter Research Bundle .zip."""
+        geo_state = await self.get_state(topology_id=topology_id)
+        existing_caps: list[dict[str, Any]] = []
+        try:
+            from app.database.repositories.captures import CaptureRepository
+
+            async with self.db.read_session() as session:
+                records = await CaptureRepository.list_captures(session, limit=50)
+                for rec in records:
+                    paths = [rec.path] if rec.path else []
+                    existing_caps.append(
+                        {
+                            "capture_id": rec.id,
+                            "node_name": rec.node_name or "",
+                            "file_paths": paths,
+                        }
+                    )
+        except Exception as exc:
+            logger.warning("research_bundle_capture_lookup_skipped", error=str(exc))
+
+        bundle_dir = self.settings.resolved_runtime_dir / "research_bundles"
+        bundle = package_research_bundle(
+            output_dir=bundle_dir,
+            geo_state=geo_state,
+            existing_captures=existing_caps,
+        )
+        self.research_bundles[bundle["bundle_id"]] = bundle
+
+        payload = {
+            "bundle": {k: v for k, v in bundle.items() if k != "zip_path"},
+            "summary": (
+                f"Exported Research Bundle {bundle['filename']} "
+                f"({len(bundle['pcapng_files'])} .pcapng namespaces + Wireshark profile + Jupyter notebook)"
+            ),
+        }
+
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.research_bundle_exported",
+                target=bundle["bundle_id"],
+                outcome="ok",
+                details={
+                    "filename": bundle["filename"],
+                    "sha256": bundle["sha256"],
+                    "size_bytes": bundle["size_bytes"],
+                    "provenance": bundle["provenance"],
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.research_bundle_exported",
+                payload=payload,
+                source="geo.research_bundle",
+                mode=Mode.REAL if bundle["provenance"] == "real" else Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+                topology_id=geo_state.get("topology_id"),
+                subject=SubjectRef(
+                    deployment_id=geo_state.get("deployment_id"),
+                ),
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    def get_research_bundle_path(self, bundle_id: str) -> tuple[Path, str]:
+        """Resolve a previously exported research bundle zip file safely."""
+        entry = self.research_bundles.get(bundle_id)
+        if entry is not None:
+            path = Path(str(entry["zip_path"]))
+            if path.is_file():
+                return path, str(entry["filename"])
+        # Fallback lookup on disk (strict basename match, no path traversal)
+        safe_id = "".join(ch for ch in bundle_id if ch.isalnum() or ch in ("-", "_"))
+        bundle_dir = self.settings.resolved_runtime_dir / "research_bundles"
+        candidate = bundle_dir / f"onyx_research_{safe_id}.zip"
+        if safe_id == bundle_id and candidate.is_file():
+            return candidate, candidate.name
+        raise OnyxError(
+            "RESEARCH_BUNDLE_NOT_FOUND",
+            f"Research bundle '{bundle_id}' was not found.",
+            http_status=404,
+        )

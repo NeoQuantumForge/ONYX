@@ -186,11 +186,31 @@ where marked 🐳 once Docker is installed).
   `53` Vitest, `0` ruff/mypy/ESLint/no-fake-data issues) and live Docker `--profile netlab` verification
   (`scripts/verify_phase16.py` + `scripts/verify_phase15.py` + `scripts/verify_phase14.py`) green.
 
-## 4. Implementation checklist (high level)
+### Phase 17 — Final Capstone: Adaptive Circuit Padding Machine, Cryptographic Onion-Peel X-Ray, Research Bundle Export & `make verify-all` Lock
+- **Deliverables**: Probabilistic Tor Circuit Padding State Machine (`padding-spec.txt` / Interspace-style adaptive WF/HS defense
+  with `IDLE`, `BURST_OBSERVED`, `GAP_INJECTION` transitions, `PADDING_NEGOTIATE` / `RELAY_DROP` cell injection, live 3D globe VFX,
+  and before-vs-after WF/HS classifier Recall/FPR & Mann-Whitney U / Cliff's delta / bootstrap 95% CI telemetry) in Globe Command
+  Dock, Mini-Globe HUD, and Defence Laboratory (`backend/app/geo/circuit_padding.py`, `CircuitPaddingControls.tsx`,
+  `CircuitPaddingTelemetryCharts.tsx`); Interactive 3-Layer Cryptographic **"Onion-Peel" Layer X-Ray** on the Globe (`Client → Guard
+  [Layer 3] → Middle [Layer 2] → Exit [Layer 1]`) displaying per-hop ephemeral `CircID`, symmetric cipher envelope, propagation RTT,
+  AS/jurisdiction risk badge, and 512-byte cell throughput (`backend/app/geo/onion_xray.py`, `ArcInspectorPopover.tsx`); One-Click
+  **Wireshark (`.pcapng`) & Reproducible Jupyter Research Bundle Export** across Globe Command Dock, Mini-Globe HUD, Packet
+  Intelligence, and Reports packaging per-namespace `.pcapng` (`client`, `bridge`, `guard`, `middle`, `exit`, `onion`), pre-tuned
+  Wireshark `dfilters`/`colorfilters`/`WIRESHARK_GUIDE.md`, `experiment_telemetry.json`, runnable `reproduce_onyxs_results.ipynb`,
+  and SHA-256 `MANIFEST.json` (`backend/app/geo/research_bundle.py`, `ResearchBundleExportButton.tsx`); deterministic **"Knockout
+  5-Minute Viva Showcase"** preset in `VivaShowcaseBar` + root `Makefile` `verify-all` lock (`docs/PHASE_17_SPEC.md`,
+  `docs/PHASE_17_STATUS.md`).
+- **Acceptance**: Full `make verify-all` passes end-to-end across native (`115` pytest, `57` Vitest, `0` ruff/mypy/ESLint/no-fake-data
+  issues), live Docker Compose `--profile netlab` (`verify_phase14.py` + `verify_phase15.py` + `verify_phase16.py` +
+  `verify_phase17.py` including `tshark -r` PCAPNG dissection & independent `reproduce_onyxs_results.ipynb` execution), and
+  `verify_clean_state.py` confirming zero leaked `onyx-*` namespaces, zero `ox*` interfaces, zero orphan Tor PIDs, and zero
+  frontend asset/console errors.
+
+## 4. Implementation checklist (high level — 100% Complete, Phases 1–17)
 
 - [x] P1 foundation & compatibility spike → [x] P2 deployment → [x] P3 shell & dashboard → [x] P4 Architect → [x] P5 Globe
 - [x] P6 Loopback Tor & Circuit Explorer → [x] P7 labd, emulation, Namespaced Tor → [x] P8 capture & analysis
-- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer → [x] P15 BGP Hijacking, RPKI/Counter-RAPTOR & Persistent PiP Mini-Globe → [x] P16 Tor v3 Onion Service Equi-X PoW DoS Defense
+- [x] P9 Attack Lab → [x] P10 Defence Lab → [x] P11 Research → [x] P12 Experiments & reports → [x] P13 refinement → [x] P14 Geo-Infrastructure & Live Globe Visualizer → [x] P15 BGP Hijacking, RPKI/Counter-RAPTOR & Persistent PiP Mini-Globe → [x] P16 Tor v3 Onion Service Equi-X PoW DoS Defense → [x] P17 Final Capstone (Adaptive Circuit Padding Machine, Onion-Peel X-Ray, Wireshark/Jupyter Research Bundle & `make verify-all` Lock)
 
 ## 5. Technical risk register
 

@@ -322,6 +322,8 @@ const SAMPLE_GEO_STATE: GeoStateResponse = {
     updated_at: "",
   },
   onion_pow: {},
+  circuit_padding: {},
+  circuit_xrays: [],
   as_of_seq: 12,
 };
 

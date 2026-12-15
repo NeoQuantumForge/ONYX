@@ -23,6 +23,8 @@ import type {
 import type {
   ActiveGlobeCommandModel,
   BgpHijackStateModel,
+  CircuitOnionXRayModel,
+  CircuitPaddingStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
   GeoLinkPhysicsModel,
@@ -122,6 +124,8 @@ export interface GlobeViewportProps {
   bgpHijack?: BgpHijackStateModel;
   rpkiDefense?: RpkiCounterRaptorStateModel;
   onionPow?: OnionPowStateModel;
+  circuitPadding?: CircuitPaddingStateModel;
+  circuitXrays?: CircuitOnionXRayModel[];
   compactHud?: boolean;
   minHeightClass?: string;
   externalCameraFocus?: { lat: number; lon: number; label?: string; nonce: number } | null;
@@ -170,6 +174,8 @@ export function GlobeViewport({
   bgpHijack,
   rpkiDefense,
   onionPow,
+  circuitPadding,
+  circuitXrays = [],
   compactHud = false,
   minHeightClass = "min-h-[500px]",
   externalCameraFocus = null,
@@ -265,6 +271,12 @@ export function GlobeViewport({
       const phys = linkPhysics[linkId] ?? null;
       const nodeA = link ? geoNodes[link.a] ?? null : null;
       const nodeB = link ? geoNodes[link.b] ?? null : null;
+      const matchingXray =
+        link && circuitXrays.length > 0
+          ? circuitXrays.find(
+              (cx) => cx.hop_node_ids.includes(link.a) && cx.hop_node_ids.includes(link.b)
+            ) ?? circuitXrays[0]
+          : null;
       setInspected({
         kind: "link",
         linkId,
@@ -272,9 +284,20 @@ export function GlobeViewport({
         nodeA,
         nodeB,
         throughputBps: linkThroughputBps[linkId] ?? 0,
+        circuitXray: matchingXray,
       });
     },
-    [links, linkPhysics, geoNodes, linkThroughputBps, setInspected]
+    [links, linkPhysics, geoNodes, linkThroughputBps, circuitXrays, setInspected]
+  );
+
+  const handleClickCircuit = useCallback(
+    (xray: CircuitOnionXRayModel) => {
+      setInspected({
+        kind: "circuit",
+        xray,
+      });
+    },
+    [setInspected]
   );
 
   return (
@@ -325,6 +348,8 @@ export function GlobeViewport({
               bgpHijack={bgpHijack}
               rpkiDefense={rpkiDefense}
               onionPow={onionPow}
+              circuitPadding={circuitPadding}
+              circuitXrays={circuitXrays}
               cameraCommand={effectiveCameraCommand}
               onSelectNode={onSelectNode}
               onRepositionNode={onRepositionNode}
@@ -337,6 +362,7 @@ export function GlobeViewport({
                 handleFocusCoords(satellite.base_lat_deg, satellite.base_lon_deg);
               }}
               onClickLink={handleClickLink}
+              onClickCircuit={handleClickCircuit}
               onPerfUpdate={setPerf}
             />
           </Canvas>
@@ -441,6 +467,24 @@ export function GlobeViewport({
                 EQUI-X PoW: EFFORT {onionPow.suggested_effort} ·{" "}
                 {onionPow.legit_survival_latency_ms.toFixed(0)} ms
               </span>
+            )}
+            {circuitPadding?.enabled && (
+              <span
+                data-testid="globe-circpad-badge"
+                className="rounded border border-violet-400 bg-violet-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-violet-100 backdrop-blur-sm"
+              >
+                CIRCPAD: {circuitPadding.current_state} · +{circuitPadding.padding_overhead_pct.toFixed(1)}%
+              </span>
+            )}
+            {!compactHud && circuitXrays.length > 0 && (
+              <button
+                type="button"
+                data-testid="globe-inspect-circuit-xray-btn"
+                onClick={() => handleClickCircuit(circuitXrays[0])}
+                className="pointer-events-auto rounded border border-cyan-500/80 bg-cyan-950/85 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-100 backdrop-blur-sm hover:bg-cyan-900"
+              >
+                Onion-Peel X-Ray ({circuitXrays.length})
+              </button>
             )}
             {rpkiDefense?.enabled && (
               <span

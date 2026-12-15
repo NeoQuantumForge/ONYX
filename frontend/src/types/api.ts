@@ -281,6 +281,8 @@ export type GeoRpkiToggleRequest = Schema["GeoRpkiToggleRequest"];
 // Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense
 export type GeoOnionFloodRequest = Schema["GeoOnionFloodRequest"];
 export type GeoOnionPowDefenseRequest = Schema["GeoOnionPowDefenseRequest"];
+export type GeoCircuitPaddingRequest = Schema["GeoCircuitPaddingRequest"];
+export type GeoResearchBundleExportRequest = Schema["GeoResearchBundleExportRequest"];
 
 export type GlobeThemeId =
   | "obsidian-monochrome"
@@ -645,6 +647,159 @@ export interface OnionPowStateModel {
   mode: "real" | "simulated";
   telemetry_mode: "real" | "simulated";
   updated_at: string;
+}
+
+// Phase 17: Adaptive Circuit Padding State Machine, Onion-Peel X-Ray & Research Bundle
+export type PaddingMachineState = "IDLE" | "BURST_OBSERVED" | "GAP_INJECTION";
+export type PaddingMachineProfile =
+  | "interspace_wf_hs"
+  | "hs_intro_rend_obfuscation"
+  | "wf_gap_filler";
+
+export interface PaddingTransitionPointModel {
+  step: number;
+  t_ms: number;
+  from_state: PaddingMachineState;
+  to_state: PaddingMachineState;
+  trigger: string;
+  cell_command: string;
+  real_cells: number;
+  padding_cells: number;
+  inter_packet_gap_ms: number;
+  masked_gap_ms: number;
+  cumulative_overhead_pct: number;
+  hs_signature_masked: boolean;
+}
+
+export interface ClassifierMetricsSideModel {
+  recall: number;
+  fpr: number;
+  precision: number;
+  f1: number;
+  roc_auc: number;
+  mean_gap_ms: number;
+  mean_gap_ci_95: [number, number] | null;
+}
+
+export interface CircuitPaddingClassifierComparisonModel {
+  before: ClassifierMetricsSideModel;
+  after: ClassifierMetricsSideModel;
+  delta_recall: number;
+  delta_fpr: number;
+  delta_f1: number;
+  mann_whitney_u: number | null;
+  mann_whitney_p: number | null;
+  cliffs_delta: number | null;
+  cliffs_magnitude: string;
+  gap_diff_ci_95: [number, number] | null;
+  statistically_significant: boolean;
+  defense_active: boolean;
+}
+
+export interface CircuitPaddingStateModel {
+  enabled: boolean;
+  status: "idle" | "negotiating" | "active";
+  current_state: PaddingMachineState;
+  profile: PaddingMachineProfile;
+  machine_id: string;
+  machine_label: string;
+  negotiated_command: string;
+  gap_threshold_ms: number;
+  max_padding_overhead_pct: number;
+  target_hs_obfuscation: boolean;
+  topology_id: string | null;
+  target_circuit_hops: string[];
+  tor_conf_applied: boolean;
+  tor_directives: string[];
+  real_cells_sent: number;
+  padding_cells_sent: number;
+  padding_overhead_pct: number;
+  hs_intro_rend_masked_pct: number;
+  state_counts: Record<PaddingMachineState, number>;
+  transitions: PaddingTransitionPointModel[];
+  classifier_comparison: CircuitPaddingClassifierComparisonModel | null;
+  baseline_gaps_ms: number[];
+  defended_gaps_ms: number[];
+  mode: "real" | "simulated";
+  telemetry_mode: "real" | "simulated";
+  updated_at: string;
+}
+
+export interface OnionPeelLayerModel {
+  layer_index: number;
+  hop_index: number;
+  role: string;
+  layer_title: string;
+  hop_node_id: string;
+  hop_name: string;
+  country_code: string;
+  country_name: string;
+  as_number: string;
+  as_org: string;
+  jurisdiction_bloc: "five_eyes" | "nine_eyes" | "fourteen_eyes" | "non_aligned";
+  jurisdiction_risk_level: "low" | "moderate" | "elevated" | "high" | "critical";
+  ephemeral_circ_id: string;
+  symmetric_cipher_envelope: string;
+  key_agreement: string;
+  propagation_rtt_ms: number;
+  cumulative_rtt_ms: number;
+  cell_size_bytes: number;
+  link_v4_cell_bytes: number;
+  cell_throughput_cps: number;
+  throughput_kbps: number;
+  padding_machine_active: boolean;
+}
+
+export interface CircuitOnionXRayModel {
+  circuit_id: string;
+  tor_circ_id: string;
+  purpose: string;
+  status: string;
+  mode: "real" | "simulated";
+  client: {
+    node_id: string;
+    name: string;
+    kind: string;
+    country_code: string;
+    country_name: string;
+    as_number: string;
+    as_org: string;
+    jurisdiction_bloc: "five_eyes" | "nine_eyes" | "fourteen_eyes" | "non_aligned";
+    jurisdiction_risk_level: string;
+  };
+  hop_node_ids: string[];
+  total_rtt_ms: number;
+  total_cell_rate_cps: number;
+  throughput_kbps: number;
+  padding_machine_active: boolean;
+  layers: OnionPeelLayerModel[];
+}
+
+export interface ResearchBundleExportModel {
+  bundle_id: string;
+  filename: string;
+  download_url: string;
+  sha256: string;
+  size_bytes: number;
+  namespaces: string[];
+  pcapng_files: Array<{
+    namespace: string;
+    filename: string;
+    ip_address: string;
+    peer_ip: string;
+    packet_count: number;
+    total_bytes: number;
+    size_bytes: number;
+    provenance: "real" | "simulated";
+    sha256: string;
+  }>;
+  wireshark_files: string[];
+  telemetry_file: string;
+  notebook_file: string;
+  manifest_file: string;
+  stats_summary: Record<string, unknown>;
+  provenance: "real" | "mixed" | "simulated";
+  created_at: string;
 }
 
 export type SectionId =

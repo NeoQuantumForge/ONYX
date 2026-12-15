@@ -6,6 +6,8 @@ import type {
   BgpTargetRole,
   BypassMethod,
   CensorshipMode,
+  CircuitOnionXRayModel,
+  CircuitPaddingStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
   EventEnvelope,
@@ -19,6 +21,8 @@ import type {
   JurisdictionRiskModel,
   OnionPowStateModel,
   OrbitalShell,
+  PaddingMachineProfile,
+  ResearchBundleExportModel,
   RpkiCounterRaptorStateModel,
   SatelliteModel,
   SatelliteShellSummary,
@@ -61,6 +65,10 @@ export interface GeoStoreState {
   bgpHijack: BgpHijackStateModel;
   rpkiDefense: RpkiCounterRaptorStateModel;
   onionPow: OnionPowStateModel;
+  circuitPadding: CircuitPaddingStateModel;
+  circuitXrays: CircuitOnionXRayModel[];
+  lastResearchBundle: ResearchBundleExportModel | null;
+  exportingBundle: boolean;
   selectedRogueCountry: string;
   selectedBgpTargetRole: BgpTargetRole;
   lastCameraFocus: CameraFocusEvent | null;
@@ -152,6 +160,18 @@ export interface GeoStoreState {
     targetOnionNodeId?: string | null;
     topologyId?: string | null;
   }) => Promise<void>;
+  setCircuitPadding: (opts: {
+    enabled: boolean;
+    profile?: PaddingMachineProfile;
+    gapThresholdMs?: number;
+    maxPaddingOverheadPct?: number;
+    targetHsObfuscation?: boolean;
+    topologyId?: string | null;
+  }) => Promise<void>;
+  exportResearchBundle: (
+    topologyId?: string | null,
+    triggerDownload?: boolean
+  ) => Promise<ResearchBundleExportModel | null>;
   resetAll: () => Promise<void>;
   applyGeoEvent: (event: EventEnvelope) => void;
 }
@@ -246,6 +266,35 @@ export const DEFAULT_ONION_POW: OnionPowStateModel = {
   updated_at: "",
 };
 
+export const DEFAULT_CIRCUIT_PADDING: CircuitPaddingStateModel = {
+  enabled: false,
+  status: "idle",
+  current_state: "IDLE",
+  profile: "interspace_wf_hs",
+  machine_id: "CIRCPAD_MACHINE_INTERSPACE_WF_HS",
+  machine_label: "Interspace Adaptive WF + HS Intro/Rend",
+  negotiated_command: "NONE",
+  gap_threshold_ms: 38,
+  max_padding_overhead_pct: 42,
+  target_hs_obfuscation: true,
+  topology_id: null,
+  target_circuit_hops: [],
+  tor_conf_applied: false,
+  tor_directives: ["CircuitPadding 0", "ReducedCircuitPadding 1", "ConnectionPadding auto"],
+  real_cells_sent: 0,
+  padding_cells_sent: 0,
+  padding_overhead_pct: 0,
+  hs_intro_rend_masked_pct: 0,
+  state_counts: { IDLE: 0, BURST_OBSERVED: 0, GAP_INJECTION: 0 },
+  transitions: [],
+  classifier_comparison: null,
+  baseline_gaps_ms: [],
+  defended_gaps_ms: [],
+  mode: "simulated",
+  telemetry_mode: "simulated",
+  updated_at: "",
+};
+
 let cameraFocusNonce = 0;
 
 export const useGeoStore = create<GeoStoreState>((set, get) => ({
@@ -276,6 +325,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   bgpHijack: DEFAULT_BGP_HIJACK,
   rpkiDefense: DEFAULT_RPKI_DEFENSE,
   onionPow: DEFAULT_ONION_POW,
+  circuitPadding: DEFAULT_CIRCUIT_PADDING,
+  circuitXrays: [],
+  lastResearchBundle: null,
+  exportingBundle: false,
   selectedRogueCountry: "RU",
   selectedBgpTargetRole: "guard",
   lastCameraFocus: null,
@@ -324,6 +377,11 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
         ...DEFAULT_ONION_POW,
         ...((res.onion_pow as unknown as Partial<OnionPowStateModel> | undefined) ?? {}),
       },
+      circuitPadding: {
+        ...DEFAULT_CIRCUIT_PADDING,
+        ...((res.circuit_padding as unknown as Partial<CircuitPaddingStateModel> | undefined) ?? {}),
+      },
+      circuitXrays: (res.circuit_xrays ?? []) as unknown as CircuitOnionXRayModel[],
       lastSeq: Math.max(get().lastSeq, res.as_of_seq ?? 0),
     });
   },
@@ -695,6 +753,67 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       });
     } finally {
       set({ mutating: false });
+    }
+  },
+
+  setCircuitPadding: async (opts) => {
+    set({ mutating: true, error: null });
+    try {
+      const state = get();
+      const res = await onyxApi.setCircuitPadding({
+        enabled: opts.enabled,
+        profile: opts.profile ?? null,
+        gap_threshold_ms: opts.gapThresholdMs ?? null,
+        max_padding_overhead_pct: opts.maxPaddingOverheadPct ?? null,
+        target_hs_obfuscation: opts.targetHsObfuscation ?? null,
+        topology_id: opts.topologyId ?? state.topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, "Circuit Padding Machine");
+      }
+      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to toggle Circuit Padding Machine",
+      });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  exportResearchBundle: async (topologyId, triggerDownload = true) => {
+    set({ exportingBundle: true, error: null });
+    try {
+      const res = await onyxApi.exportResearchBundle({
+        topology_id: topologyId ?? get().topologyId,
+      });
+      const bundle = (res as Record<string, unknown>).bundle as
+        | ResearchBundleExportModel
+        | undefined;
+      if (bundle) {
+        set({ lastResearchBundle: bundle });
+        if (triggerDownload && typeof document !== "undefined") {
+          const anchor = document.createElement("a");
+          anchor.href = bundle.download_url;
+          anchor.download = bundle.filename;
+          anchor.rel = "noopener";
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+        }
+        return bundle;
+      }
+      return null;
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to export Wireshark Research Bundle",
+      });
+      return null;
+    } finally {
+      set({ exportingBundle: false });
     }
   },
 

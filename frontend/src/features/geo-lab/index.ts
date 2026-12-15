@@ -1,5 +1,10 @@
 export { BgpRaptorControls, type BgpRaptorControlsProps } from "./BgpRaptorControls";
 export {
+  CircuitPaddingControls,
+  type CircuitPaddingControlsProps,
+} from "./CircuitPaddingControls";
+export { CircuitPaddingTelemetryCharts } from "./CircuitPaddingTelemetryCharts";
+export {
   GlobeGeoSidebar,
   NodeGeoControls,
   type GlobeGeoSidebarProps,
@@ -17,4 +22,8 @@ export {
   OnionPowTelemetryCharts,
   type OnionPowTelemetryChartsProps,
 } from "./OnionPowTelemetryCharts";
+export {
+  ResearchBundleExportButton,
+  type ResearchBundleExportButtonProps,
+} from "./ResearchBundleExportButton";
 export { VivaShowcaseBar, type VivaShowcaseBarProps } from "./VivaShowcaseBar";

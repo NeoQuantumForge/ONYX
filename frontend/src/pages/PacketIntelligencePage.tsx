@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { ResearchBundleExportButton } from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
 import { useSystemStore } from "../stores/systemStore";
@@ -721,6 +722,7 @@ export function PacketIntelligencePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ResearchBundleExportButton variant="packet-intelligence" compact />
           <StatusBadge
             variant={namespacedActive ? "ok" : "warning"}
             label={namespacedActive ? "LIVE CAPTURE READY" : "OFFLINE ANALYSIS MODE"}

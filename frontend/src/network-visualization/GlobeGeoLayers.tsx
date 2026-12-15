@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type {
   ActiveGlobeCommandModel,
   BgpHijackStateModel,
+  CircuitPaddingStateModel,
   ConfluxStateModel,
   GeoLinkPhysicsModel,
   OnionPowStateModel,
@@ -1417,6 +1418,117 @@ export function OnionPowVfxLayer({
 
       {/* Live Red Flood Particles vs. Emerald/Cyan Legitimate Client Pulses */}
       <ColoredParticleStream arcs={onionParticles} lightweight={lightweight} />
+    </group>
+  );
+}
+
+export interface CircuitPaddingVfxLayerProps {
+  circuitPadding?: CircuitPaddingStateModel;
+  nodePositionsById: Record<string, { lat: number; lon: number; pos: [number, number, number] }>;
+  lightweight: boolean;
+}
+
+/**
+ * Phase 17 3D VFX Layer for the Adaptive Circuit Padding State Machine (padding-spec.txt / Interspace).
+ * Renders state-colored pulsing rings (IDLE cyan, BURST_OBSERVED amber, GAP_INJECTION violet)
+ * and targeted RELAY_DROP / CIRCPAD padding-cell pulse streams along the protected circuit hops.
+ */
+export function CircuitPaddingVfxLayer({
+  circuitPadding,
+  nodePositionsById,
+  lightweight,
+}: CircuitPaddingVfxLayerProps) {
+  const { paddingArcGeom, paddingParticles, hopTargets, stateColor } = useMemo(() => {
+    const linePos: number[] = [];
+    const particles: ColoredParticleArc[] = [];
+    const targets: Array<{ id: string; pos: [number, number, number] }> = [];
+
+    if (!circuitPadding || !circuitPadding.enabled) {
+      return {
+        paddingArcGeom: null,
+        paddingParticles: particles,
+        hopTargets: targets,
+        stateColor: "#A78BFA",
+      };
+    }
+
+    const color =
+      circuitPadding.current_state === "GAP_INJECTION"
+        ? "#A78BFA"
+        : circuitPadding.current_state === "BURST_OBSERVED"
+          ? "#F59E0B"
+          : "#22D3EE";
+
+    const hops = circuitPadding.target_circuit_hops
+      .map((id) => ({ id, rec: nodePositionsById[id] }))
+      .filter(
+        (h): h is { id: string; rec: { lat: number; lon: number; pos: [number, number, number] } } =>
+          Boolean(h.rec)
+      );
+
+    for (const h of hops) {
+      targets.push({ id: h.id, pos: h.rec.pos });
+    }
+
+    const segs = lightweight ? 14 : 24;
+    for (let i = 0; i < hops.length - 1; i++) {
+      const a = hops[i].rec;
+      const b = hops[i + 1].rec;
+      const pts = sampleGreatCircleArcPoints(
+        a.lat,
+        a.lon,
+        b.lat,
+        b.lon,
+        NODE_SURFACE_RADIUS + 0.015,
+        segs,
+        0.22
+      );
+      for (let j = 0; j < pts.length - 1; j++) {
+        linePos.push(...pts[j], ...pts[j + 1]);
+      }
+      particles.push({
+        points: pts,
+        colorHex: color,
+        speed: 0.72 + Math.min(0.6, circuitPadding.padding_overhead_pct / 80),
+        particlesPerArc: lightweight ? 3 : 6,
+      });
+    }
+
+    let geom: THREE.BufferGeometry | null = null;
+    if (linePos.length > 0) {
+      geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(linePos, 3));
+    }
+
+    return {
+      paddingArcGeom: geom,
+      paddingParticles: particles,
+      hopTargets: targets,
+      stateColor: color,
+    };
+  }, [circuitPadding, nodePositionsById, lightweight]);
+
+  useEffect(() => () => paddingArcGeom?.dispose(), [paddingArcGeom]);
+
+  if (!circuitPadding || !circuitPadding.enabled) return null;
+
+  return (
+    <group name="circuit-padding-vfx-layer">
+      {paddingArcGeom && (
+        <lineSegments geometry={paddingArcGeom}>
+          <lineBasicMaterial color={stateColor} transparent opacity={0.78} />
+        </lineSegments>
+      )}
+      {hopTargets.map((h) => (
+        <PulsingImpactRing
+          key={`circpad-ring-${h.id}`}
+          position={h.pos}
+          color={stateColor}
+          maxScale={2.3}
+          speed={circuitPadding.current_state === "GAP_INJECTION" ? 2.4 : 1.5}
+        />
+      ))}
+      <ColoredParticleStream arcs={paddingParticles} lightweight={lightweight} />
     </group>
   );
 }

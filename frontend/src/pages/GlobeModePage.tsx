@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import {
+  CircuitPaddingTelemetryCharts,
   GlobeGeoSidebar,
   LiveCommandDock,
   MultiCountryBuilderPanel,
@@ -19,6 +20,7 @@ import {
   VivaShowcaseBar,
   type GlobeSidebarTab,
 } from "../features/geo-lab";
+import type { VivaPresetId } from "../features/geo-lab/VivaShowcaseBar";
 import { NODE_KIND_META } from "../features/topology-editor/palette";
 import {
   GLOBE_KIND_VISUALS,
@@ -240,6 +242,8 @@ export function GlobeModePage() {
   const geoBgpHijack = useGeoStore((s) => s.bgpHijack);
   const geoRpkiDefense = useGeoStore((s) => s.rpkiDefense);
   const geoOnionPow = useGeoStore((s) => s.onionPow);
+  const geoCircuitPadding = useGeoStore((s) => s.circuitPadding);
+  const geoCircuitXrays = useGeoStore((s) => s.circuitXrays);
   const geoMutating = useGeoStore((s) => s.mutating);
   const geoError = useGeoStore((s) => s.error);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
@@ -259,6 +263,12 @@ export function GlobeModePage() {
   const disableConflux = useGeoStore((s) => s.disableConflux);
   const executeCommand = useGeoStore((s) => s.executeCommand);
   const clearCommand = useGeoStore((s) => s.clearCommand);
+  const triggerBgpHijack = useGeoStore((s) => s.triggerBgpHijack);
+  const setRpkiCounterRaptor = useGeoStore((s) => s.setRpkiCounterRaptor);
+  const setOnionIntroFlood = useGeoStore((s) => s.setOnionIntroFlood);
+  const setOnionPowDefense = useGeoStore((s) => s.setOnionPowDefense);
+  const setCircuitPadding = useGeoStore((s) => s.setCircuitPadding);
+  const exportResearchBundle = useGeoStore((s) => s.exportResearchBundle);
   const resetGeoAll = useGeoStore((s) => s.resetAll);
 
   const [nodeSearch, setNodeSearch] = useState("");
@@ -347,9 +357,9 @@ export function GlobeModePage() {
     }
   };
 
-  // Deterministic 6-step Viva Showcase runner calling real Phase 14 backend endpoints
+  // Deterministic 6-step Viva Showcase runner (Knockout 5-Minute Capstone + Classic Geo)
   const handleVivaStep = useCallback(
-    async (stepId: number): Promise<string> => {
+    async (stepId: number, preset: VivaPresetId): Promise<string> => {
       if (!ensureAuth()) {
         return "Authenticate with the ONYX operator token to run Viva Mode.";
       }
@@ -357,13 +367,16 @@ export function GlobeModePage() {
         setGeoTheme("obsidian-monochrome");
         setShowJurisdictionOverlay(false);
         const createdId = await buildMultiCountryTopology({
-          name: "onyx-viva-global-tor",
-          description: "Deterministic Phase 14 Viva Multi-Country Topology",
+          name: preset === "knockout" ? "onyx-knockout-viva-tor" : "onyx-viva-global-tor",
+          description:
+            preset === "knockout"
+              ? "Deterministic Phase 17 Knockout 5-Minute Viva Multi-Country Topology"
+              : "Deterministic Phase 14 Viva Multi-Country Topology",
           tor_backend: "namespaced",
           clients: 1,
           bridges: 1,
           guards: 2,
-          middles: 2,
+          middles: 3,
           exits: 2,
           onion_services: 1,
           authorities: 2,
@@ -375,9 +388,69 @@ export function GlobeModePage() {
           await loadTopology(createdId);
           await applyDistancePhysics(createdId);
         }
-        return "Step 1: Built multi-country Tor topology & applied ~200 km/ms subsea fiber RTT physics.";
+        return "Step 1: Built multi-country Tor topology & applied ~200 km/ms real subsea fiber RTT physics.";
       }
+
       const topoId = useTopologyStore.getState().activeTopologyId;
+
+      if (preset === "knockout") {
+        if (stepId === 2) {
+          setSidebarTab("cables");
+          await toggleCable("marea", "severed", topoId);
+          return "Step 2: Severed MAREA transatlantic subsea cable — pan to break & LEO/satellite failover active.";
+        }
+        if (stepId === 3) {
+          setSidebarTab("censorship");
+          const clientCountry =
+            Object.values(useGeoStore.getState().nodes).find((n) => n.kind === "tor_client")
+              ?.country_code ?? "PK";
+          await setCountryCensorship(clientCountry, "active_probing_obfs4_block", topoId);
+          await setCountryBypass(clientCountry, "webtunnel", topoId);
+          return `Step 3: Activated National DPI on ${clientCountry} & pierced via WebTunnel HTTPS TLS 1.3 bypass.`;
+        }
+        if (stepId === 4) {
+          setSidebarTab("risk");
+          setShowJurisdictionOverlay(true);
+          await triggerBgpHijack({
+            rogueCountryCode: "RU",
+            targetRole: "guard",
+            asymmetricRaptor: true,
+            topologyId: topoId,
+          });
+          await setRpkiCounterRaptor(true, topoId);
+          return "Step 4: Launched BGP Prefix Hijack + RAPTOR, then engaged RPKI/ROV & Counter-RAPTOR evacuation.";
+        }
+        if (stepId === 5) {
+          setShowJurisdictionOverlay(false);
+          await setOnionIntroFlood({
+            active: true,
+            floodRateRps: 1600,
+            topologyId: topoId,
+          });
+          await setOnionPowDefense({
+            powEnabled: true,
+            powQueueRate: 250,
+            powQueueBurst: 2500,
+            topologyId: topoId,
+          });
+          await setCircuitPadding({
+            enabled: true,
+            profile: "interspace_wf_hs",
+            topologyId: topoId,
+          });
+          return "Step 5: Flooded .onion Intro Points, then engaged Equi-X PoW Defense + CIRCPAD Adaptive Padding.";
+        }
+        if (stepId === 6) {
+          const bundle = await exportResearchBundle(topoId, true);
+          if (bundle) {
+            return `Step 6: Exported ${bundle.filename} (${bundle.pcapng_files.length} .pcapng + Wireshark profile + Jupyter notebook, SHA-256 ${bundle.sha256.slice(0, 10)}…).`;
+          }
+          return "Step 6: Research bundle export requested.";
+        }
+        return "Knockout 5-Minute Viva Showcase complete.";
+      }
+
+      // Classic Geo Viva sequence (Phase 14 backwards compatibility)
       if (stepId === 2) {
         setSidebarTab("cables");
         await toggleCable("marea", "severed", topoId);
@@ -430,6 +503,12 @@ export function GlobeModePage() {
       setCountryCensorship,
       setCountryBypass,
       enableConflux,
+      triggerBgpHijack,
+      setRpkiCounterRaptor,
+      setOnionIntroFlood,
+      setOnionPowDefense,
+      setCircuitPadding,
+      exportResearchBundle,
     ]
   );
 
@@ -859,6 +938,8 @@ export function GlobeModePage() {
               bgpHijack={geoBgpHijack}
               rpkiDefense={geoRpkiDefense}
               onionPow={geoOnionPow}
+              circuitPadding={geoCircuitPadding}
+              circuitXrays={geoCircuitXrays}
               externalCameraFocus={lastCameraFocus}
               mutatingGeo={geoMutating}
               inspectedEntity={inspectedEntity}
@@ -960,6 +1041,8 @@ export function GlobeModePage() {
               void clearCommand(commandId);
             }}
           />
+
+          {geoCircuitPadding.enabled && <CircuitPaddingTelemetryCharts />}
         </>
       )}
     </div>

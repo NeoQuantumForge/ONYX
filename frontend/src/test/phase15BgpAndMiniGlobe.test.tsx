@@ -169,6 +169,8 @@ const BASE_GEO_STATE: GeoStateResponse = {
     ],
   },
   onion_pow: {},
+  circuit_padding: {},
+  circuit_xrays: [],
   as_of_seq: 20,
 };
 

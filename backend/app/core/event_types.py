@@ -310,6 +310,9 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     # Phase 16: Tor v3 Onion Service Equi-X Proof-of-Work & Intro-Point DoS Defense
     "geo.onion_flood_updated": (EventCategory.ATTACK, GenericDomainPayload),
     "geo.onion_pow_updated": (EventCategory.DEFENCE, GenericDomainPayload),
+    # Phase 17: Adaptive Circuit Padding State Machine & Reproducible Research Bundle Export
+    "geo.circuit_padding_updated": (EventCategory.DEFENCE, GenericDomainPayload),
+    "geo.research_bundle_exported": (EventCategory.EXPERIMENT, GenericDomainPayload),
 }
 
 

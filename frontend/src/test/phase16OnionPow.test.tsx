@@ -220,6 +220,8 @@ const BASE_GEO_STATE: GeoStateResponse = {
     telemetry_mode: "simulated",
     updated_at: "2026-12-16T00:00:00Z",
   },
+  circuit_padding: {},
+  circuit_xrays: [],
   as_of_seq: 30,
 };
 

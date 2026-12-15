@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.permissions import require_operator
 from app.geo.bgp import BgpTargetRole
 from app.geo.cables import CableStatus, export_submarine_cables_geojson
+from app.geo.circuit_padding import PaddingMachineProfile
 from app.geo.countries import COUNTRIES_CATALOGUE
 from app.geo.physics import TransportPreference
 from app.geo.satellites import OrbitalShell, SatelliteStatus
@@ -132,6 +134,19 @@ class GeoOnionPowDefenseRequest(_StrictReq):
     topology_id: str | None = None
 
 
+class GeoCircuitPaddingRequest(_StrictReq):
+    enabled: bool
+    profile: PaddingMachineProfile | None = None
+    gap_threshold_ms: float | None = Field(default=None, ge=5.0, le=500.0)
+    max_padding_overhead_pct: float | None = Field(default=None, ge=5.0, le=150.0)
+    target_hs_obfuscation: bool | None = None
+    topology_id: str | None = None
+
+
+class GeoResearchBundleExportRequest(_StrictReq):
+    topology_id: str | None = None
+
+
 class GeoCountryItem(BaseModel):
     code: str
     iso3: str
@@ -168,6 +183,8 @@ class GeoStateResponse(BaseModel):
     bgp_hijack: dict[str, Any]
     rpki_defense: dict[str, Any]
     onion_pow: dict[str, Any]
+    circuit_padding: dict[str, Any]
+    circuit_xrays: list[dict[str, Any]]
     as_of_seq: int
 
 
@@ -521,6 +538,60 @@ async def set_onion_pow_defense(
         actor=actor,
     )
     return GeoActionResponse(**res)
+
+
+@router.post("/circuit-padding/toggle", response_model=GeoActionResponse)
+async def toggle_circuit_padding(
+    body: GeoCircuitPaddingRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_circuit_padding(
+        enabled=body.enabled,
+        profile=body.profile,
+        gap_threshold_ms=body.gap_threshold_ms,
+        max_padding_overhead_pct=body.max_padding_overhead_pct,
+        target_hs_obfuscation=body.target_hs_obfuscation,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.get("/circuits/xray", response_model=GeoActionResponse)
+async def get_circuit_xrays(
+    request: Request,
+    topology_id: str | None = Query(default=None),
+) -> GeoActionResponse:
+    res = await _geo_service(request).get_circuit_xrays(topology_id=topology_id)
+    return GeoActionResponse(**res)
+
+
+@router.post("/research-bundle/export", response_model=GeoActionResponse)
+async def export_research_bundle(
+    request: Request,
+    body: GeoResearchBundleExportRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    req = body or GeoResearchBundleExportRequest()
+    res = await _geo_service(request).export_research_bundle(
+        topology_id=req.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.get("/research-bundle/{bundle_id}/download")
+async def download_research_bundle(
+    bundle_id: str,
+    request: Request,
+) -> FileResponse:
+    zip_path, filename = _geo_service(request).get_research_bundle_path(bundle_id)
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=filename,
+    )
 
 
 @router.post("/reset", response_model=GeoStateResponse)

@@ -15,7 +15,9 @@ import { useSystemStore } from "../../stores/systemStore";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useUiStore, type MiniGlobeDock } from "../../stores/uiStore";
 import { BgpRaptorControls } from "./BgpRaptorControls";
+import { CircuitPaddingControls } from "./CircuitPaddingControls";
 import { OnionPowControls } from "./OnionPowControls";
+import { ResearchBundleExportButton } from "./ResearchBundleExportButton";
 
 const DOCK_CYCLE: MiniGlobeDock[] = ["bottom-right", "bottom-left", "top-right"];
 
@@ -64,6 +66,8 @@ function useSharedGlobeCanvasProps() {
   const bgpHijack = useGeoStore((s) => s.bgpHijack);
   const rpkiDefense = useGeoStore((s) => s.rpkiDefense);
   const onionPow = useGeoStore((s) => s.onionPow);
+  const circuitPadding = useGeoStore((s) => s.circuitPadding);
+  const circuitXrays = useGeoStore((s) => s.circuitXrays);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
   const mutatingGeo = useGeoStore((s) => s.mutating);
 
@@ -106,6 +110,8 @@ function useSharedGlobeCanvasProps() {
     bgpHijack,
     rpkiDefense,
     onionPow,
+    circuitPadding,
+    circuitXrays,
     externalCameraFocus: lastCameraFocus,
     mutatingGeo,
   };
@@ -226,6 +232,11 @@ export function MiniGlobeOverlay() {
               EQUI-X PoW
             </span>
           )}
+          {globeProps.circuitPadding.enabled && (
+            <span className="rounded bg-violet-900/90 px-1 py-0.5 text-[8px] font-bold text-violet-100">
+              CIRCPAD
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -292,11 +303,17 @@ export function MiniGlobeOverlay() {
         />
       </div>
 
-      {/* Compact Mini-Globe BGP/RAPTOR/RPKI & Onion Equi-X PoW HUD */}
-      <div className="max-h-[220px] space-y-2 overflow-y-auto border-t border-onyx-border bg-onyx-panel/95 p-2">
+      {/* Compact Mini-Globe BGP/RAPTOR/RPKI, Onion Equi-X PoW, CIRCPAD & Bundle Export HUD */}
+      <div className="max-h-[260px] space-y-2 overflow-y-auto border-t border-onyx-border bg-onyx-panel/95 p-2">
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
         <div className="border-t border-slate-800/80 pt-1.5">
           <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />
+        </div>
+        <div className="border-t border-slate-800/80 pt-1.5">
+          <CircuitPaddingControls variant="mini-hud" />
+        </div>
+        <div className="border-t border-slate-800/80 pt-1.5">
+          <ResearchBundleExportButton variant="mini-hud" />
         </div>
       </div>
     </div>
@@ -368,6 +385,8 @@ export function SplitGlobePane() {
       <div className="space-y-2">
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
         <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />
+        <CircuitPaddingControls variant="mini-hud" />
+        <ResearchBundleExportButton variant="mini-hud" />
       </div>
     </section>
   );

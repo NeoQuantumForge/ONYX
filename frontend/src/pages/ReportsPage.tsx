@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge } from "../components/ui";
+import { ResearchBundleExportButton } from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import type { ReportResponse, RunComparisonResponse, RunResponse } from "../types/api";
 
@@ -160,15 +161,18 @@ export function ReportsPage() {
             reports with provenance mode grouping and SHA-256 verified PCAP/PCAPNG bundles.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshAll()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded border border-cyan-700/70 bg-cyan-950/60 px-3 py-1.5 font-mono text-xs text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ResearchBundleExportButton variant="reports" compact />
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded border border-cyan-700/70 bg-cyan-950/60 px-3 py-1.5 font-mono text-xs text-cyan-200 hover:bg-cyan-900/50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}

@@ -11,7 +11,12 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
-import { OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
+import {
+  CircuitPaddingControls,
+  CircuitPaddingTelemetryCharts,
+  OnionPowControls,
+  OnionPowTelemetryCharts,
+} from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
 import { useGeoStore } from "../stores/geoStore";
@@ -72,6 +77,7 @@ export function DefenceLaboratoryPage() {
   const geoLoaded = useGeoStore((s) => s.loaded);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
   const onionPow = useGeoStore((s) => s.onionPow);
+  const circuitPadding = useGeoStore((s) => s.circuitPadding);
   const events = useEventStore((s) => s.events);
   const lastDefenceSeq = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -636,6 +642,38 @@ export function DefenceLaboratoryPage() {
           </p>
           <OnionPowControls variant="defence-lab" />
           <OnionPowTelemetryCharts />
+        </div>
+      </Panel>
+
+      {/* Phase 17: Tor Circuit Padding State Machine (padding-spec.txt / Interspace Adaptive WF/HS Defense) */}
+      <Panel
+        title="Tor Circuit Padding State Machine (padding-spec.txt / Interspace Adaptive WF/HS Defense)"
+        actions={
+          <div className="flex items-center gap-1.5">
+            <ProvenanceBadge mode={circuitPadding.mode} />
+            <StatusBadge
+              variant={circuitPadding.enabled ? "ok" : "defined"}
+              label={
+                circuitPadding.enabled
+                  ? `CIRCPAD ${circuitPadding.current_state}`
+                  : "CIRCPAD IDLE"
+              }
+            />
+          </div>
+        }
+      >
+        <div className="space-y-3" data-testid="defence-lab-circuit-padding-panel">
+          <p className="text-xs text-onyx-muted">
+            Probabilistic state-machine adaptive padding (<code className="text-violet-300">IDLE</code>{" "}
+            → <code className="text-amber-300">BURST_OBSERVED</code> →{" "}
+            <code className="text-violet-200">GAP_INJECTION</code>) emitting{" "}
+            <code className="text-cyan-300">PADDING_NEGOTIATE</code> /{" "}
+            <code className="text-cyan-300">RELAY_DROP</code> cells to mask Onion Service
+            intro/rendezvous signatures and inter-packet gaps, with live WF/HS classifier Recall &
+            FPR comparison.
+          </p>
+          <CircuitPaddingControls variant="defence-lab" />
+          <CircuitPaddingTelemetryCharts />
         </div>
       </Panel>
 

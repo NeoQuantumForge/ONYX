@@ -65,6 +65,8 @@ import type {
   GeoNodeTransportRequest,
   GeoOnionFloodRequest,
   GeoOnionPowDefenseRequest,
+  GeoCircuitPaddingRequest,
+  GeoResearchBundleExportRequest,
   GeoPinNodeCountryRequest,
   GeoRpkiToggleRequest,
   GeoSatelliteToggleRequest,
@@ -1104,6 +1106,21 @@ export const onyxApi = {
     requestJson<GeoActionResponse>("/geo/onion-pow/defense", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  // Phase 17: Adaptive Circuit Padding Machine, Onion-Peel X-Ray & Research Bundle Export
+  setCircuitPadding: (payload: GeoCircuitPaddingRequest) =>
+    requestJson<GeoActionResponse>("/geo/circuit-padding/toggle", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getCircuitXrays: (topologyId?: string | null) =>
+    requestJson<GeoActionResponse>(
+      topologyId ? `/geo/circuits/xray?topology_id=${encodeURIComponent(topologyId)}` : "/geo/circuits/xray"
+    ),
+  exportResearchBundle: (payload?: GeoResearchBundleExportRequest) =>
+    requestJson<GeoActionResponse>("/geo/research-bundle/export", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
     }),
   resetGeoInfrastructure: () =>
     requestJson<GeoStateResponse>("/geo/reset", {

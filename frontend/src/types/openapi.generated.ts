@@ -1255,6 +1255,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geo/circuit-padding/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Circuit Padding */
+        post: operations["toggle_circuit_padding_api_v1_geo_circuit_padding_toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/circuits/xray": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Circuit Xrays */
+        get: operations["get_circuit_xrays_api_v1_geo_circuits_xray_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geo/command": {
         parameters: {
             query?: never;
@@ -1385,6 +1419,40 @@ export interface paths {
         put?: never;
         /** Set Onion Intro Flood */
         post: operations["set_onion_intro_flood_api_v1_geo_onion_pow_flood_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/research-bundle/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Research Bundle */
+        post: operations["export_research_bundle_api_v1_geo_research_bundle_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/research-bundle/{bundle_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Research Bundle */
+        get: operations["download_research_bundle_api_v1_geo_research_bundle__bundle_id__download_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5595,6 +5663,21 @@ export interface components {
             /** Topology Id */
             topology_id?: string | null;
         };
+        /** GeoCircuitPaddingRequest */
+        GeoCircuitPaddingRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Gap Threshold Ms */
+            gap_threshold_ms?: number | null;
+            /** Max Padding Overhead Pct */
+            max_padding_overhead_pct?: number | null;
+            /** Profile */
+            profile?: ("interspace_wf_hs" | "hs_intro_rend_obfuscation" | "wf_gap_filler") | null;
+            /** Target Hs Obfuscation */
+            target_hs_obfuscation?: boolean | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoCommandClearRequest */
         GeoCommandClearRequest: {
             /** Command Id */
@@ -5721,6 +5804,11 @@ export interface components {
             /** Lon */
             lon: number;
         };
+        /** GeoResearchBundleExportRequest */
+        GeoResearchBundleExportRequest: {
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoRpkiToggleRequest */
         GeoRpkiToggleRequest: {
             /** Enabled */
@@ -5755,6 +5843,14 @@ export interface components {
             censorship: {
                 [key: string]: unknown;
             };
+            /** Circuit Padding */
+            circuit_padding: {
+                [key: string]: unknown;
+            };
+            /** Circuit Xrays */
+            circuit_xrays: {
+                [key: string]: unknown;
+            }[];
             /** Conflux */
             conflux: {
                 [key: string]: unknown;
@@ -11134,6 +11230,70 @@ export interface operations {
             };
         };
     };
+    toggle_circuit_padding_api_v1_geo_circuit_padding_toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoCircuitPaddingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_circuit_xrays_api_v1_geo_circuits_xray_get: {
+        parameters: {
+            query?: {
+                topology_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     execute_globe_command_api_v1_geo_command_post: {
         parameters: {
             query?: never;
@@ -11361,6 +11521,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_research_bundle_api_v1_geo_research_bundle_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeoResearchBundleExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_research_bundle_api_v1_geo_research_bundle__bundle_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bundle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
