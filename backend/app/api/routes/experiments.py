@@ -37,6 +37,7 @@ from app.core.events import EventBus
 from app.core.permissions import require_operator
 from app.experiments.engine import ExperimentService
 from app.experiments.models import ExperimentDefinitionModel
+from app.experiments.showcase import list_showcase_scenarios, run_showcase_scenario
 
 router = APIRouter(tags=["experiments"])
 
@@ -114,6 +115,27 @@ async def create_experiment(
     response.headers["ETag"] = f'"{created["version"]}"'
     response.headers["X-ONYX-Document-SHA256"] = created["definition_sha256"]
     return ExperimentResponse(**created, as_of_seq=seq)
+
+
+@router.get("/experiments/showcase")
+async def get_showcase_scenarios(request: Request) -> dict[str, object]:
+    bus: EventBus = request.app.state.bus
+    scenarios = list_showcase_scenarios()
+    seq = await bus.latest_seq()
+    return {
+        "scenarios": scenarios,
+        "count": len(scenarios),
+        "as_of_seq": seq,
+    }
+
+
+@router.post("/experiments/showcase/{scenario_id}/run")
+async def execute_showcase_scenario(
+    scenario_id: str,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> dict[str, object]:
+    return await run_showcase_scenario(request, scenario_id, actor=actor)
 
 
 @router.post("/experiments/from-template", response_model=ExperimentResponse, status_code=201)

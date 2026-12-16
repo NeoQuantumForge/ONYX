@@ -48,13 +48,53 @@ def _get_service(request: Request) -> TopologyService:
     )
 
 
+import re
+
+
+_VERIFICATION_CLUTTER_RE = re.compile(
+    r"^(?:phase1[4-8]-[a-z0-9_-]*verify|phase18-(?:agency-lab|8nation-scaling)|verify[-_]|test[-_]verify)",
+    re.IGNORECASE,
+)
+_DUPLICATE_PRESET_PREFIXES = (
+    "lab-min (loopback)",
+    "lab-min (namespaced)",
+    "lab-small (loopback)",
+    "lab-small (namespaced)",
+)
+
+
+def _filter_topology_clutter(items: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Hide automated verification runs and collapse repeated preset copies (keep newest)."""
+    filtered: list[dict[str, object]] = []
+    seen_presets: set[str] = set()
+    for item in items:
+        name = str(item.get("name") or "").strip()
+        if _VERIFICATION_CLUTTER_RE.search(name):
+            continue
+        lower_name = name.lower()
+        preset_key = next((p for p in _DUPLICATE_PRESET_PREFIXES if lower_name == p), None)
+        if preset_key is not None:
+            if preset_key in seen_presets:
+                continue
+            seen_presets.add(preset_key)
+        filtered.append(item)
+    return filtered
+
+
 @router.get("", response_model=TopologyListResponse)
-async def list_topologies(request: Request) -> TopologyListResponse:
+async def list_topologies(
+    request: Request,
+    include_verification: bool = Query(
+        default=False,
+        description="Include automated phase verification runs and duplicate preset topologies.",
+    ),
+) -> TopologyListResponse:
     svc = _get_service(request)
     items, as_of_seq = await svc.list_topologies()
+    visible = items if include_verification else _filter_topology_clutter(items)
     return TopologyListResponse(
-        topologies=[TopologySummaryResponse(**item) for item in items],
-        count=len(items),
+        topologies=[TopologySummaryResponse(**item) for item in visible],
+        count=len(visible),
         as_of_seq=as_of_seq,
     )
 

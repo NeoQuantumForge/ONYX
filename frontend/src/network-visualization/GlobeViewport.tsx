@@ -42,6 +42,12 @@ import type {
   SubmarineCableModel,
 } from "../types/api";
 import { ArcInspectorPopover, type InspectedGlobeEntity } from "./ArcInspectorPopover";
+import {
+  CountryContextMenu,
+  type CountryContextMenuState,
+} from "../features/geo-lab/CountryContextMenu";
+import { useGeoStore } from "../stores/geoStore";
+import { useUiStore } from "../stores/uiStore";
 import { GlobeScene, type GlobePerfTelemetry } from "./GlobeScene";
 import { GLOBE_THEME_LIST, GLOBE_THEMES } from "./globeThemes";
 import {
@@ -199,6 +205,11 @@ export function GlobeViewport({
   const [autoRotate, setAutoRotate] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const [localInspected, setLocalInspected] = useState<InspectedGlobeEntity | null>(null);
+  const [countryContextMenu, setCountryContextMenu] = useState<CountryContextMenuState | null>(null);
+  const [countryActionToast, setCountryActionToast] = useState<string | null>(null);
+  const geoCountries = useGeoStore((s) => s.countries);
+  const openCountryDossier = useUiStore((s) => s.openCountryDossier);
+  const setSelectedCountryCode = useUiStore((s) => s.setSelectedCountryCode);
   const [perf, setPerf] = useState<GlobePerfTelemetry | null>(null);
   const [cameraCommand, setCameraCommand] = useState<{
     type: "reset" | "focus";
@@ -308,6 +319,10 @@ export function GlobeViewport({
 
   return (
     <div
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (countryContextMenu) setCountryContextMenu(null);
+      }}
       data-testid={compactHud ? "mini-globe-viewport" : "globe-viewport"}
       data-globe-theme={themeId}
       className={`relative h-full ${minHeightClass} w-full overflow-hidden rounded-lg border border-onyx-border`}
@@ -347,6 +362,7 @@ export function GlobeViewport({
               showConfluxOverlay={showConfluxOverlay}
               cables={cables}
               satellites={satellites}
+              countries={geoCountries}
               censorship={censorship}
               linkPhysics={linkPhysics}
               conflux={conflux}
@@ -371,6 +387,23 @@ export function GlobeViewport({
               }}
               onClickLink={handleClickLink}
               onClickCircuit={handleClickCircuit}
+              onDoubleClickCountry={(picked) => {
+                setCountryContextMenu(null);
+                setSelectedCountryCode(picked.code);
+                openCountryDossier(picked.code);
+                handleFocusCoords(picked.lat, picked.lon);
+              }}
+              onContextMenuCountry={(picked, clientX, clientY) => {
+                setSelectedCountryCode(picked.code);
+                setCountryContextMenu({
+                  countryCode: picked.code,
+                  countryName: picked.name,
+                  lat: picked.lat,
+                  lon: picked.lon,
+                  x: clientX,
+                  y: clientY,
+                });
+              }}
               onPerfUpdate={setPerf}
             />
           </Canvas>
@@ -516,6 +549,16 @@ export function GlobeViewport({
                 className="rounded border border-emerald-500/80 bg-emerald-950/85 px-2 py-0.5 font-mono text-[10px] text-emerald-200 backdrop-blur-sm"
               >
                 CLICK GLOBE SURFACE TO PLACE SELECTED NODE
+              </span>
+            )}
+            {!compactHud && (
+              <span className="rounded border border-cyan-800/60 bg-slate-950/80 px-2 py-0.5 font-mono text-[9px] text-cyan-200/90 backdrop-blur-sm">
+                Right-click country: configure · Double-click: Network Dossier
+              </span>
+            )}
+            {countryActionToast && (
+              <span className="rounded border border-emerald-500/70 bg-emerald-950/85 px-2 py-0.5 font-mono text-[10px] text-emerald-200 backdrop-blur-sm">
+                {countryActionToast}
               </span>
             )}
           </div>
@@ -863,6 +906,17 @@ export function GlobeViewport({
           Legend
         </button>
       </div>
+      )}
+
+      {countryContextMenu && (
+        <CountryContextMenu
+          menu={countryContextMenu}
+          onClose={() => setCountryContextMenu(null)}
+          onNotify={(msg) => {
+            setCountryActionToast(msg);
+            window.setTimeout(() => setCountryActionToast(null), 5000);
+          }}
+        />
       )}
     </div>
   );

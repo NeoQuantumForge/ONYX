@@ -74,68 +74,128 @@ def test_health_capabilities_resources_and_diagnostics(
 
 
 @pytest.mark.integration
-def test_auth_csrf_and_forged_origin_protection(
+def test_default_local_auth_auto_session_and_origin_guard(
     client_and_settings: tuple[TestClient, Settings],
 ) -> None:
+    """Default local auth mode auto-authenticates loopback actions while blocking forged origins."""
     client, settings = client_and_settings
     raw_token = settings.resolved_api_token_file.read_text(encoding="utf-8").strip()
 
-    # 1. Forged Origin/Host GET must NEVER leak the bootstrap token
     status_res = client.get(
         "/api/v1/auth/status",
         headers={"Origin": "http://127.0.0.1:5173", "Host": "127.0.0.1"},
     )
     assert status_res.status_code == 200
     assert raw_token not in status_res.text
-    assert status_res.json()["authenticated"] is False
+    s_json = status_res.json()
+    assert s_json["authenticated"] is True
+    assert s_json["auth_mode"] == "local"
+    assert s_json["actor"] == "local-operator"
+    assert "onyx_session" in status_res.cookies
 
-    # 2. Unauthenticated mutation is rejected with 401 problem+json
-    unauth = client.put("/api/v1/system/profile", json={"profile": "research"})
-    assert unauth.status_code == 401
-    assert unauth.json()["code"] == "AUTHENTICATION_REQUIRED"
+    # Local mutations succeed seamlessly without manual bootstrap token entry
+    ok_put = client.put("/api/v1/system/profile", json={"profile": "research"})
+    assert ok_put.status_code == 200
+    assert ok_put.json()["profile"] == "research"
 
-    # 3. Exchange bootstrap token for HttpOnly session cookie + CSRF token
+    # Stale or arbitrary token exchange in local mode never fails with INVALID_TOKEN
     exch = client.post(
         "/api/v1/auth/exchange",
-        json={"token": raw_token},
+        json={"token": "stale-token-from-previous-run"},
         headers={"Origin": "http://127.0.0.1:5173"},
     )
     assert exch.status_code == 200
-    csrf_token = exch.json()["csrf_token"]
-    assert len(csrf_token) >= 20
-    assert "onyx_session" in exch.cookies
+    assert exch.json()["authenticated"] is True
 
-    # 4. Cookie-only mutation WITHOUT X-ONYX-CSRF header is blocked (403)
-    no_csrf = client.put("/api/v1/system/profile", json={"profile": "research"})
-    assert no_csrf.status_code == 403
-    assert no_csrf.json()["code"] == "CSRF_VALIDATION_FAILED"
-
-    # 5. Cross-site Origin is blocked even if cookie + CSRF are present (403)
+    # Cross-site Origin is STILL strictly blocked in local mode (403)
     evil_origin = client.put(
         "/api/v1/system/profile",
-        json={"profile": "research"},
-        headers={CSRF_HEADER_NAME: csrf_token, "Origin": "https://evil.example"},
+        json={"profile": "lightweight"},
+        headers={"Origin": "https://evil.example"},
     )
     assert evil_origin.status_code == 403
     assert evil_origin.json()["code"] == "ORIGIN_FORBIDDEN"
 
-    # 6. Legitimate cookie + CSRF mutation succeeds and emits ordered event
-    ok_put = client.put(
-        "/api/v1/system/profile",
-        json={"profile": "research"},
-        headers={CSRF_HEADER_NAME: csrf_token, "Origin": "http://127.0.0.1:5173"},
-    )
-    assert ok_put.status_code == 200
-    assert ok_put.json()["profile"] == "research"
 
-    # 7. CLI Bearer token works for emergency stop
-    panic = client.post(
-        "/api/v1/system/panic",
-        json={"reason": "integration test panic"},
-        headers={"Authorization": f"Bearer {raw_token}"},
-    )
-    assert panic.status_code == 200
-    assert panic.json()["status"] == "halted"
+@pytest.mark.integration
+def test_auth_csrf_and_forged_origin_protection() -> None:
+    """Opt-in token mode enforces bootstrap token, HttpOnly cookie, X-ONYX-CSRF, and Origin checks."""
+    short_base = Path(tempfile.mkdtemp(prefix="ox_tok_", dir="/tmp"))
+    try:
+        settings = Settings(
+            env="test",
+            auth_mode="token",
+            runtime_dir=short_base / "rt",
+            data_dir=short_base / "data",
+            capture_dir=short_base / "cap",
+            report_dir=short_base / "rep",
+            log_dir=short_base / "log",
+            cors_origins=["http://127.0.0.1:5173"],
+            allowed_hosts=["127.0.0.1", "localhost", "testserver"],
+        )
+        application = create_app(settings)
+        with TestClient(application) as client:
+            raw_token = settings.resolved_api_token_file.read_text(encoding="utf-8").strip()
+
+            # 1. Forged Origin/Host GET must NEVER leak the bootstrap token
+            status_res = client.get(
+                "/api/v1/auth/status",
+                headers={"Origin": "http://127.0.0.1:5173", "Host": "127.0.0.1"},
+            )
+            assert status_res.status_code == 200
+            assert raw_token not in status_res.text
+            assert status_res.json()["authenticated"] is False
+            assert status_res.json()["auth_mode"] == "token"
+
+            # 2. Unauthenticated mutation is rejected with 401 problem+json
+            unauth = client.put("/api/v1/system/profile", json={"profile": "research"})
+            assert unauth.status_code == 401
+            assert unauth.json()["code"] == "AUTHENTICATION_REQUIRED"
+
+            # 3. Exchange bootstrap token for HttpOnly session cookie + CSRF token
+            exch = client.post(
+                "/api/v1/auth/exchange",
+                json={"token": raw_token},
+                headers={"Origin": "http://127.0.0.1:5173"},
+            )
+            assert exch.status_code == 200
+            csrf_token = exch.json()["csrf_token"]
+            assert len(csrf_token) >= 20
+            assert "onyx_session" in exch.cookies
+
+            # 4. Cookie-only mutation WITHOUT X-ONYX-CSRF header is blocked (403)
+            no_csrf = client.put("/api/v1/system/profile", json={"profile": "research"})
+            assert no_csrf.status_code == 403
+            assert no_csrf.json()["code"] == "CSRF_VALIDATION_FAILED"
+
+            # 5. Cross-site Origin is blocked even if cookie + CSRF are present (403)
+            evil_origin = client.put(
+                "/api/v1/system/profile",
+                json={"profile": "research"},
+                headers={CSRF_HEADER_NAME: csrf_token, "Origin": "https://evil.example"},
+            )
+            assert evil_origin.status_code == 403
+            assert evil_origin.json()["code"] == "ORIGIN_FORBIDDEN"
+
+            # 6. Legitimate cookie + CSRF mutation succeeds and emits ordered event
+            ok_put = client.put(
+                "/api/v1/system/profile",
+                json={"profile": "research"},
+                headers={CSRF_HEADER_NAME: csrf_token, "Origin": "http://127.0.0.1:5173"},
+            )
+            assert ok_put.status_code == 200
+            assert ok_put.json()["profile"] == "research"
+
+            # 7. CLI Bearer token works for emergency stop
+            panic = client.post(
+                "/api/v1/system/panic",
+                json={"reason": "integration test panic"},
+                headers={"Authorization": f"Bearer {raw_token}"},
+            )
+            assert panic.status_code == 200
+            assert panic.json()["status"] == "halted"
+    finally:
+        shutil.rmtree(short_base, ignore_errors=True)
 
 
 @pytest.mark.integration

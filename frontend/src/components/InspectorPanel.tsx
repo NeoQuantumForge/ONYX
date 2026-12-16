@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { NODE_STATUS_VISUALS } from "../network-visualization/visualEncoding";
+import { useGeoStore } from "../stores/geoStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useUiStore } from "../stores/uiStore";
@@ -9,10 +10,15 @@ import { StatusBadge } from "./ui/StatusBadge";
 export function InspectorPanel() {
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const setInspectorOpen = useUiStore((s) => s.setInspectorOpen);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
+  const openCountryDossier = useUiStore((s) => s.openCountryDossier);
   const selected = useUiStore((s) => s.selectedInspection);
   const nodesMap = useTopologyStore((s) => s.nodes);
+  const linksMap = useTopologyStore((s) => s.links);
   const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
   const nodeRuntimeMap = useRuntimeStore((s) => s.nodeRuntime);
+  const geoLinkPhysics = useGeoStore((s) => s.linkPhysics);
+  const geoCountries = useGeoStore((s) => s.countries);
 
   if (!inspectorOpen) return null;
 
@@ -150,6 +156,100 @@ export function InspectorPanel() {
               </div>
             </dl>
           </div>
+        ) : selected.kind === "link" ? (() => {
+          const link = linksMap[selected.linkId];
+          const phys = geoLinkPhysics[selected.linkId];
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-sm font-semibold text-cyan-200">
+                  Link {selected.linkId}
+                </span>
+                <StatusBadge variant="info" label={(phys?.transport_medium ?? link?.kind ?? "wan").toUpperCase()} />
+              </div>
+              {link && (
+                <dl className="space-y-1.5 rounded border border-slate-800 bg-onyx-bg p-3 font-mono text-[11px]">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500">endpoints</dt>
+                    <dd className="text-slate-200">{link.a} ↔ {link.b}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500">delay / jitter</dt>
+                    <dd className="text-cyan-300">
+                      {link.conditions?.delay_ms ?? phys?.rtt_ms ?? 0} ms / {link.conditions?.jitter_ms ?? 0} ms
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500">loss / rate</dt>
+                    <dd className="text-amber-300">
+                      {link.conditions?.loss_pct ?? phys?.loss_pct ?? 0}% · {link.conditions?.rate_kbit ?? "unbounded"} kbit/s
+                    </dd>
+                  </div>
+                  {phys?.cable_name && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500">submarine cable</dt>
+                      <dd className="text-emerald-300">{phys.cable_name}</dd>
+                    </div>
+                  )}
+                  {phys?.satellite_name && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500">satellite</dt>
+                      <dd className="text-sky-300">{phys.satellite_name} ({phys.satellite_shell})</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("network-architect", { linkId: selected.linkId })}
+                  className="rounded border border-cyan-500/40 bg-cyan-950/50 px-2.5 py-1 font-mono text-[11px] text-cyan-200 hover:bg-cyan-900/50"
+                >
+                  Edit in Architect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("performance-laboratory", { linkId: selected.linkId })}
+                  className="rounded border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1 font-mono text-[11px] text-emerald-200 hover:bg-emerald-900/50"
+                >
+                  Performance Lab
+                </button>
+              </div>
+            </div>
+          );
+        })() : selected.kind === "country" ? (() => {
+          const cc = selected.countryCode.toUpperCase();
+          const profile = geoCountries.find((c) => c.code === cc);
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-sm font-semibold text-cyan-200">
+                  {profile?.name ?? cc} ({cc})
+                </span>
+                <StatusBadge variant="info" label={profile?.jurisdiction_bloc ?? "GEO"} />
+              </div>
+              <button
+                type="button"
+                onClick={() => openCountryDossier(cc)}
+                className="w-full rounded border border-cyan-500/50 bg-cyan-950/60 px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60"
+              >
+                Open Country Network Dossier
+              </button>
+            </div>
+          );
+        })() : selected.kind === "circuit" ? (
+          <div className="space-y-3">
+            <div className="font-mono text-sm font-semibold text-cyan-200">
+              Circuit {selected.circuitId}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateWithContext("circuit-explorer", { circuitId: selected.circuitId })}
+              className="w-full rounded border border-cyan-500/50 bg-cyan-950/60 px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60"
+            >
+              Inspect in Circuit Explorer
+            </button>
+          </div>
         ) : (() => {
           const node = nodesMap[selected.nodeId];
           if (!node) {
@@ -219,6 +319,36 @@ export function InspectorPanel() {
                   </dd>
                 </div>
               </dl>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("network-architect", { nodeId: node.id })}
+                  className="rounded border border-cyan-500/40 bg-cyan-950/50 px-2 py-1 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900/50"
+                >
+                  Architect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("globe-mode", { nodeId: node.id })}
+                  className="rounded border border-sky-500/40 bg-sky-950/50 px-2 py-1 font-mono text-[10px] text-sky-200 hover:bg-sky-900/50"
+                >
+                  Globe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("packet-intelligence", { nodeId: node.id })}
+                  className="rounded border border-indigo-500/40 bg-indigo-950/50 px-2 py-1 font-mono text-[10px] text-indigo-200 hover:bg-indigo-900/50"
+                >
+                  Packets
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateWithContext("performance-laboratory", { nodeId: node.id })}
+                  className="rounded border border-emerald-500/40 bg-emerald-950/50 px-2 py-1 font-mono text-[10px] text-emerald-200 hover:bg-emerald-900/50"
+                >
+                  Performance
+                </button>
+              </div>
               <div>
                 <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-500">
                   Validated Protocol Config

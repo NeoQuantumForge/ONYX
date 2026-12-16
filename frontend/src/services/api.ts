@@ -50,7 +50,12 @@ import type {
   EmulationStateResponse,
   EnvironmentSnapshot,
   EventsListResponse,
+  FailureImpactReportResponse,
   GeoActionResponse,
+  ProtocolApplyRequest,
+  ProtocolApplyResponse,
+  ShowcaseScenarioListResponse,
+  ShowcaseScenarioRunResponse,
   GeoAsymmetricRaptorRequest,
   GeoBgpClearRequest,
   GeoBgpHijackRequest,
@@ -308,7 +313,10 @@ export const onyxApi = {
   },
 
   // --- Phase 4: Topologies / Network Architect ---
-  listTopologies: () => requestJson<TopologyListResponse>("/topologies"),
+  listTopologies: (includeVerification = false) =>
+    requestJson<TopologyListResponse>(
+      includeVerification ? "/topologies?include_verification=true" : "/topologies"
+    ),
   getTopology: (topologyId: string) => requestJson<TopologyResponse>(`/topologies/${topologyId}`),
   createTopology: (body: TopologyCreateRequest) =>
     requestJson<TopologyResponse>("/topologies", {
@@ -1146,5 +1154,26 @@ export const onyxApi = {
     requestJson<GeoStateResponse>("/geo/reset", {
       method: "POST",
       body: JSON.stringify({}),
+    }),
+  getFailureImpact: (topologyId?: string | null) =>
+    requestJson<FailureImpactReportResponse>(
+      topologyId ? `/geo/impact?topology_id=${encodeURIComponent(topologyId)}` : "/geo/impact"
+    ),
+  listShowcaseScenarios: () =>
+    requestJson<ShowcaseScenarioListResponse>("/experiments/showcase"),
+  runShowcaseScenario: (scenarioId: string) =>
+    requestJson<ShowcaseScenarioRunResponse>(
+      `/experiments/showcase/${encodeURIComponent(scenarioId)}/run`,
+      { method: "POST" }
+    ),
+  applyProtocolProfile: (payload: ProtocolApplyRequest) =>
+    requestJson<ProtocolApplyResponse>("/protocols/apply", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  runBaselineTelemetrySuite: (payload?: { topology_id?: string | null; deployment_id?: string | null }) =>
+    requestJson<Record<string, unknown>>("/traffic/probes/baseline", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
     }),
 };

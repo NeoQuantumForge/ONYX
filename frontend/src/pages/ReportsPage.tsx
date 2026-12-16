@@ -62,15 +62,15 @@ export function ReportsPage() {
       setReports(repRes.reports);
       setRuns(runRes.runs);
       setComparisons(cmpRes.comparisons);
-      if (!selectedReportId && repRes.reports.length > 0) {
-        setSelectedReportId(repRes.reports[0].id);
+      if (repRes.reports.length > 0) {
+        setSelectedReportId((prev) => prev || repRes.reports[0].id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load reports");
     } finally {
       setLoading(false);
     }
-  }, [selectedReportId]);
+  }, []);
 
   useEffect(() => {
     let active = true;

@@ -46,7 +46,7 @@ export function BgpRaptorControls({
   const prefix = variant;
 
   const ensureAuth = (): boolean => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return false;
     }

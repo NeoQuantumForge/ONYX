@@ -27,7 +27,24 @@ export type InspectorTarget =
   | { kind: "event"; event: EventEnvelope }
   | { kind: "capability"; feature: FeatureCapability }
   | { kind: "tool"; tool: ToolProbe }
-  | { kind: "node"; nodeId: string };
+  | { kind: "node"; nodeId: string }
+  | { kind: "link"; linkId: string }
+  | { kind: "country"; countryCode: string }
+  | { kind: "circuit"; circuitId: string };
+
+export type ExperimentBuilderTab = "builder" | "runs" | "comparisons" | "catalogue";
+
+export interface DeepLinkContext {
+  nodeId?: string | null;
+  linkId?: string | null;
+  countryCode?: string | null;
+  circuitId?: string | null;
+  cableId?: string | null;
+  satelliteId?: string | null;
+  scenarioId?: string | null;
+  experimentTab?: ExperimentBuilderTab;
+  openDossier?: boolean;
+}
 
 export interface PanicFeedback {
   status: string;
@@ -50,6 +67,13 @@ export interface UiStoreState {
   bottomDrawerOpen: boolean;
   selectedInspection: InspectorTarget | null;
   selectedNodeId: string | null;
+  selectedCountryCode: string | null;
+  countryDossierOpen: boolean;
+  selectedCircuitId: string | null;
+  selectedCableId: string | null;
+  selectedSatelliteId: string | null;
+  selectedScenarioId: string | null;
+  experimentTab: ExperimentBuilderTab;
   panicFeedback: PanicFeedback | null;
   // Phase 15: Persistent PiP Mini-Globe & Split-View Mode
   miniGlobeOpen: boolean;
@@ -68,6 +92,15 @@ export interface UiStoreState {
   setBottomDrawerOpen: (open: boolean) => void;
   selectInspection: (target: InspectorTarget | null, openPanel?: boolean) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
+  setSelectedCountryCode: (countryCode: string | null) => void;
+  openCountryDossier: (countryCode: string) => void;
+  closeCountryDossier: () => void;
+  setSelectedCircuitId: (circuitId: string | null) => void;
+  setSelectedCableId: (cableId: string | null) => void;
+  setSelectedSatelliteId: (satelliteId: string | null) => void;
+  setSelectedScenarioId: (scenarioId: string | null) => void;
+  setExperimentTab: (tab: ExperimentBuilderTab) => void;
+  navigateWithContext: (section: SectionId, ctx?: DeepLinkContext) => void;
   setPanicFeedback: (feedback: PanicFeedback | null) => void;
   setMiniGlobeOpen: (open: boolean) => void;
   toggleMiniGlobe: () => void;
@@ -92,6 +125,13 @@ export const useUiStore = create<UiStoreState>((set) => ({
   bottomDrawerOpen: false,
   selectedInspection: null,
   selectedNodeId: null,
+  selectedCountryCode: null,
+  countryDossierOpen: false,
+  selectedCircuitId: null,
+  selectedCableId: null,
+  selectedSatelliteId: null,
+  selectedScenarioId: null,
+  experimentTab: "builder",
   panicFeedback: null,
   miniGlobeOpen: false,
   globeSplitView: false,
@@ -150,6 +190,56 @@ export const useUiStore = create<UiStoreState>((set) => ({
       selectedNodeId: nodeId,
       selectedInspection: nodeId ? { kind: "node", nodeId } : null,
     }),
+
+  setSelectedCountryCode: (countryCode) =>
+    set((state) => ({
+      selectedCountryCode: countryCode ? countryCode.toUpperCase() : null,
+      countryDossierOpen: countryCode ? state.countryDossierOpen : false,
+    })),
+
+  openCountryDossier: (countryCode) =>
+    set({
+      selectedCountryCode: countryCode.toUpperCase(),
+      countryDossierOpen: true,
+    }),
+
+  closeCountryDossier: () => set({ countryDossierOpen: false }),
+
+  setSelectedCircuitId: (circuitId) => set({ selectedCircuitId: circuitId }),
+
+  setSelectedCableId: (cableId) => set({ selectedCableId: cableId }),
+
+  setSelectedSatelliteId: (satelliteId) => set({ selectedSatelliteId: satelliteId }),
+
+  setSelectedScenarioId: (scenarioId) => set({ selectedScenarioId: scenarioId }),
+
+  setExperimentTab: (experimentTab) => set({ experimentTab }),
+
+  navigateWithContext: (section, ctx) => {
+    writeSectionHash(section);
+    set((state) => ({
+      activeSection: section,
+      globeSplitView: section === "globe-mode" ? false : state.globeSplitView,
+      selectedNodeId: ctx && "nodeId" in ctx ? (ctx.nodeId ?? null) : state.selectedNodeId,
+      selectedCountryCode:
+        ctx && "countryCode" in ctx
+          ? ctx.countryCode
+            ? ctx.countryCode.toUpperCase()
+            : null
+          : state.selectedCountryCode,
+      countryDossierOpen:
+        ctx?.openDossier !== undefined ? ctx.openDossier : state.countryDossierOpen,
+      selectedCircuitId:
+        ctx && "circuitId" in ctx ? (ctx.circuitId ?? null) : state.selectedCircuitId,
+      selectedCableId:
+        ctx && "cableId" in ctx ? (ctx.cableId ?? null) : state.selectedCableId,
+      selectedSatelliteId:
+        ctx && "satelliteId" in ctx ? (ctx.satelliteId ?? null) : state.selectedSatelliteId,
+      selectedScenarioId:
+        ctx && "scenarioId" in ctx ? (ctx.scenarioId ?? null) : state.selectedScenarioId,
+      experimentTab: ctx?.experimentTab ?? state.experimentTab,
+    }));
+  },
 
   setPanicFeedback: (feedback) => set({ panicFeedback: feedback }),
 
@@ -224,6 +314,13 @@ export const useUiStore = create<UiStoreState>((set) => ({
       bottomDrawerOpen: false,
       selectedInspection: null,
       selectedNodeId: null,
+      selectedCountryCode: null,
+      countryDossierOpen: false,
+      selectedCircuitId: null,
+      selectedCableId: null,
+      selectedSatelliteId: null,
+      selectedScenarioId: null,
+      experimentTab: "builder",
       panicFeedback: null,
       miniGlobeOpen: false,
       globeSplitView: false,

@@ -81,9 +81,13 @@ export const useSystemStore = create<SystemStoreState>((set, get) => ({
         const hashToken = decodeURIComponent(window.location.hash.slice("#token=".length));
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
         if (hashToken) {
-          await onyxApi.exchangeToken(hashToken);
-          if (getAutoUnlockEnabled()) {
-            setSavedOperatorToken(hashToken);
+          try {
+            await onyxApi.exchangeToken(hashToken);
+            if (getAutoUnlockEnabled()) {
+              setSavedOperatorToken(hashToken);
+            }
+          } catch {
+            // Ignore stale hash tokens; local mode auto-authenticates via /auth/status
           }
         }
       }
@@ -102,7 +106,7 @@ export const useSystemStore = create<SystemStoreState>((set, get) => ({
       let auth = initialAuth;
       const savedToken = getSavedOperatorToken();
       const autoUnlock = getAutoUnlockEnabled();
-      if (!auth.authenticated && autoUnlock && savedToken) {
+      if (!auth.authenticated && auth.auth_mode !== "local" && autoUnlock && savedToken) {
         try {
           const exchanged = await onyxApi.exchangeToken(savedToken);
           auth = {

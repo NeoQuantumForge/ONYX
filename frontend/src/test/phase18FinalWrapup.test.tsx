@@ -83,11 +83,37 @@ describe("Phase 18 Final Wrap-Up: Persistent Token, Live World, 1..N Scaling, Ag
     cleanup();
   });
 
+  it("runs seamlessly in default local lab auth mode without blocking token modals or forms", () => {
+    useSystemStore.setState({
+      auth: {
+        authenticated: true,
+        actor: "local-operator",
+        csrf_token: "csrf-local",
+        auth_mode: "local",
+        token_file_hint: "/run/onyx/api-token",
+      },
+    });
+    useUiStore.getState().setAuthModalOpen(true);
+
+    render(
+      <AppShell>
+        <SettingsPage />
+      </AppShell>
+    );
+
+    expect(screen.getByTestId("topbar-auth-status-btn")).toHaveTextContent("Local Lab");
+    expect(screen.queryByText("Authenticate Local Operator Session")).not.toBeInTheDocument();
+    expect(screen.getByText("LOCAL LAB MODE (AUTO-AUTHENTICATED)")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-advanced-token-controls")).toBeInTheDocument();
+    expect(screen.queryByTestId("settings-token-input")).not.toBeInTheDocument();
+  });
+
   it("persists operator token in Settings, auto-unlocks on page reload, and clears token cleanly", async () => {
     const exchangeSpy = vi.spyOn(onyxApi, "exchangeToken").mockResolvedValue({
       authenticated: true,
       actor: "local-operator",
       csrf_token: "csrf-p18-auto",
+      auth_mode: "token",
       token_file_hint: "/run/onyx/api-token",
     });
 
@@ -96,6 +122,7 @@ describe("Phase 18 Final Wrap-Up: Persistent Token, Live World, 1..N Scaling, Ag
         authenticated: false,
         actor: null,
         csrf_token: null,
+        auth_mode: "token",
         token_file_hint: "/run/onyx/api-token",
       },
     });
@@ -124,6 +151,7 @@ describe("Phase 18 Final Wrap-Up: Persistent Token, Live World, 1..N Scaling, Ag
       authenticated: false,
       actor: null,
       csrf_token: null,
+      auth_mode: "token",
       token_file_hint: "/run/onyx/api-token",
     });
     vi.spyOn(onyxApi, "getHealth").mockResolvedValue({

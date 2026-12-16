@@ -16,7 +16,7 @@ export function LiveWorldToggle({ compact = false }: LiveWorldToggleProps) {
   const toggleLiveWorld = useGeoStore((s) => s.toggleLiveWorld);
 
   const ensureAuth = () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return false;
     }

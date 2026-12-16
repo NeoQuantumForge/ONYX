@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Globe2, Link2, Plus, RefreshCw, Zap } from "lucide-react";
 import {
+  AlertTriangle,
+  FlaskConical,
+  Globe2,
+  Link2,
+  Play,
+  Plus,
+  RefreshCw,
+  Square,
+  Zap,
+} from "lucide-react";
+import {
+  FailureImpactPanel,
   LiveCommandDock,
   LiveWorldToggle,
   MultiCountryBuilderPanel,
   NodeGeoControls,
+  ProtocolQuickManager,
+  UnifiedScenarioRunner,
 } from "../features/geo-lab";
 import {
   LinkConfigForm,
@@ -17,9 +30,10 @@ import {
   ValidationPanel,
   nextUniqueNodeName,
 } from "../features/topology-editor";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { useGeoStore } from "../stores/geoStore";
-import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
+import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type { LinkKind, NodeKind, ValidationIssue } from "../types/api";
 
@@ -36,12 +50,22 @@ function triggerFileDownload(filename: string, content: string, mimeType: string
 }
 
 export function NetworkArchitectPage() {
-  const auth = useSystemStore((s) => s.auth);
+  const { isAuthenticated: authenticated, ensureAuthorized: ensureAuth } = useOperatorAuth();
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const selectedNodeId = useUiStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
+
+  const activeDeploymentId = useTorStore((s) => s.activeDeploymentId);
+  const torBusyAction = useTorStore((s) => s.busyAction);
+  const deployTopology = useTorStore((s) => s.deployTopology);
+  const stopDeployment = useTorStore((s) => s.stopDeployment);
 
   const topologies = useTopologyStore((s) => s.topologies);
+  const includeVerificationTopologies = useTopologyStore((s) => s.includeVerificationTopologies);
+  const setIncludeVerificationTopologies = useTopologyStore(
+    (s) => s.setIncludeVerificationTopologies
+  );
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const version = useTopologyStore((s) => s.version);
@@ -105,15 +129,6 @@ export function NetworkArchitectPage() {
   const linksList = useMemo(() => Object.values(linksMap), [linksMap]);
   const selectedNode = selectedNodeId ? nodesMap[selectedNodeId] ?? null : null;
   const selectedLink = selectedLinkId ? linksMap[selectedLinkId] ?? null : null;
-  const authenticated = Boolean(auth?.authenticated);
-
-  const ensureAuth = (): boolean => {
-    if (!authenticated) {
-      setAuthModalOpen(true);
-      return false;
-    }
-    return true;
-  };
 
   const handleAddNodeKind = async (kind: NodeKind, position?: [number, number]) => {
     if (!activeTopology || !ensureAuth()) return;
@@ -193,6 +208,8 @@ export function NetworkArchitectPage() {
         documentSha256={documentSha256}
         mutating={mutating}
         authenticated={authenticated}
+        includeVerification={includeVerificationTopologies}
+        onToggleIncludeVerification={(inc) => void setIncludeVerificationTopologies(inc)}
         onPromptAuth={() => setAuthModalOpen(true)}
         onSelectTopology={(id) => void loadTopology(id)}
         onCreateTopology={async (payload) => {
@@ -254,21 +271,84 @@ export function NetworkArchitectPage() {
             Multi-Country Builder
           </button>
           {activeTopologyId && (
-            <button
-              type="button"
-              disabled={geoMutating}
-              data-testid="architect-apply-physics-btn"
-              onClick={() => {
-                if (!ensureAuth()) return;
-                void applyDistancePhysics(activeTopologyId).then(() =>
-                  setStatusMessage("Applied great-circle & subsea fiber propagation RTT physics.")
-                );
-              }}
-              className="inline-flex items-center gap-1 rounded border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50"
-            >
-              <Zap className="h-3.5 w-3.5" />
-              Apply Distance Physics
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={geoMutating}
+                data-testid="architect-apply-physics-btn"
+                onClick={() => {
+                  if (!ensureAuth()) return;
+                  void applyDistancePhysics(activeTopologyId).then(() =>
+                    setStatusMessage("Applied great-circle & subsea fiber propagation RTT physics.")
+                  );
+                }}
+                className="inline-flex items-center gap-1 rounded border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Apply Distance Physics
+              </button>
+              {activeDeploymentId ? (
+                <button
+                  type="button"
+                  disabled={Boolean(torBusyAction)}
+                  data-testid="architect-stop-deployment-btn"
+                  onClick={() => {
+                    if (!ensureAuth()) return;
+                    void stopDeployment(activeDeploymentId)
+                      .then(() => setStatusMessage("Stopped active Tor deployment."))
+                      .catch((err) =>
+                        setStatusMessage(
+                          err instanceof Error ? err.message : "Failed to stop deployment"
+                        )
+                      );
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-rose-700/70 bg-rose-950/50 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
+                >
+                  <Square className="h-3 w-3" />
+                  Stop Deployment
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={Boolean(torBusyAction)}
+                  data-testid="architect-deploy-topology-btn"
+                  onClick={() => {
+                    if (!ensureAuth()) return;
+                    void deployTopology(activeTopologyId)
+                      .then((dep) =>
+                        setStatusMessage(`Deployed '${activeTopology?.name}' (${dep.id}).`)
+                      )
+                      .catch((err) =>
+                        setStatusMessage(err instanceof Error ? err.message : "Deployment failed")
+                      );
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/80 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-50"
+                >
+                  <Play className="h-3 w-3" />
+                  Deploy Live
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  navigateWithContext("globe-mode", { nodeId: selectedNodeId ?? null })
+                }
+                className="inline-flex items-center gap-1 rounded border border-sky-700/70 bg-sky-950/40 px-2.5 py-1 text-[11px] text-sky-200 hover:bg-sky-900/50"
+              >
+                <Globe2 className="h-3.5 w-3.5" />
+                3D Globe
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  navigateWithContext("experiment-builder", { experimentTab: "comparisons" })
+                }
+                className="inline-flex items-center gap-1 rounded border border-indigo-700/70 bg-indigo-950/40 px-2.5 py-1 text-[11px] text-indigo-200 hover:bg-indigo-900/50"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                Run Comparisons
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -470,9 +550,9 @@ export function NetworkArchitectPage() {
                       }}
                     />
                   )}
-                  <NodeConfigForm
-                    key={`${selectedNode.id}:${conflictNotice?.at ?? "ok"}`}
-                    node={selectedNode}
+          <NodeConfigForm
+            key={`${selectedNode.id}:v${version}:${conflictNotice?.at ?? "ok"}`}
+            node={selectedNode}
                     topologyVersion={version}
                     disabled={mutating || !authenticated}
                     onSave={async (nodeId, body, baseVersion) => {
@@ -487,7 +567,7 @@ export function NetworkArchitectPage() {
                 </div>
               ) : selectedLink && version !== null ? (
                 <LinkConfigForm
-                  key={`${selectedLink.id}:${conflictNotice?.at ?? "ok"}`}
+                  key={`${selectedLink.id}:v${version}:${conflictNotice?.at ?? "ok"}`}
                   link={selectedLink}
                   nodeNameA={nodesMap[selectedLink.a]?.name ?? selectedLink.a}
                   nodeNameB={nodesMap[selectedLink.b]?.name ?? selectedLink.b}
@@ -608,6 +688,20 @@ export function NetworkArchitectPage() {
               void clearCommand(commandId);
             }}
           />
+
+          {/* Direct Protocol & Pluggable Transport Manager */}
+          <ProtocolQuickManager />
+
+          {/* One-Click Curated Scenarios & Unified Runner */}
+          <UnifiedScenarioRunner
+            compact
+            onScenarioExecuted={(res) =>
+              setStatusMessage(`Scenario '${res.scenario.title}' executed & synced across ONYX.`)
+            }
+          />
+
+          {/* Live Infrastructure Failure Impact Modeling */}
+          <FailureImpactPanel />
 
           {/* Bottom Validation Panel */}
           <ValidationPanel

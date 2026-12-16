@@ -1,9 +1,11 @@
 import { useEventStore } from "../stores/eventStore";
+import { useExperimentStore } from "../stores/experimentStore";
 import { useGeoStore } from "../stores/geoStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
+import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type { WsServerMessage } from "../types/api";
 
@@ -175,6 +177,8 @@ export class OnyxWebSocketClient {
           useTopologyStore.getState().applyTopologyEvent(msg.event);
           useRuntimeStore.getState().applyRuntimeEvent(msg.event);
           useGeoStore.getState().applyGeoEvent(msg.event);
+          useTorStore.getState().applyTorEvent(msg.event);
+          useExperimentStore.getState().applyExperimentEvent(msg.event);
         } else if (msg.op === "metrics" && Array.isArray(msg.series)) {
           const { latestCpuPercent, latestRamAvailableBytes } = useMetricsStore
             .getState()

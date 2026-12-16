@@ -10,8 +10,9 @@ import {
   YAxis,
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
-import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
-import { OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
+import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
+import { FailureImpactPanel, OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
 import { useGeoStore } from "../stores/geoStore";
@@ -48,15 +49,24 @@ function fmtNum(val: unknown, digits = 3): string {
 }
 
 export function AttackLaboratoryPage() {
-  const auth = useSystemStore((s) => s.auth);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const { ensureAuthorized: requireAuth } = useOperatorAuth();
+  const liveResources = useSystemStore((s) => s.resources);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const geoLoaded = useGeoStore((s) => s.loaded);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
   const onionPow = useGeoStore((s) => s.onionPow);
-  const lastSeq = useEventStore((s) => s.lastSeq);
+  const events = useEventStore((s) => s.events);
+  const lastAttackSeq = useMemo(() => {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (events[i].category === "attack" || events[i].event_type.startsWith("attack.")) {
+        return events[i].seq;
+      }
+    }
+    return 0;
+  }, [events]);
 
   const [tab, setTab] = useState<AttackTab>("compromise");
   const [catalogue, setCatalogue] = useState<AttackCatalogueItem[]>([]);
@@ -208,7 +218,7 @@ export function AttackLaboratoryPage() {
   }, [loadDeployments]);
 
   useEffect(() => {
-    if (lastSeq > 0) {
+    if (lastAttackSeq > 0) {
       void onyxApi
         .listAttacks({ limit: 50 })
         .then((res) => setAttacks(res.attacks))
@@ -218,15 +228,7 @@ export function AttackLaboratoryPage() {
         .then((res) => setWatchdog(res))
         .catch(() => {});
     }
-  }, [lastSeq]);
-
-  const requireAuth = (): boolean => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return false;
-    }
-    return true;
-  };
+  }, [lastAttackSeq]);
 
   const handleLaunchCompromise = async () => {
     if (!requireAuth()) return;
@@ -519,21 +521,33 @@ export function AttackLaboratoryPage() {
         />
         <MetricTile
           label="Watchdog Host CPU"
-          value={watchdog ? `${watchdog.host_telemetry.cpu_percent.toFixed(1)}%` : "—"}
+          value={
+            liveResources
+              ? `${liveResources.cpu_percent.toFixed(1)}%`
+              : watchdog
+                ? `${watchdog.host_telemetry.cpu_percent.toFixed(1)}%`
+                : "—"
+          }
           subtitle={
             watchdog
               ? `Auto-halt ≥ ${watchdog.limits.watchdog_cpu_pct}% for ${watchdog.limits.watchdog_cpu_sustain_s}s`
-              : "—"
+              : "Live psutil stream"
           }
           source="monitor:psutil"
         />
         <MetricTile
           label="Watchdog Free RAM"
-          value={watchdog ? `${watchdog.host_telemetry.ram_available_mib.toFixed(0)} MiB` : "—"}
+          value={
+            liveResources
+              ? `${(liveResources.ram_available_bytes / (1024 * 1024)).toFixed(0)} MiB`
+              : watchdog
+                ? `${watchdog.host_telemetry.ram_available_mib.toFixed(0)} MiB`
+                : "—"
+          }
           subtitle={
             watchdog
               ? `Floor ≥ ${(watchdog.limits.watchdog_min_ram_bytes / (1024 * 1024)).toFixed(0)} MiB`
-              : "—"
+              : "Live psutil stream"
           }
           source="monitor:psutil"
         />
@@ -1612,6 +1626,84 @@ export function AttackLaboratoryPage() {
           </Panel>
         </div>
       </div>
+
+      {/* Attack & Infrastructure Impact Breakdown (Per-Node, Cable, Satellite, Country) */}
+      <FailureImpactPanel />
+
+      {/* Sortable Recorded Attacks & Packet Capture Ledger */}
+      <Panel
+        title="Recorded Attack Executions & Telemetry Summary"
+        subtitle="Sortable table of all S13–S23 attacks, safety gates, and deep links into Packet Intelligence."
+        mode="real"
+        source="api:/attacks"
+        actions={
+          <button
+            type="button"
+            onClick={() => navigateWithContext("packet-intelligence")}
+            className="rounded border border-indigo-600/70 bg-indigo-950/50 px-2.5 py-1 font-mono text-[11px] text-indigo-200 hover:bg-indigo-900/60"
+          >
+            Inspect Packet Headers →
+          </button>
+        }
+      >
+        <DataTable
+          rows={attacks}
+          rowKey={(r) => r.id}
+          selectedKey={selectedAttackId}
+          onRowClick={(r) => setSelectedAttackId(r.id)}
+          searchPlaceholder="Filter scenario, attack kind, or status…"
+          searchFilter={(r, q) =>
+            `${r.scenario_id} ${r.kind} ${r.name} ${r.status}`.toLowerCase().includes(q)
+          }
+          maxHeightClass="max-h-64"
+          columns={
+            [
+              {
+                key: "scenario_id",
+                header: "Scenario",
+                sortValue: (r) => r.scenario_id,
+                render: (r) => <span className="font-mono font-semibold text-cyan-300">{r.scenario_id}</span>,
+              },
+              {
+                key: "name",
+                header: "Attack Execution",
+                sortValue: (r) => r.name,
+                render: (r) => (
+                  <div>
+                    <div className="font-medium text-slate-100">{r.name}</div>
+                    <div className="font-mono text-[10px] text-slate-400">{r.kind} · {r.id}</div>
+                  </div>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                sortValue: (r) => r.status,
+                render: (r) => <StatusBadge variant={statusVariant(r.status)} label={r.status.toUpperCase()} />,
+              },
+              {
+                key: "mode",
+                header: "Mode",
+                sortValue: (r) => r.mode,
+                render: (r) => (
+                  <ProvenanceBadge mode={(r.mode as "real" | "simulated" | "inferred") ?? "real"} />
+                ),
+              },
+              {
+                key: "watchdog",
+                header: "Watchdog",
+                sortValue: (r) => (r.watchdog_tripped ? 1 : 0),
+                render: (r) => (
+                  <StatusBadge
+                    variant={r.watchdog_tripped ? "failed" : "ok"}
+                    label={r.watchdog_tripped ? "TRIPPED" : "CLEAR"}
+                  />
+                ),
+              },
+            ] as Column<AttackRecordResponse>[]
+          }
+        />
+      </Panel>
     </div>
   );
 }

@@ -11,7 +11,9 @@ export type ResourceProfile = Schema["ResourceProfile"];
 export type EventCategory = Schema["EventCategory"];
 export type EventSeverity = Schema["EventSeverity"];
 
-export type AuthStatusResponse = Schema["AuthStatusResponse"];
+export type AuthStatusResponse = Omit<Schema["AuthStatusResponse"], "auth_mode"> & {
+  auth_mode?: "local" | "token";
+};
 export type TokenExchangeResponse = Schema["TokenExchangeResponse"];
 export type LogoutResponse = Schema["LogoutResponse"];
 export type HealthResponse = Schema["HealthResponse"];
@@ -35,7 +37,15 @@ export type NodeKind = Schema["NodeKind"];
 export type ExecutionMode = Schema["Execution"];
 export type TorBackend = "loopback" | "namespaced";
 export type LinkKind = "lan" | "wan" | "logical";
-export type LinkConditions = Schema["LinkConditions"];
+export type LinkMedium =
+  | "auto"
+  | "subsea_fiber"
+  | "terrestrial_fiber"
+  | "leo_satellite"
+  | "meo_satellite"
+  | "geo_satellite"
+  | "bridge_relay";
+export type LinkConditions = Schema["LinkConditions"] & { medium?: LinkMedium };
 export type GeoPosition = Schema["GeoPosition"];
 export type NodeLayout = Schema["NodeLayout"];
 export type NodeModel = Schema["NodeModel"];
@@ -965,6 +975,166 @@ export interface MetricWireSeries {
   points: [string, number][];
   unit: string;
   mode: ProvenanceMode;
+}
+
+export interface FailureImpactSummary {
+  total_links: number;
+  degraded_links: number;
+  rerouted_links: number;
+  severed_links: number;
+  affected_countries: number;
+  affected_circuits: number;
+  avg_baseline_rtt_ms: number;
+  avg_current_rtt_ms: number;
+  latency_delta_ms: number;
+  avg_loss_pct: number;
+  bandwidth_capacity_pct: number;
+  availability_score_pct: number;
+}
+
+export interface FailureImpactCableRow {
+  cable_id: string;
+  name: string;
+  corridor: string;
+  status: string;
+  capacity_tbps: number;
+  length_km: number;
+  bound_links: number;
+  rerouted_links: number;
+  severed_links: number;
+  avg_latency_delta_ms: number;
+  affected_countries: string[];
+  affected_circuits: number;
+}
+
+export interface FailureImpactSatelliteRow {
+  satellite_id: string;
+  name: string;
+  shell: "LEO" | "MEO" | "GEO";
+  status: string;
+  altitude_km: number;
+  base_rtt_ms: number;
+  bound_links: number;
+  failover_links: number;
+  affected_countries: string[];
+}
+
+export interface FailureImpactLinkRow {
+  link_id: string;
+  a: string;
+  b: string;
+  a_name: string;
+  b_name: string;
+  country_a: string;
+  country_b: string;
+  configured_medium: string;
+  active_medium: string;
+  cable_name: string | null;
+  satellite_name: string | null;
+  baseline_rtt_ms: number;
+  current_rtt_ms: number;
+  rtt_delta_ms: number;
+  loss_pct: number;
+  bandwidth_mbps: number;
+  failover_active: boolean;
+  severed: boolean;
+  degraded: boolean;
+  failover_reason: string | null;
+}
+
+export interface FailureImpactNodeRow {
+  node_id: string;
+  name: string;
+  kind: string;
+  country_code: string;
+  country_name: string;
+  status: string;
+  transport_preference: string;
+  incident_links: number;
+  degraded_links: number;
+  avg_rtt_ms: number;
+  max_loss_pct: number;
+  active_circuits: number;
+  censorship_mode: string;
+  bypass_method: string;
+}
+
+export interface FailureImpactCountryRow {
+  country_code: string;
+  country_name: string;
+  region: string;
+  node_count: number;
+  link_count: number;
+  degraded_links: number;
+  rerouted_links: number;
+  severed_links: number;
+  avg_baseline_rtt_ms: number;
+  avg_rtt_ms: number;
+  avg_loss_pct: number;
+  censorship_mode: string;
+  bypass_method: string;
+  availability_pct: number;
+}
+
+export interface FailureImpactReportResponse {
+  topology_id: string | null;
+  topology_name: string | null;
+  summary: FailureImpactSummary;
+  cables: FailureImpactCableRow[];
+  satellites: FailureImpactSatelliteRow[];
+  links: FailureImpactLinkRow[];
+  nodes: FailureImpactNodeRow[];
+  countries: FailureImpactCountryRow[];
+  as_of_seq?: number;
+}
+
+export interface ShowcaseScenarioItem {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  topology_name: string;
+  countries: string[];
+  target_modules: SectionId[];
+  camera_focus: { lat: number; lon: number };
+}
+
+export interface ShowcaseScenarioListResponse {
+  scenarios: ShowcaseScenarioItem[];
+  count: number;
+  as_of_seq: number;
+}
+
+export interface ShowcaseScenarioRunResponse {
+  scenario: ShowcaseScenarioItem;
+  topology_id: string;
+  actions: string[];
+  analysis_job_ids: string[];
+  impact_summary: FailureImpactSummary;
+  as_of_seq: number;
+}
+
+export interface ProtocolApplyRequest {
+  topology_id: string;
+  transport: "none" | "obfs4" | "webtunnel" | "snowflake" | "meek";
+  use_bridges: boolean;
+  padding_mode: "default" | "reduced" | "disabled";
+  pow_defense_enabled: boolean;
+  target_node_ids?: string[] | null;
+}
+
+export interface ProtocolApplyResponse {
+  topology_id: string;
+  version: number;
+  transport: string;
+  transport_available: boolean;
+  binary_name: string | null;
+  binary_path: string | null;
+  feasibility: string;
+  updated_nodes: string[];
+  webtunnel_plan: Record<string, unknown> | null;
+  honesty_note: string;
+  as_of_seq: number;
 }
 
 export type WsServerMessage =

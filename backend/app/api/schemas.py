@@ -1783,7 +1783,7 @@ class RelayHealthEntry(BaseModel):
 
 
 class RelayHealthResponse(BaseModel):
-    deployment_id: str
+    deployment_id: str | None = None
     measured_at: str
     formula: dict[str, Any]
     nodes: list[RelayHealthEntry] = Field(default_factory=list)

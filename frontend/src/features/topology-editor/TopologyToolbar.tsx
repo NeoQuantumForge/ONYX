@@ -24,6 +24,8 @@ interface TopologyToolbarProps {
   documentSha256: string | null;
   mutating: boolean;
   authenticated: boolean;
+  includeVerification?: boolean;
+  onToggleIncludeVerification?: (include: boolean) => void;
   onPromptAuth: () => void;
   onSelectTopology: (id: string) => void;
   onCreateTopology: (payload: {
@@ -56,6 +58,8 @@ export function TopologyToolbar({
   documentSha256,
   mutating,
   authenticated,
+  includeVerification = false,
+  onToggleIncludeVerification,
   onPromptAuth,
   onSelectTopology,
   onCreateTopology,
@@ -184,6 +188,21 @@ export function TopologyToolbar({
               </option>
             ))}
           </select>
+
+          {onToggleIncludeVerification && (
+            <label
+              title="Show automated phase14–18 verification runs and duplicate preset copies"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-onyx-border bg-onyx-bg px-2 py-1 font-mono text-[10px] text-slate-400 hover:text-slate-200"
+            >
+              <input
+                type="checkbox"
+                checked={includeVerification}
+                onChange={(e) => onToggleIncludeVerification(e.target.checked)}
+                className="rounded border-slate-600 bg-onyx-bg text-cyan-500"
+              />
+              <span>Archive</span>
+            </label>
+          )}
 
           <button
             type="button"

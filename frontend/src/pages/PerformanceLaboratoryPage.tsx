@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import {
+  DataTable,
   LiveTimeSeriesChart,
   MetricTile,
   Panel,
   StatusBadge,
   type ChartEventMarker,
+  type Column,
 } from "../components/ui";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useGeoStore } from "../stores/geoStore";
 import { useMetricsStore } from "../stores/metricsStore";
@@ -45,14 +48,15 @@ function medianValue(values: number[]): number | null {
 }
 
 export function PerformanceLaboratoryPage() {
-  const auth = useSystemStore((s) => s.auth);
+  const { ensureAuthorized: requireAuth } = useOperatorAuth();
   const capabilities = useSystemStore((s) => s.capabilities);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const wsStatus = useUiStore((s) => s.wsStatus);
 
   const activeTopology = useTopologyStore((s) => s.activeTopology);
+  const storeSelectedLinkId = useTopologyStore((s) => s.selectedLinkId);
   const loadTopology = useTopologyStore((s) => s.loadTopology);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
+  const torCircuits = useTorStore((s) => s.circuits);
   const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
 
   const geoConflux = useGeoStore((s) => s.conflux);
@@ -112,13 +116,11 @@ export function PerformanceLaboratoryPage() {
   const [genRateRps, setGenRateRps] = useState<string>("1");
   const [genSeed, setGenSeed] = useState<string>("42");
 
-  const requireAuth = (): boolean => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return false;
+  useEffect(() => {
+    if (storeSelectedLinkId) {
+      setSelectedLinkId(storeSelectedLinkId);
     }
-    return true;
-  };
+  }, [storeSelectedLinkId]);
 
   const refreshAll = useCallback(async () => {
     const depId = activeDeployment?.id;
@@ -221,13 +223,47 @@ export function PerformanceLaboratoryPage() {
   );
   const lossSeries = useMemo(() => buildSeries("loss_pct"), [buildSeries]);
   const jitterSeries = useMemo(() => buildSeries("jitter_ms"), [buildSeries]);
-  const circBuildSeries = useMemo<[string, number][]>(
-    () =>
-      (measurements?.circuit_build_times ?? [])
-        .filter((item) => typeof item.ts === "string" && typeof item.build_time_ms === "number")
-        .map((item) => [String(item.ts), Number(item.build_time_ms)]),
-    [measurements]
-  );
+  const circBuildSeries = useMemo<[string, number][]>(() => {
+    const byTs = new Map<string, number>();
+    for (const item of measurements?.circuit_build_times ?? []) {
+      if (typeof item.ts === "string" && typeof item.build_time_ms === "number") {
+        byTs.set(item.ts, item.build_time_ms);
+      }
+    }
+    for (const [ts, val] of buildSeries("circ_build_ms")) {
+      byTs.set(ts, val);
+    }
+    for (const c of torCircuits) {
+      if (c.built_at && typeof c.build_time_ms === "number") {
+        byTs.set(c.built_at, c.build_time_ms);
+      }
+    }
+    return Array.from(byTs.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [measurements, buildSeries, torCircuits]);
+
+  const handleRunBaselineSuite = async () => {
+    if (!requireAuth()) return;
+    setBusyAction("baseline");
+    setBanner(null);
+    try {
+      await onyxApi.runBaselineTelemetrySuite({
+        topology_id: activeTopology?.id ?? null,
+        deployment_id: activeDeployment?.id ?? null,
+      });
+      await refreshAll();
+      setBanner({
+        kind: "ok",
+        text: "Executed live RTT, HTTP TTFB/Goodput, UDP Sequence Loss, RFC 3550 Jitter, and Circuit Build probes.",
+      });
+    } catch (err) {
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Baseline telemetry suite failed",
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const chartMarkers: ChartEventMarker[] = useMemo(
     () =>
@@ -511,6 +547,15 @@ export function PerformanceLaboratoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            data-testid="perf-run-baseline-suite-btn"
+            onClick={() => void handleRunBaselineSuite()}
+            className="rounded border border-emerald-500/80 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
+          >
+            {busyAction === "baseline" ? "Probing…" : "Run Baseline Telemetry Suite"}
+          </button>
           <button
             type="button"
             disabled={busyAction !== null}
@@ -803,6 +848,72 @@ export function PerformanceLaboratoryPage() {
           disconnected={wsStatus !== "connected"}
         />
       </div>
+
+      {/* Sortable Persisted & Live Measurements Ledger */}
+      <Panel
+        title="Live & Persisted Telemetry Ledger"
+        subtitle="Sortable per-sample measurement feed across RTT, TTFB, Goodput, Packet Loss, RFC 3550 Jitter, and Circuit Build Time."
+        mode="real"
+        source="traffic.measurements"
+      >
+        <DataTable
+          rows={(measurements?.measurements ?? []).slice(-120).reverse()}
+          rowKey={(r) => r.id}
+          searchPlaceholder="Filter metric, phase, or source…"
+          searchFilter={(r, q) =>
+            `${r.metric} ${r.unit} ${r.source ?? ""} ${r.method ?? ""}`.toLowerCase().includes(q)
+          }
+          maxHeightClass="max-h-64"
+          columns={
+            [
+              {
+                key: "ts",
+                header: "UTC Timestamp",
+                sortValue: (r) => r.ts,
+                render: (r) => <span className="font-mono text-[11px] text-slate-300">{r.ts.slice(11, 19)}</span>,
+              },
+              {
+                key: "metric",
+                header: "Metric",
+                sortValue: (r) => r.metric,
+                render: (r) => <span className="font-mono font-semibold text-cyan-300">{r.metric}</span>,
+              },
+              {
+                key: "value",
+                header: "Value",
+                align: "right",
+                sortValue: (r) => r.value,
+                render: (r) => (
+                  <span className="font-mono text-emerald-300">
+                    {r.metric.includes("bps")
+                      ? `${(r.value / 1_000_000).toFixed(3)} Mbit/s`
+                      : `${r.value.toFixed(2)} ${r.unit}`}
+                  </span>
+                ),
+              },
+              {
+                key: "conditions_emulated",
+                header: "Shaped",
+                sortValue: (r) => (r.conditions_emulated ? 1 : 0),
+                render: (r) => (
+                  <StatusBadge
+                    variant={r.conditions_emulated ? "degraded" : "ok"}
+                    label={r.conditions_emulated ? "EMULATED" : "BASELINE"}
+                  />
+                ),
+              },
+              {
+                key: "mode",
+                header: "Mode",
+                sortValue: (r) => r.mode,
+                render: (r) => (
+                  <ProvenanceBadge mode={(r.mode as "real" | "simulated" | "inferred") ?? "real"} />
+                ),
+              },
+            ] as Column<NonNullable<MeasurementsListResponse["measurements"]>[number]>[]
+          }
+        />
+      </Panel>
 
       {/* Kernel Link Condition Emulator (tc netem / tbf / htb) */}
       <Panel

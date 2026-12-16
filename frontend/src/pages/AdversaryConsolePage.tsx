@@ -195,7 +195,7 @@ export function AdversaryConsolePage() {
   };
 
   const handleCreateProfile = async () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return;
     }
@@ -240,7 +240,7 @@ export function AdversaryConsolePage() {
   };
 
   const handleDeleteProfile = async (profileId: string) => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return;
     }

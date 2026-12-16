@@ -73,6 +73,10 @@ function useSharedGlobeCanvasProps() {
   const agencyTradecraft = useGeoStore((s) => s.agencyTradecraft);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
   const mutatingGeo = useGeoStore((s) => s.mutating);
+  const setTheme = useGeoStore((s) => s.setTheme);
+  const toggleCable = useGeoStore((s) => s.toggleCable);
+  const toggleSatellite = useGeoStore((s) => s.toggleSatellite);
+  const toggleSatelliteShell = useGeoStore((s) => s.toggleSatelliteShell);
 
   const nodes = useMemo(() => Object.values(nodesMap), [nodesMap]);
   const links = useMemo(() => Object.values(linksMap), [linksMap]);
@@ -119,6 +123,18 @@ function useSharedGlobeCanvasProps() {
     agencyTradecraft,
     externalCameraFocus: lastCameraFocus,
     mutatingGeo,
+    onThemeChange: setTheme,
+    onToggleCable: (cableId: string, nextStatus: "operational" | "severed") => {
+      void toggleCable(cableId, nextStatus, activeTopology?.id ?? null);
+    },
+    onToggleSatellite: (satId: string, nextStatus: "operational" | "offline") => {
+      void toggleSatellite(satId, nextStatus, activeTopology?.id ?? null);
+    },
+    onToggleSatelliteShell: (shell: "LEO" | "MEO" | "GEO") => {
+      const current = satelliteShells[shell];
+      const nextStatus = current?.status === "offline" ? "operational" : "offline";
+      void toggleSatelliteShell(shell, nextStatus, activeTopology?.id ?? null);
+    },
   };
 }
 
@@ -140,6 +156,8 @@ export function MiniGlobeOverlay() {
   const setMiniGlobePosition = useUiStore((s) => s.setMiniGlobePosition);
   const setMiniGlobeSize = useUiStore((s) => s.setMiniGlobeSize);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
+  const selectedCountryCode = useUiStore((s) => s.selectedCountryCode);
 
   const globeProps = useSharedGlobeCanvasProps();
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
@@ -309,7 +327,67 @@ export function MiniGlobeOverlay() {
       </div>
 
       {/* Compact Mini-Globe BGP/RAPTOR/RPKI, Onion Equi-X PoW, CIRCPAD & Bundle Export HUD */}
-      <div className="max-h-[260px] space-y-2 overflow-y-auto border-t border-onyx-border bg-onyx-panel/95 p-2">
+      <div className="max-h-[280px] space-y-2 overflow-y-auto border-t border-onyx-border bg-onyx-panel/95 p-2">
+        {/* Deep-Link Telemetry & Experiment Strip */}
+        <div className="flex flex-wrap items-center gap-1 font-mono text-[9px]">
+          <span className="text-slate-400">
+            Jump{selectedCountryCode ? ` (${selectedCountryCode})` : ""}:
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("experiment-builder", {
+                countryCode: selectedCountryCode,
+                experimentTab: "comparisons",
+              })
+            }
+            className="rounded border border-indigo-700/70 bg-indigo-950/60 px-1.5 py-0.5 text-indigo-200 hover:bg-indigo-900/60"
+          >
+            Run Compare
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("performance-laboratory", {
+                countryCode: selectedCountryCode,
+                nodeId: globeProps.selectedNodeId,
+              })
+            }
+            className="rounded border border-emerald-700/70 bg-emerald-950/60 px-1.5 py-0.5 text-emerald-200 hover:bg-emerald-900/60"
+          >
+            Perf Lab
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("tunnel-observatory", { countryCode: selectedCountryCode })
+            }
+            className="rounded border border-sky-700/70 bg-sky-950/60 px-1.5 py-0.5 text-sky-200 hover:bg-sky-900/60"
+          >
+            Tunnels
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("attack-laboratory", {
+                countryCode: selectedCountryCode,
+                nodeId: globeProps.selectedNodeId,
+              })
+            }
+            className="rounded border border-rose-700/70 bg-rose-950/60 px-1.5 py-0.5 text-rose-200 hover:bg-rose-900/60"
+          >
+            Attacks
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("traffic-research", { countryCode: selectedCountryCode })
+            }
+            className="rounded border border-amber-700/70 bg-amber-950/60 px-1.5 py-0.5 text-amber-200 hover:bg-amber-900/60"
+          >
+            Research
+          </button>
+        </div>
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
         <div className="border-t border-slate-800/80 pt-1.5">
           <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />

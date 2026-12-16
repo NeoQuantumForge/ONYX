@@ -31,8 +31,14 @@ export interface MetricsStoreState {
   cpuSeries: [string, number][];
   ramAvailableMibSeries: [string, number][];
   seriesByMetric: Record<string, [string, number][]>;
+  seriesBySubject: Record<string, [string, number][]>;
   seriesMeta: Record<string, SeriesMetadata>;
   seedFromResourceSnapshot: (snapshot: ResourceSnapshot) => void;
+  seedMetricSeries: (
+    metric: string,
+    points: [string, number][],
+    meta?: Partial<SeriesMetadata>
+  ) => void;
   ingestMetrics: (series: MetricWireSeries[]) => {
     latestCpuPercent: number | null;
     latestRamAvailableBytes: number | null;
@@ -44,6 +50,7 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
   cpuSeries: [],
   ramAvailableMibSeries: [],
   seriesByMetric: {},
+  seriesBySubject: {},
   seriesMeta: {},
 
   seedFromResourceSnapshot: (snapshot) => {
@@ -69,6 +76,24 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
     }));
   },
 
+  seedMetricSeries: (metric, points, meta) => {
+    if (points.length === 0) return;
+    set((state) => ({
+      seriesByMetric: {
+        ...state.seriesByMetric,
+        [metric]: appendMetricPoints(state.seriesByMetric[metric] ?? [], points),
+      },
+      seriesMeta: {
+        ...state.seriesMeta,
+        [metric]: {
+          unit: meta?.unit ?? state.seriesMeta[metric]?.unit ?? "",
+          mode: meta?.mode ?? state.seriesMeta[metric]?.mode ?? "real",
+          source: meta?.source ?? state.seriesMeta[metric]?.source ?? `metric:${metric}`,
+        },
+      },
+    }));
+  },
+
   ingestMetrics: (series) => {
     let latestCpuPercent: number | null = null;
     let latestRamAvailableBytes: number | null = null;
@@ -77,6 +102,7 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
       let cpuSeries = state.cpuSeries;
       let ramSeries = state.ramAvailableMibSeries;
       const seriesByMetric = { ...state.seriesByMetric };
+      const seriesBySubject = { ...state.seriesBySubject };
       const seriesMeta = { ...state.seriesMeta };
 
       for (const item of series) {
@@ -90,6 +116,12 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
           seriesByMetric[item.metric] ?? [],
           item.points
         );
+        const subjId = item.subject?.node_id ?? item.subject?.link_id ?? "global";
+        const subjKey = `${item.metric}::${subjId}`;
+        seriesBySubject[subjKey] = appendMetricPoints(
+          seriesBySubject[subjKey] ?? [],
+          item.points
+        );
         const latestVal = item.points[item.points.length - 1][1];
         if (item.metric === "host_cpu_percent") {
           cpuSeries = appendMetricPoints(cpuSeries, item.points);
@@ -100,11 +132,24 @@ export const useMetricsStore = create<MetricsStoreState>((set) => ({
         }
       }
 
-      return { cpuSeries, ramAvailableMibSeries: ramSeries, seriesByMetric, seriesMeta };
+      return {
+        cpuSeries,
+        ramAvailableMibSeries: ramSeries,
+        seriesByMetric,
+        seriesBySubject,
+        seriesMeta,
+      };
     });
 
     return { latestCpuPercent, latestRamAvailableBytes };
   },
 
-  reset: () => set({ cpuSeries: [], ramAvailableMibSeries: [], seriesByMetric: {}, seriesMeta: {} }),
+  reset: () =>
+    set({
+      cpuSeries: [],
+      ramAvailableMibSeries: [],
+      seriesByMetric: {},
+      seriesBySubject: {},
+      seriesMeta: {},
+    }),
 }));

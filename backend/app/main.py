@@ -50,6 +50,7 @@ from app.infrastructure.tor.manager import TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
 from app.network.emulation import EmulationService
 from app.reporting.service import ReportService
+from app.research.seed import ensure_seeded_research_datasets
 from app.research.service import ResearchService
 from app.traffic.service import TrafficService
 
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cfg.resolved_api_token_file,
             cors_origins=cfg.cors_origins,
             ws_require_auth=cfg.ws_require_auth,
+            auth_mode=cfg.auth_mode,
         )
         db = DatabaseManager(cfg.resolved_database_url)
         await apply_migrations(db.engine)
@@ -171,6 +173,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             research_service=research_service,
         )
         await experiment_service.startup()
+        try:
+            await ensure_seeded_research_datasets(db=db, settings=cfg)
+        except Exception as seed_exc:
+            logger.warning("research_dataset_seed_skipped", error=str(seed_exc))
         report_service = ReportService(settings=cfg, db=db, bus=bus)
         geo_service = GeoInfrastructureService(
             settings=cfg,

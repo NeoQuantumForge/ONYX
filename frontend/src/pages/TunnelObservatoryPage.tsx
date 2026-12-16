@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
-import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
-import { useSystemStore } from "../stores/systemStore";
+import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
+import { onyxApi } from "../services/api";
+import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
+import type { CaptureRecordResponse } from "../types/api";
 
 function orconnVariant(status: string): StatusVariant {
   switch (status.toUpperCase()) {
@@ -27,23 +40,30 @@ function formatBytes(bytes: number): string {
 }
 
 export function TunnelObservatoryPage() {
-  const auth = useSystemStore((s) => s.auth);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const { ensureAuthorized } = useOperatorAuth();
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
 
+  const activeTopology = useTopologyStore((s) => s.activeTopology);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const tunnels = useTorStore((s) => s.tunnels);
   const busyAction = useTorStore((s) => s.busyAction);
   const error = useTorStore((s) => s.error);
   const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
+  const deployTopology = useTorStore((s) => s.deployTopology);
   const runSocksProbe = useTorStore((s) => s.runSocksProbe);
   const clearError = useTorStore((s) => s.clearError);
 
   const [probeClientId, setProbeClientId] = useState("");
   const [probeTargetKind, setProbeTargetKind] = useState<"exit_http" | "onion_service">("exit_http");
+  const [captures, setCaptures] = useState<CaptureRecordResponse[]>([]);
 
   useEffect(() => {
     void refreshLiveTorState();
+    void onyxApi
+      .listCaptures()
+      .then((res) => setCaptures(res.captures ?? []))
+      .catch(() => undefined);
   }, [refreshLiveTorState]);
 
   useEffect(() => {
@@ -69,10 +89,7 @@ export function TunnelObservatoryPage() {
   );
 
   const handleRunProbe = async () => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return;
-    }
+    if (!ensureAuthorized()) return;
     if (!activeDeployment || !effectiveProbeClientId) return;
     clearError();
     try {
@@ -87,6 +104,36 @@ export function TunnelObservatoryPage() {
     }
   };
 
+  const handleDeployActiveTopology = async () => {
+    if (!activeTopology || !ensureAuthorized()) return;
+    clearError();
+    try {
+      await deployTopology(activeTopology.id);
+      await refreshLiveTorState();
+    } catch {
+      // handled in store
+    }
+  };
+
+  const topologyBridges = useMemo(
+    () => (activeTopology?.nodes ?? []).filter((n) => n.kind === "bridge"),
+    [activeTopology]
+  );
+  const topologyClients = useMemo(
+    () => (activeTopology?.nodes ?? []).filter((n) => n.kind === "tor_client"),
+    [activeTopology]
+  );
+
+  const bwChartData = useMemo(
+    () =>
+      (tunnels?.daemon_bandwidth ?? []).map((bw) => ({
+        daemon: bw.node_name,
+        rxKiB: Math.round((bw.bytes_read / 1024) * 10) / 10,
+        txKiB: Math.round((bw.bytes_written / 1024) * 10) / 10,
+      })),
+    [tunnels]
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,13 +144,33 @@ export function TunnelObservatoryPage() {
             multiplexed ORCONN TLS links, per-daemon Tor bandwidth, and live SOCKS5h probe latency.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshLiveTorState()}
-          className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500"
-        >
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!activeDeployment && activeTopology && (
+            <button
+              type="button"
+              disabled={Boolean(busyAction)}
+              data-testid="tunnel-deploy-topology-btn"
+              onClick={() => void handleDeployActiveTopology()}
+              className="rounded border border-emerald-500/80 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
+            >
+              {busyAction === "deploy" ? "Deploying…" : `Deploy '${activeTopology.name}'`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => navigateWithContext("packet-intelligence")}
+            className="rounded border border-indigo-600/70 bg-indigo-950/50 px-2.5 py-1.5 text-xs text-indigo-200 hover:bg-indigo-900/60"
+          >
+            Open Packet Intelligence
+          </button>
+          <button
+            type="button"
+            onClick={() => void refreshLiveTorState()}
+            className="rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
       {tunnels?.honesty_notice && (
@@ -368,19 +435,160 @@ export function TunnelObservatoryPage() {
         </Panel>
       </div>
 
-      {/* Honest Phase 8 Packet Capture Slot */}
+      {/* Active Topology Bridge/Client Blueprint + Live Bandwidth Chart + Packet Capture Integration */}
+      {bwChartData.length > 0 && (
+        <Panel
+          title="Per-Daemon Tor Tunnel Bandwidth Comparison (KiB)"
+          subtitle="Live cumulative RX/TX volume across active Tor daemons and bridges."
+          mode="real"
+          source="tor.control:BW"
+        >
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart data={bwChartData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="daemon" stroke="#94a3b8" tick={{ fontSize: 10 }} />
+                <YAxis stroke="#94a3b8" tick={{ fontSize: 10 }} unit=" KiB" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0b1120",
+                    borderColor: "#334155",
+                    color: "#e2e8f0",
+                    fontSize: "11px",
+                    fontFamily: "monospace",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "10px" }} />
+                <Bar dataKey="rxKiB" name="RX (KiB)" fill="#10b981" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="txKiB" name="TX (KiB)" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+      )}
+
+      {!activeDeployment && activeTopology && (
+        <Panel
+          title={`Configured Tunnel Blueprint — ${activeTopology.name}`}
+          subtitle="Active topology bridges and clients ready to deploy into live Tor/obfs4 daemons."
+          mode="real"
+          source="network.topology"
+        >
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 font-mono text-xs">
+            <div className="rounded border border-slate-800 bg-onyx-bg p-2.5">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-cyan-300">
+                Bridges Defined ({topologyBridges.length})
+              </div>
+              {topologyBridges.length === 0 ? (
+                <div className="text-slate-500">No bridge nodes in active topology.</div>
+              ) : (
+                <div className="space-y-1">
+                  {topologyBridges.map((b) => (
+                    <div key={b.id} className="flex justify-between text-[11px]">
+                      <span className="text-slate-200">{b.name}</span>
+                      <span className="text-cyan-300">
+                        transport: {String(b.config?.transport ?? "obfs4")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="rounded border border-slate-800 bg-onyx-bg p-2.5">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-emerald-300">
+                Tor Clients Defined ({topologyClients.length})
+              </div>
+              {topologyClients.length === 0 ? (
+                <div className="text-slate-500">No client nodes in active topology.</div>
+              ) : (
+                <div className="space-y-1">
+                  {topologyClients.map((c) => (
+                    <div key={c.id} className="flex justify-between text-[11px]">
+                      <span className="text-slate-200">{c.name}</span>
+                      <span className="text-emerald-300">
+                        bridges: {c.config?.use_bridges ? String(c.config?.bridge_transport ?? "obfs4") : "direct"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {/* Live Wire-Level Capture Intelligence Integration */}
       <Panel
-        title="Wire-Level Handshake & Size/Timing Signatures"
-        mode="inferred"
-        source="Phase 8 Packet Intelligence"
-        actions={<StatusBadge variant="unavailable" label="PHASE 8 CAPTURE ENGINE" />}
+        title="Wire-Level Handshake & Size/Timing Captures (Packet Intelligence)"
+        mode="real"
+        source="capture.service:tshark"
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusBadge
+              variant={tunnels?.packet_capture_available || captures.length > 0 ? "available" : "unavailable"}
+              label={
+                tunnels?.packet_capture_available || captures.length > 0
+                  ? `${captures.length} CAPTURE(S) READY`
+                  : "CAPTURE STANDBY"
+              }
+            />
+            <button
+              type="button"
+              onClick={() => navigateWithContext("packet-intelligence")}
+              className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900"
+            >
+              Inspect Wire Histograms →
+            </button>
+          </div>
+        }
       >
-        <div className="flex items-start gap-3 text-xs text-slate-300">
-          <ProvenanceBadge mode="inferred" />
-          <p>
-            {tunnels?.packet_capture_note ??
-              "Wire-level IP/TCP/TLS packet-size and inter-arrival timing histograms comparing plain vs obfs4 captures will populate automatically once Phase 8 Packet Intelligence (dumpcap/TShark) is enabled. No synthetic histograms are shown."}
-          </p>
+        <div className="space-y-3">
+          <div className="flex items-start gap-2.5 text-xs text-slate-300">
+            <ProvenanceBadge mode="real" />
+            <p>{tunnels?.packet_capture_note ?? "Packet Intelligence captures are indexed below for wire-level TLS/obfs4 inspection."}</p>
+          </div>
+          {captures.length > 0 && (
+            <DataTable
+              rows={captures.slice(0, 15)}
+              rowKey={(r) => r.id}
+              onRowClick={() => navigateWithContext("packet-intelligence")}
+              maxHeightClass="max-h-52"
+              columns={
+                [
+                  {
+                    key: "node_name",
+                    header: "Vantage / Node",
+                    sortValue: (r) => r.node_name ?? r.vantage,
+                    render: (r) => (
+                      <span className="font-mono text-cyan-200">
+                        {r.node_name ?? r.id} ({r.vantage})
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "packets",
+                    header: "Packets",
+                    align: "right",
+                    sortValue: (r) => r.packets,
+                    render: (r) => <span className="font-mono">{r.packets.toLocaleString()}</span>,
+                  },
+                  {
+                    key: "wire_bytes",
+                    header: "Wire Bytes",
+                    align: "right",
+                    sortValue: (r) => r.wire_bytes,
+                    render: (r) => <span className="font-mono">{formatBytes(r.wire_bytes)}</span>,
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    sortValue: (r) => r.status,
+                    render: (r) => <StatusBadge variant="ok" label={r.status.toUpperCase()} />,
+                  },
+                ] as Column<CaptureRecordResponse>[]
+              }
+            />
+          )}
         </div>
       </Panel>
     </div>

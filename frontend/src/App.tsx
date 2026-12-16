@@ -33,6 +33,9 @@ export function App() {
   const loadTopologyList = useTopologyStore((s) => s.loadTopologyList);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
+  const loadCircuitsAndStreams = useTorStore((s) => s.loadCircuitsAndStreams);
+  const loadTunnels = useTorStore((s) => s.loadTunnels);
+  const loadProtocolCatalogue = useTorStore((s) => s.loadProtocolCatalogue);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
 
   useEffect(() => {
@@ -41,11 +44,22 @@ export function App() {
       wsClient.start();
     });
     void loadTopologyList(true);
-    void loadDeployments();
+    void loadProtocolCatalogue();
+    void loadDeployments().then(() => {
+      void loadCircuitsAndStreams();
+      void loadTunnels();
+    });
     return () => {
       wsClient.stop();
     };
-  }, [loadFullSnapshot, loadTopologyList, loadDeployments]);
+  }, [
+    loadFullSnapshot,
+    loadTopologyList,
+    loadDeployments,
+    loadCircuitsAndStreams,
+    loadTunnels,
+    loadProtocolCatalogue,
+  ]);
 
   useEffect(() => {
     void loadGeoState(activeTopologyId);

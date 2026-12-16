@@ -569,7 +569,7 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setSelectedRogueCountry: (selectedRogueCountry) => set({ selectedRogueCountry }),
   setSelectedBgpTargetRole: (selectedBgpTargetRole) => set({ selectedBgpTargetRole }),
   focusCamera: (lat, lon, label) => {
-    cameraFocusNonce += 1;
+    cameraFocusNonce = Math.max(cameraFocusNonce + 1, Date.now());
     set({ lastCameraFocus: { lat, lon, label, nonce: cameraFocusNonce } });
   },
   clearError: () => set({ error: null }),

@@ -235,6 +235,7 @@ class Settings(BaseSettings):
     capture_max_seconds: int = Field(default=3600, ge=10, le=86400)
 
     # Security
+    auth_mode: Literal["local", "token"] = "local"
     api_token_file: Path | None = None
     ws_require_auth: bool = False
     event_retention_max_rows: int = Field(default=100_000, ge=1000)

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -68,13 +68,16 @@ function TopologyCanvasInner({
     return map;
   }, [validation]);
 
+  const [dragOverrides, setDragOverrides] = useState<Record<string, { x: number; y: number }>>({});
+
   const flowNodes: OnyxFlowNodeType[] = useMemo(
     () =>
       nodes.map((node, idx) => {
         const fallbackX = 80 + (idx % 4) * 220;
         const fallbackY = 60 + Math.floor(idx / 4) * 130;
-        const x = node.layout?.architect?.[0] ?? fallbackX;
-        const y = node.layout?.architect?.[1] ?? fallbackY;
+        const override = dragOverrides[node.id];
+        const x = override ? override.x : (node.layout?.architect?.[0] ?? fallbackX);
+        const y = override ? override.y : (node.layout?.architect?.[1] ?? fallbackY);
         const counts = issueCountsByNode[node.id] ?? { errors: 0, warnings: 0 };
         const rt = nodeRuntime[node.id];
         return {
@@ -93,8 +96,15 @@ function TopologyCanvasInner({
           },
         };
       }),
-    [nodes, selectedNodeId, issueCountsByNode, nodeRuntime]
+    [nodes, selectedNodeId, issueCountsByNode, nodeRuntime, dragOverrides]
   );
+
+  const handleNodeDrag: OnNodeDrag = useCallback((_event, node) => {
+    setDragOverrides((prev) => ({
+      ...prev,
+      [node.id]: { x: node.position.x, y: node.position.y },
+    }));
+  }, []);
 
   const flowEdges: Edge[] = useMemo(
     () =>
@@ -153,6 +163,12 @@ function TopologyCanvasInner({
 
   const handleNodeDragStop: OnNodeDrag = useCallback(
     (_event, node) => {
+      setDragOverrides((prev) => {
+        if (!(node.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[node.id];
+        return next;
+      });
       onMoveNode(node.id, [Math.round(node.position.x), Math.round(node.position.y)]);
     },
     [onMoveNode]
@@ -187,6 +203,7 @@ function TopologyCanvasInner({
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={NODE_TYPES}
+        onNodeDrag={handleNodeDrag}
         onConnect={handleConnect}
         onNodeClick={handleNodeClick}
         onEdgeClick={(_ev, edge) => {

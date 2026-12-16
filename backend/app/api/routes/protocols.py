@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any, Literal
+
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
 from app.api.schemas import (
     AuditTorrcRequest,
@@ -16,9 +19,12 @@ from app.api.schemas import (
     WebTunnelPlanRequest,
     WebTunnelPlanResponse,
 )
+from app.core.events import EventSeverity
 from app.core.permissions import require_operator
+from app.core.provenance import Mode
 from app.infrastructure.capabilities import inspect_capabilities
 from app.infrastructure.tor.torrc import audit_torrc
+from app.network.service import TopologyService
 from app.protocols.transports import OBFUSCATION_HONESTY_NOTICE, build_transport_catalogue
 from app.protocols.validation import (
     TOR_OPTION_ALLOWLIST,
@@ -114,3 +120,122 @@ async def plan_webtunnel_offline(
     )
     seq = await request.app.state.bus.latest_seq()
     return WebTunnelPlanResponse(**plan.model_dump(), as_of_seq=seq)
+
+
+class ProtocolApplyRequest(BaseModel):
+    topology_id: str
+    transport: Literal["none", "obfs4", "webtunnel", "snowflake", "meek"] = "obfs4"
+    use_bridges: bool = True
+    padding_mode: Literal["default", "reduced", "disabled"] = "default"
+    pow_defense_enabled: bool = False
+    target_node_ids: list[str] | None = Field(default=None)
+
+
+@router.post("/apply")
+async def apply_protocol_to_topology(
+    body: ProtocolApplyRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> dict[str, Any]:
+    """Configure and apply protocol & pluggable transport settings directly onto topology nodes."""
+    settings = request.app.state.settings
+    caps = inspect_capabilities(settings)
+    catalogue = {spec.id: spec for spec in build_transport_catalogue(caps)}
+    spec = catalogue.get(body.transport)
+
+    topo_svc = TopologyService(
+        db=request.app.state.db,
+        bus=request.app.state.bus,
+        settings=settings,
+        sampler=request.app.state.sampler,
+    )
+    topo, _, _ = await topo_svc.get_topology(body.topology_id)
+    version = topo.version
+    updated_nodes: list[str] = []
+
+    webtunnel_plan: dict[str, Any] | None = None
+    if body.transport == "webtunnel":
+        plan = build_webtunnel_offline_plan(
+            runtime_dir=settings.resolved_runtime_dir,
+            capabilities=caps,
+            lab_cidr=topo.lab_cidr or settings.lab_cidr,
+            provision_pki=True,
+        )
+        webtunnel_plan = plan.model_dump()
+
+    effective_bridge_pt = "obfs4" if body.transport == "obfs4" else "none"
+    target_set = set(body.target_node_ids) if body.target_node_ids else None
+
+    for node in topo.nodes:
+        if target_set is not None and node.id not in target_set:
+            continue
+        cfg = dict(node.config or {})
+        changed = False
+        if node.kind.value == "bridge":
+            cfg["transport"] = effective_bridge_pt
+            changed = True
+        elif node.kind.value == "tor_client":
+            cfg["use_bridges"] = body.use_bridges and body.transport != "none"
+            cfg["bridge_transport"] = effective_bridge_pt
+            cfg["padding_mode"] = body.padding_mode
+            changed = True
+        elif node.kind.value == "onion_service":
+            cfg["pow_defense_enabled"] = body.pow_defense_enabled
+            changed = True
+
+        if changed:
+            _, version, _ = await topo_svc.update_node(
+                body.topology_id,
+                node.id,
+                expected_version=version,
+                name=None,
+                kind=None,
+                execution=None,
+                config=cfg,
+                layout=None,
+                tags=None,
+                adversary_profile_id=None,
+                adversary_profile_provided=False,
+                actor=actor,
+            )
+            updated_nodes.append(node.id)
+
+    envelope = await request.app.state.bus.publish(
+        event_type="geo.command_visual",
+        payload={
+            "action": "protocol.apply",
+            "topology_id": body.topology_id,
+            "transport": body.transport,
+            "use_bridges": body.use_bridges,
+            "padding_mode": body.padding_mode,
+            "pow_defense_enabled": body.pow_defense_enabled,
+            "updated_nodes": updated_nodes,
+        },
+        source="protocols.apply",
+        mode=Mode.REAL,
+        severity=EventSeverity.INFO,
+        topology_id=body.topology_id,
+        topology_version=version,
+    )
+
+    return {
+        "topology_id": body.topology_id,
+        "version": version,
+        "transport": body.transport,
+        "transport_available": bool(spec.available if spec else False),
+        "binary_name": spec.binary_name if spec else None,
+        "binary_path": spec.binary_path if spec else None,
+        "feasibility": spec.feasibility if spec else "unknown",
+        "updated_nodes": updated_nodes,
+        "webtunnel_plan": webtunnel_plan,
+        "honesty_note": (
+            f"Applied real managed PT '{body.transport}' using installed binary ({spec.binary_path})."
+            if spec and spec.available
+            else (
+                f"Transport '{body.transport}' binary is not installed in this container "
+                f"(status: {spec.feasibility if spec else 'missing'}). "
+                "Lab-CA plan / topology metadata updated cleanly; live daemon execution uses installed tor/obfs4proxy."
+            )
+        ),
+        "as_of_seq": envelope.seq,
+    }

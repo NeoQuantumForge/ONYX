@@ -29,12 +29,20 @@ class SessionClaims:
 
 
 class TokenManager:
-    """Manages the 0600 local bootstrap token and derives stateless signed session cookies."""
+    """Manages local laboratory authentication with seamless loopback default and opt-in token mode."""
 
-    def __init__(self, token_file: Path, *, cors_origins: list[str], ws_require_auth: bool = False) -> None:
+    def __init__(
+        self,
+        token_file: Path,
+        *,
+        cors_origins: list[str],
+        ws_require_auth: bool = False,
+        auth_mode: str = "local",
+    ) -> None:
         self.token_file = token_file
         self.cors_origins = frozenset(origin.rstrip("/") for origin in cors_origins)
         self.ws_require_auth = ws_require_auth
+        self.auth_mode = "token" if auth_mode == "token" else "local"
         self._bootstrap_token = self._load_or_create_token(token_file)
         self._signing_key = hashlib.sha256(
             b"onyx-session-v1:" + self._bootstrap_token.encode("utf-8")
@@ -69,13 +77,15 @@ class TokenManager:
     def verify_bootstrap_token(self, candidate: str) -> bool:
         return hmac.compare_digest(candidate.strip(), self._bootstrap_token)
 
-    def create_session_cookie(self, *, now: int | None = None) -> tuple[str, SessionClaims]:
+    def create_session_cookie(
+        self, *, now: int | None = None, actor: str = "cookie-session"
+    ) -> tuple[str, SessionClaims]:
         issued = int(time.time()) if now is None else now
         nonce = secrets.token_urlsafe(18)
         csrf = secrets.token_urlsafe(24)
         payload = f"{issued}.{nonce}.{csrf}"
         sig = hmac.new(self._signing_key, payload.encode("utf-8"), hashlib.sha256).hexdigest()
-        claims = SessionClaims(actor="cookie-session", csrf_token=csrf, issued_at=issued)
+        claims = SessionClaims(actor=actor, csrf_token=csrf, issued_at=issued)
         return f"{payload}.{sig}", claims
 
     def verify_session_cookie(self, cookie_value: str, *, now: int | None = None) -> SessionClaims | None:
@@ -94,7 +104,8 @@ class TokenManager:
         expected = hmac.new(self._signing_key, payload.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected):
             return None
-        return SessionClaims(actor="cookie-session", csrf_token=csrf, issued_at=issued)
+        actor = "local-operator" if self.auth_mode == "local" else "cookie-session"
+        return SessionClaims(actor=actor, csrf_token=csrf, issued_at=issued)
 
     def inspect_request_session(self, request: Request) -> SessionClaims | None:
         auth_header = request.headers.get("authorization", "")
@@ -107,22 +118,34 @@ class TokenManager:
             return self.verify_session_cookie(raw_cookie)
         return None
 
-    def require_mutation_auth(self, request: Request) -> str:
-        """Enforce Bearer token OR (valid session cookie + matching X-ONYX-CSRF + allowed Origin)."""
-        auth_header = request.headers.get("authorization", "")
-        if auth_header.lower().startswith("bearer "):
-            candidate = auth_header[7:].strip()
-            if self.verify_bootstrap_token(candidate):
-                return "bearer-token"
-            raise AuthenticationError("Invalid Bearer token.", code="INVALID_TOKEN", status=401)
+    def is_origin_allowed(self, origin: str | None) -> bool:
+        return origin is None or origin.rstrip("/") in self.cors_origins
 
+    def require_mutation_auth(self, request: Request) -> str:
+        """Enforce cross-origin checks always; require token/cookie+CSRF only in opt-in token mode."""
         origin = request.headers.get("origin")
-        if origin is not None and origin.rstrip("/") not in self.cors_origins:
+        if not self.is_origin_allowed(origin):
             raise AuthenticationError(
                 f"Origin '{origin}' is not permitted for state-changing requests.",
                 code="ORIGIN_FORBIDDEN",
                 status=403,
             )
+
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            candidate = auth_header[7:].strip()
+            if self.verify_bootstrap_token(candidate):
+                return "bearer-token"
+            if self.auth_mode == "token":
+                raise AuthenticationError("Invalid Bearer token.", code="INVALID_TOKEN", status=401)
+
+        if self.auth_mode == "local":
+            raw_cookie = request.cookies.get(SESSION_COOKIE_NAME)
+            if raw_cookie:
+                claims = self.verify_session_cookie(raw_cookie)
+                if claims is not None:
+                    return claims.actor
+            return "local-operator"
 
         raw_cookie = request.cookies.get(SESSION_COOKIE_NAME)
         if not raw_cookie:

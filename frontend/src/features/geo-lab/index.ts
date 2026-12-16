@@ -44,6 +44,11 @@ export {
   type VivaTeleprompterCardProps,
 } from "./VivaTeleprompterCard";
 export { MASTER_14_VIVA_STAGES, type MasterVivaStageSpec } from "./vivaStagesData";
+export { CountryContextMenu, type CountryContextMenuState } from "./CountryContextMenu";
+export { CountryDossierDrawer } from "./CountryDossierDrawer";
+export { FailureImpactPanel } from "./FailureImpactPanel";
+export { ProtocolQuickManager } from "./ProtocolQuickManager";
+export { UnifiedScenarioRunner } from "./UnifiedScenarioRunner";
 export {
   buildStageTelemetryDeltas,
   captureLiveGeoSnapshot,

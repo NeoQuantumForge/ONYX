@@ -30,7 +30,7 @@ export function CircuitPaddingControls({ variant }: CircuitPaddingControlsProps)
   const mutating = useGeoStore((s) => s.mutating);
   const setCircuitPadding = useGeoStore((s) => s.setCircuitPadding);
 
-  const authenticated = Boolean(auth?.authenticated);
+  const authenticated = Boolean(auth?.authenticated || auth?.auth_mode === "local");
   const ensureAuth = (): boolean => {
     if (!authenticated) {
       setAuthModalOpen(true);

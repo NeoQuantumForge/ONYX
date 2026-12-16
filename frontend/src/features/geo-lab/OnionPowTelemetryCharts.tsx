@@ -1,7 +1,7 @@
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -10,8 +10,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { DataTable, type Column } from "../../components/ui/DataTable";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { useGeoStore } from "../../stores/geoStore";
+import type { OnionPowTelemetryPointModel } from "../../types/api";
 
 export interface OnionPowTelemetryChartsProps {
   compact?: boolean;
@@ -66,20 +68,28 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
               </span>
             </div>
             <div style={{ width: "100%", height: chartHeight }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={series} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <ComposedChart data={series} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="t_s" tick={{ fontSize: 9, fill: "#94a3b8" }} unit="s" />
-                  <YAxis tick={{ fontSize: 9, fill: "#94a3b8" }} />
+                  <YAxis yAxisId="effort" tick={{ fontSize: 9, fill: "#22D3EE" }} />
+                  <YAxis
+                    yAxisId="solve"
+                    orientation="right"
+                    tick={{ fontSize: 9, fill: "#A78BFA" }}
+                    unit="ms"
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#0f172a",
                       borderColor: "#334155",
+                      color: "#e2e8f0",
                       fontSize: "10px",
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: "9px" }} />
                   <Area
+                    yAxisId="effort"
                     type="monotone"
                     dataKey="suggested_effort"
                     name="Equi-X Effort"
@@ -90,15 +100,16 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
                     isAnimationActive={false}
                   />
                   <Line
+                    yAxisId="solve"
                     type="monotone"
                     dataKey="equix_solve_ms"
                     name="Solve Time (ms)"
                     stroke="#A78BFA"
                     dot={false}
-                    strokeWidth={1.6}
+                    strokeWidth={1.8}
                     isAnimationActive={false}
                   />
-                </AreaChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>
@@ -117,8 +128,8 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
               </span>
             </div>
             <div style={{ width: "100%", height: chartHeight }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={series} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <ComposedChart data={series} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="t_s" tick={{ fontSize: 9, fill: "#94a3b8" }} unit="s" />
                   <YAxis tick={{ fontSize: 9, fill: "#94a3b8" }} />
@@ -126,6 +137,7 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
                     contentStyle={{
                       backgroundColor: "#0f172a",
                       borderColor: "#334155",
+                      color: "#e2e8f0",
                       fontSize: "10px",
                     }}
                   />
@@ -159,7 +171,7 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
                     strokeWidth={1.8}
                     isAnimationActive={false}
                   />
-                </AreaChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>
@@ -179,7 +191,7 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
               </span>
             </div>
             <div style={{ width: "100%", height: chartHeight }}>
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <LineChart data={series} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="t_s" tick={{ fontSize: 9, fill: "#94a3b8" }} unit="s" />
@@ -223,6 +235,80 @@ export function OnionPowTelemetryCharts({ compact = false }: OnionPowTelemetryCh
             </div>
           </div>
         </div>
+      )}
+
+      {/* Sortable Per-Tick Equi-X & Queue Saturation Breakdown Table */}
+      {!compact && series.length > 0 && (
+        <DataTable<OnionPowTelemetryPointModel>
+          rows={series}
+          rowKey={(r) => String(r.t_s)}
+          maxHeightClass="max-h-52"
+          columns={
+            [
+              { key: "t_s", header: "Tick (s)", align: "right", sortValue: (r) => r.t_s, render: (r) => `${r.t_s}s` },
+              {
+                key: "suggested_effort",
+                header: "Equi-X Effort",
+                align: "right",
+                sortValue: (r) => r.suggested_effort,
+                render: (r) => <span className="font-semibold text-cyan-300">{r.suggested_effort}</span>,
+              },
+              {
+                key: "equix_solve_ms",
+                header: "Solve (ms)",
+                align: "right",
+                sortValue: (r) => r.equix_solve_ms,
+                render: (r) => `${r.equix_solve_ms.toFixed(1)} ms`,
+              },
+              {
+                key: "flood_offered_rps",
+                header: "Flood Offered",
+                align: "right",
+                sortValue: (r) => r.flood_offered_rps,
+                render: (r) => `${r.flood_offered_rps.toFixed(0)} rps`,
+              },
+              {
+                key: "flood_pqueue_throttled_rps",
+                header: "PoW Throttled",
+                align: "right",
+                sortValue: (r) => r.flood_pqueue_throttled_rps,
+                render: (r) => <span className="text-amber-300">{r.flood_pqueue_throttled_rps.toFixed(0)} rps</span>,
+              },
+              {
+                key: "flood_admitted_rps",
+                header: "Flood Admitted",
+                align: "right",
+                sortValue: (r) => r.flood_admitted_rps,
+                render: (r) => <span className="text-rose-300">{r.flood_admitted_rps.toFixed(1)} rps</span>,
+              },
+              {
+                key: "legit_survival_pct",
+                header: "Legit Survival",
+                align: "right",
+                sortValue: (r) => r.legit_survival_pct,
+                render: (r) => (
+                  <span className={r.legit_survival_pct >= 80 ? "text-emerald-300" : "text-rose-300"}>
+                    {r.legit_survival_pct.toFixed(1)}%
+                  </span>
+                ),
+              },
+              {
+                key: "legit_latency_ms",
+                header: "Client Latency",
+                align: "right",
+                sortValue: (r) => r.legit_latency_ms,
+                render: (r) => `${r.legit_latency_ms.toFixed(0)} ms`,
+              },
+              {
+                key: "pqueue_utilization_pct",
+                header: "Queue Util",
+                align: "right",
+                sortValue: (r) => r.pqueue_utilization_pct,
+                render: (r) => `${r.pqueue_utilization_pct.toFixed(1)}%`,
+              },
+            ] as Column<OnionPowTelemetryPointModel>[]
+          }
+        />
       )}
 
       {/* Active Tor v3 Onion Service torrc Directives Readout */}

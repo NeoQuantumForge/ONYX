@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Panel, StatusBadge } from "../components/ui";
+import { ProtocolQuickManager } from "../features/geo-lab";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
-import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
-import { useUiStore } from "../stores/uiStore";
 import type {
   BridgeLineValidationReport,
   TorOptionsValidationReport,
@@ -25,8 +25,7 @@ const SAMPLE_PUBLIC_DIRAUTH_TORRC = [
 ].join("\n");
 
 export function ProtocolLaboratoryPage() {
-  const auth = useSystemStore((s) => s.auth);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const { ensureAuthorized: ensureAuth } = useOperatorAuth();
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const transports = useTorStore((s) => s.transports);
   const honestyNotice = useTorStore((s) => s.transportsHonestyNotice);
@@ -71,14 +70,6 @@ export function ProtocolLaboratoryPage() {
       (n) => n.kind === "bridge" || n.kind === "tor_client"
     );
   }, [activeTopology]);
-
-  const ensureAuth = (): boolean => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return false;
-    }
-    return true;
-  };
 
   const handleValidateOption = async () => {
     if (!ensureAuth() || !optionKey.trim()) return;
@@ -157,6 +148,9 @@ export function ProtocolLaboratoryPage() {
           {actionError}
         </div>
       )}
+
+      {/* Direct Protocol & Pluggable Transport Apply Controls */}
+      <ProtocolQuickManager />
 
       {/* Pluggable Transport Feasibility & Capability Matrix */}
       <Panel

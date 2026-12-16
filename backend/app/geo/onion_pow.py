@@ -276,22 +276,32 @@ def compute_onion_pow_telemetry(
         else:
             flood_raw = 0.0
 
+        # Pre-intro Equi-X puzzle attenuation (Proposal 327 clients solve Equi-X before INTRODUCE2)
+        if cfg.pow_enabled and effort > 0.0:
+            pre_intro_attenuation = 1.0 / ((1.0 + effort / 115.0) ** 1.15)
+            flood_offered_to_intro = flood_raw * pre_intro_attenuation
+            flood_pre_deterred = max(0.0, flood_raw - flood_offered_to_intro)
+        else:
+            pre_intro_attenuation = 1.0
+            flood_offered_to_intro = flood_raw
+            flood_pre_deterred = 0.0
+
         # Stage 1: Proposal 305 Introduction Point Token-Bucket Rate Limiting (blind to client legitimacy)
-        if cfg.intro_dos_enabled and (flood_raw + legit_offered) > 0:
+        if cfg.intro_dos_enabled and (flood_offered_to_intro + legit_offered) > 0:
             intro_tokens = min(intro_agg_burst, intro_tokens + intro_agg_rate * step_seconds)
-            total_demand_cells = (flood_raw + legit_offered) * step_seconds
+            total_demand_cells = (flood_offered_to_intro + legit_offered) * step_seconds
             if total_demand_cells <= intro_tokens:
                 intro_pass_ratio = 1.0
                 intro_tokens -= total_demand_cells
             else:
                 intro_pass_ratio = intro_tokens / max(1.0, total_demand_cells)
                 intro_tokens = 0.0
-            flood_after_intro = flood_raw * intro_pass_ratio
+            flood_after_intro = flood_offered_to_intro * intro_pass_ratio
             legit_after_intro = legit_offered * intro_pass_ratio
-            flood_intro_dropped = max(0.0, flood_raw - flood_after_intro)
+            flood_intro_dropped = max(0.0, flood_offered_to_intro - flood_after_intro)
         else:
             intro_pass_ratio = 1.0
-            flood_after_intro = flood_raw
+            flood_after_intro = flood_offered_to_intro
             legit_after_intro = legit_offered
             flood_intro_dropped = 0.0
 
@@ -300,13 +310,12 @@ def compute_onion_pow_telemetry(
         # Stage 2: Proposal 327 Equi-X Asymmetric Effort Cost & Priority-Queue Admission
         if cfg.pow_enabled:
             # Memory-hard Equi-X puzzle cost:
-            # - Legitimate client solves one puzzle per connection: ~0.085 ms/effort unit (bounded)
+            # - Legitimate client solves one puzzle per connection: ~0.095 ms/effort unit (bounded)
             # - Botnet flooder CPU budget is split across thousands of cells -> effective flood rate
-            #   drops sharply as `suggested_effort` rises (1 / (1 + effort / 120)^1.15)
+            #   drops sharply as `suggested_effort` rises (1 / (1 + effort / 115)^1.15)
             equix_solve_ms = 0.0 if effort <= 0.0 else min(1800.0, 22.0 + 0.095 * effort)
-            botnet_attenuation = 1.0 / ((1.0 + effort / 115.0) ** 1.15)
-            flood_reaching_pqueue = flood_after_intro * botnet_attenuation
-            flood_effort_deterred = max(0.0, flood_after_intro - flood_reaching_pqueue)
+            flood_reaching_pqueue = flood_after_intro
+            flood_effort_deterred = flood_pre_deterred
 
             # Priority queue prioritizes verified high-effort legitimate cells ahead of low-effort spam
             legit_admitted = min(legit_after_intro, service_dequeue_cap)
@@ -319,7 +328,7 @@ def compute_onion_pow_telemetry(
             pqueue_depth = max(0.0, min(pqueue_burst_cap, pqueue_depth + net_inflow))
             if flood_active and pqueue_depth < 1.0 and flood_raw > service_dequeue_cap:
                 # Residual priority-queue pressure while botnet probes the service
-                pqueue_depth = min(pqueue_burst_cap, max(8.0, flood_reaching_pqueue * 0.25))
+                pqueue_depth = min(pqueue_burst_cap, max(12.0, flood_reaching_pqueue * 0.35))
 
             pqueue_util = (pqueue_depth / max(1.0, pqueue_burst_cap)) * 100.0
             flood_pqueue_throttled = flood_effort_deterred + flood_queue_dropped
@@ -331,9 +340,14 @@ def compute_onion_pow_telemetry(
             legit_survival_pct = (legit_admitted / max(1e-6, legit_offered)) * 100.0
             legit_latency_ms = baseline_latency_ms + equix_solve_ms + pqueue_wait_ms + intro_retry_ms
 
-            # AIMD update of Tor's suggested_effort for next update period
+            # AIMD update of Tor's suggested_effort for next update period.
+            # Accounts for both post-intro queue load AND raw flood saturation / intro-point backpressure
+            # so Equi-X effort scales dynamically even when Proposal 305 Intro-DoS is simultaneously ON.
             pressure_ratio = (flood_after_intro + legit_after_intro) / max(1.0, service_dequeue_cap)
-            if flood_active and (pressure_ratio > 0.85 or pqueue_depth > pqueue_burst_cap * 0.08):
+            raw_pressure = (flood_raw + legit_offered) / max(1.0, service_dequeue_cap)
+            intro_saturation = (1.0 - intro_pass_ratio) * 2.2
+            effective_pressure = max(pressure_ratio, raw_pressure * 0.65 + intro_saturation)
+            if flood_active and (effective_pressure > 0.75 or pqueue_depth > pqueue_burst_cap * 0.05):
                 # Multiplicative increase (Tor starts at min_effort=20, ramps up rapidly under DoS)
                 if effort < 20.0:
                     effort = 50.0
@@ -341,7 +355,7 @@ def compute_onion_pow_telemetry(
                     rate_scale = 250.0 / max(25.0, service_dequeue_cap)
                     target_effort = min(
                         12_000.0,
-                        max(120.0, 260.0 * (pressure_ratio ** 1.25) * rate_scale),
+                        max(140.0, 260.0 * (effective_pressure ** 1.25) * rate_scale),
                     )
                     effort = effort + (target_effort - effort) * 0.42 + max(35.0, pqueue_util * 4.5)
                     effort = min(12_000.0, effort)

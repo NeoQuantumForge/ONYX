@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   WifiOff,
 } from "lucide-react";
+import { CountryDossierDrawer } from "../features/geo-lab/CountryDossierDrawer";
 import { MiniGlobeOverlay, SplitGlobePane } from "../features/geo-lab/MiniGlobeOverlay";
 import { useEventStore } from "../stores/eventStore";
 import { useExperimentStore } from "../stores/experimentStore";
@@ -112,8 +113,10 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const drawerEvents = events.slice(-25).reverse();
   const isDisconnected = wsStatus === "disconnected" || wsStatus === "reconnecting";
 
+  const isLocalAutoAuth = auth?.auth_mode === "local";
+
   const handlePanic = async () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && !isLocalAutoAuth) {
       setAuthModalOpen(true);
       return;
     }
@@ -161,15 +164,25 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
           </div>
 
           <div className="ml-2 hidden items-center gap-2 border-l border-onyx-border pl-3 font-mono text-[11px] text-slate-400 xl:flex">
-            <span>
+            <button
+              type="button"
+              onClick={() => setActiveSection("network-architect")}
+              title="Open active topology in Network Architect"
+              className="rounded px-1.5 py-0.5 transition hover:bg-onyx-surface hover:text-cyan-200"
+            >
               Topology:{" "}
               <span className="text-slate-200">{activeTopologyName ?? "None loaded"}</span>
-            </span>
+            </button>
             <span className="text-slate-600">·</span>
-            <span>
+            <button
+              type="button"
+              onClick={() => setActiveSection("experiment-builder")}
+              title="Open Experiment Builder"
+              className="rounded px-1.5 py-0.5 transition hover:bg-onyx-surface hover:text-cyan-200"
+            >
               Experiment:{" "}
               <span className="text-slate-200">{activeExperimentName ?? "None"}</span>
-            </span>
+            </button>
           </div>
         </div>
 
@@ -307,15 +320,29 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
 
           <button
             type="button"
-            onClick={() => setAuthModalOpen(true)}
+            data-testid="topbar-auth-status-btn"
+            title={
+              isLocalAutoAuth
+                ? "Local Lab Mode: operator actions enabled automatically (set ONYX_AUTH_MODE=token to require bootstrap tokens)"
+                : auth?.authenticated
+                  ? "Operator session unlocked"
+                  : "Authenticate local operator session"
+            }
+            onClick={() => {
+              if (isLocalAutoAuth) {
+                setActiveSection("settings");
+              } else {
+                setAuthModalOpen(true);
+              }
+            }}
             className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs ${
-              auth?.authenticated
+              auth?.authenticated || isLocalAutoAuth
                 ? "border-emerald-700/60 bg-emerald-950/60 text-emerald-300"
                 : "border-amber-700/60 bg-amber-950/50 text-amber-200"
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" />
-            {auth?.authenticated ? "Operator" : "Unlock"}
+            {isLocalAutoAuth ? "Local Lab" : auth?.authenticated ? "Operator" : "Unlock"}
           </button>
 
           <button
@@ -462,6 +489,9 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
       {/* Phase 15: Persistent Floating PiP Mini-Globe (auto-paused when OFF, Split-View, or #globe-mode) */}
       <MiniGlobeOverlay />
 
+      {/* Country Network Dossier Drawer (opened by double-clicking any country on Globe or Mini-Globe) */}
+      <CountryDossierDrawer />
+
       {/* Expandable bottom live event stream drawer */}
       {!zenPresentationMode && (
       <div className="shrink-0 border-t border-onyx-border bg-onyx-panel">
@@ -587,8 +617,8 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
         </div>
       )}
 
-      {/* Bootstrap token exchange modal */}
-      {authModalOpen && (
+      {/* Bootstrap token exchange modal (only shown in opt-in token auth mode) */}
+      {authModalOpen && !isLocalAutoAuth && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={(e) => void handleUnlockSubmit(e)}

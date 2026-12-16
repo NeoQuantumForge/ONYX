@@ -377,17 +377,32 @@ class GeoInfrastructureService:
             mb = meta_by_id.get(link.b)
             if ma is None or mb is None:
                 continue
-            # If either endpoint explicitly selects satellite (or is bypassed via satellite), prefer that
-            pref = self._resolve_pair_transport_pref(ma, mb)
-            phys = compute_link_physics(
-                lat_a=float(ma["lat"]),
-                lon_a=float(ma["lon"]),
-                lat_b=float(mb["lat"]),
-                lon_b=float(mb["lon"]),
-                cables=self.cables,
-                satellites=self.satellites,
-                transport_pref=pref,
-            )
+            # Respect explicit link-level medium override if configured; otherwise derive from endpoints
+            link_medium = getattr(link.conditions, "medium", "auto")
+            if link_medium in ("subsea_fiber", "leo_satellite", "meo_satellite", "geo_satellite"):
+                pref = link_medium
+            else:
+                pref = self._resolve_pair_transport_pref(ma, mb)
+            if link_medium == "terrestrial_fiber":
+                phys = compute_link_physics(
+                    lat_a=float(ma["lat"]),
+                    lon_a=float(ma["lon"]),
+                    lat_b=float(mb["lat"]),
+                    lon_b=float(mb["lon"]),
+                    cables={},
+                    satellites={},
+                    transport_pref="auto",
+                )
+            else:
+                phys = compute_link_physics(
+                    lat_a=float(ma["lat"]),
+                    lon_a=float(ma["lon"]),
+                    lat_b=float(mb["lat"]),
+                    lon_b=float(mb["lon"]),
+                    cables=self.cables,
+                    satellites=self.satellites,
+                    transport_pref=pref,
+                )
             censor_a = self.censorship.get(str(ma["country_code"]))
             censor_b = self.censorship.get(str(mb["country_code"]))
             censorship_blocked = bool(

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
-import { useSystemStore } from "../stores/systemStore";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
+import { useGeoStore } from "../stores/geoStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type { CircuitDetailResponse } from "../types/api";
@@ -23,9 +24,12 @@ function circuitStatusVariant(status: string): StatusVariant {
 }
 
 export function CircuitExplorerPage() {
-  const auth = useSystemStore((s) => s.auth);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const { ensureAuthorized } = useOperatorAuth();
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
+  const storeCircuitId = useUiStore((s) => s.selectedCircuitId);
+  const setStoreCircuitId = useUiStore((s) => s.setSelectedCircuitId);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
+  const geoNodes = useGeoStore((s) => s.nodes);
 
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const circuits = useTorStore((s) => s.circuits);
@@ -46,7 +50,11 @@ export function CircuitExplorerPage() {
   const [controllerFilter, setControllerFilter] = useState<string>("ALL");
   const [pathSelFilter, setPathSelFilter] = useState<string>("ALL");
   const [relayFilter, setRelayFilter] = useState<string>("ALL");
-  const [selectedCircuitId, setSelectedCircuitId] = useState<string | null>(null);
+  const [selectedCircuitId, setSelectedCircuitId] = useState<string | null>(storeCircuitId);
+
+  useEffect(() => {
+    if (storeCircuitId) setSelectedCircuitId(storeCircuitId);
+  }, [storeCircuitId]);
 
   // Directed circuit builder state
   const [showDirectedBuilder, setShowDirectedBuilder] = useState(false);
@@ -132,10 +140,7 @@ export function CircuitExplorerPage() {
   );
 
   const handleBuildDirected = async () => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return;
-    }
+    if (!ensureAuthorized()) return;
     if (!effectiveDirectedClientId || directedHops.length === 0) return;
     setFeedbackMsg(null);
     clearError();
@@ -147,6 +152,7 @@ export function CircuitExplorerPage() {
         purpose: "general",
       });
       setSelectedCircuitId(created.id);
+      setStoreCircuitId(created.id);
       setShowDirectedBuilder(false);
       setFeedbackMsg(
         `Built directed circuit ${created.id} (Tor #${created.tor_circ_id}) — flagged path_selection=directed.`
@@ -157,10 +163,7 @@ export function CircuitExplorerPage() {
   };
 
   const handleProbe = async (targetKind: "exit_http" | "onion_service") => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return;
-    }
+    if (!ensureAuthorized()) return;
     const client = clients[0];
     if (!client || !activeDeployment) return;
     setFeedbackMsg(null);
@@ -558,10 +561,24 @@ export function CircuitExplorerPage() {
                     {selectedCircuit.hs_state ? ` · ${selectedCircuit.hs_state}` : ""}
                   </div>
                 </div>
-                <StatusBadge
-                  variant={circuitStatusVariant(selectedCircuit.status)}
-                  label={selectedCircuit.status}
-                />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigateWithContext("globe-mode", {
+                        circuitId: selectedCircuit.id,
+                        nodeId: selectedCircuit.path?.[0]?.node_id ?? null,
+                      })
+                    }
+                    className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900/70"
+                  >
+                    Inspect on Globe
+                  </button>
+                  <StatusBadge
+                    variant={circuitStatusVariant(selectedCircuit.status)}
+                    label={selectedCircuit.status}
+                  />
+                </div>
               </div>
 
               {selectedCircuit.path_selection === "directed" && (
@@ -576,11 +593,23 @@ export function CircuitExplorerPage() {
                   Ordered Hops ({(selectedCircuit.path ?? []).length})
                 </div>
                 <div className="mt-1.5 space-y-1.5">
-                  {(selectedCircuit.path ?? []).map((hop, idx) => (
+                  {(selectedCircuit.path ?? []).map((hop, idx) => {
+                    const geo = hop.node_id ? geoNodes[hop.node_id] : undefined;
+                    return (
                     <div
                       key={`${hop.fingerprint}-${idx}`}
                       className="rounded border border-onyx-border/70 bg-onyx-surface/70 px-2.5 py-2"
                     >
+                      {geo && (
+                        <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-cyan-300">
+                          <span>
+                            {geo.country_code} · {geo.country_name} ({geo.hub_city})
+                          </span>
+                          <span className="text-slate-400">
+                            {geo.as_number} · {geo.jurisdiction_bloc}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-[10px] text-slate-400">Hop {idx + 1}</span>
@@ -618,7 +647,7 @@ export function CircuitExplorerPage() {
                         </div>
                       )}
                     </div>
-                  ))}
+                  );})}
                 </div>
               </div>
 

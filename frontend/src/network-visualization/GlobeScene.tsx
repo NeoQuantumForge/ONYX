@@ -18,6 +18,7 @@ import type {
   CircuitPaddingStateModel,
   ConfluxStateModel,
   CountryCensorshipModel,
+  GeoCountryItem,
   GeoLinkPhysicsModel,
   GlobeThemeId,
   LinkModel,
@@ -47,6 +48,11 @@ import {
   buildThemedEarthCanvasTexture,
   type GeoJsonFeatureCollection,
 } from "./globeThemes";
+import {
+  ensureCountryPolygonsLoaded,
+  pickCountryAtLatLon,
+  type PickedCountry,
+} from "./countryPicker";
 import {
   GLOBE_RADIUS,
   cartesianToLatLon,
@@ -91,6 +97,7 @@ export interface GlobeSceneProps {
   showConfluxOverlay?: boolean;
   cables?: SubmarineCableModel[];
   satellites?: SatelliteModel[];
+  countries?: GeoCountryItem[];
   censorship?: Record<string, CountryCensorshipModel>;
   linkPhysics?: Record<string, GeoLinkPhysicsModel>;
   conflux?: ConfluxStateModel;
@@ -109,6 +116,8 @@ export interface GlobeSceneProps {
   onClickSatellite?: (sat: SatelliteModel) => void;
   onClickLink?: (linkId: string) => void;
   onClickCircuit?: (xray: CircuitOnionXRayModel) => void;
+  onDoubleClickCountry?: (picked: PickedCountry) => void;
+  onContextMenuCountry?: (picked: PickedCountry, clientX: number, clientY: number) => void;
   onPerfUpdate: (perf: GlobePerfTelemetry) => void;
 }
 
@@ -135,6 +144,7 @@ const NODE_SURFACE_OFFSET = 1.018;
 const GLYPH_SHAPES: GlobeGlyphShape[] = ["sphere", "octahedron", "cube", "torus", "box"];
 const EMPTY_CABLES: SubmarineCableModel[] = [];
 const EMPTY_SATS: SatelliteModel[] = [];
+const EMPTY_COUNTRIES: GeoCountryItem[] = [];
 const EMPTY_CENSORSHIP: Record<string, CountryCensorshipModel> = {};
 const EMPTY_LINK_PHYSICS: Record<string, GeoLinkPhysicsModel> = {};
 const EMPTY_CONFLUX: ConfluxStateModel = { enabled: false };
@@ -406,6 +416,7 @@ export function GlobeScene({
   showConfluxOverlay = true,
   cables = EMPTY_CABLES,
   satellites = EMPTY_SATS,
+  countries = EMPTY_COUNTRIES,
   censorship = EMPTY_CENSORSHIP,
   linkPhysics = EMPTY_LINK_PHYSICS,
   conflux = EMPTY_CONFLUX,
@@ -424,6 +435,8 @@ export function GlobeScene({
   onClickSatellite,
   onClickLink,
   onClickCircuit,
+  onDoubleClickCountry,
+  onContextMenuCountry,
   onPerfUpdate,
 }: GlobeSceneProps) {
   const { camera, gl } = useThree();
@@ -438,6 +451,7 @@ export function GlobeScene({
 
   // Load bundled offline Natural Earth ne_110m_admin_0_countries.geojson (zero external calls)
   useEffect(() => {
+    void ensureCountryPolygonsLoaded();
     if (cachedCountriesGeoJson) {
       return;
     }
@@ -853,6 +867,27 @@ export function GlobeScene({
     onSelectNode(null);
   };
 
+  const handleGlobeSurfaceDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (!onDoubleClickCountry) return;
+    const { lat, lon } = cartesianToLatLon(e.point.x, e.point.y, e.point.z);
+    const picked = pickCountryAtLatLon(lat, lon, countries);
+    if (picked) {
+      onDoubleClickCountry(picked);
+    }
+  };
+
+  const handleGlobeSurfaceContextMenu = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    e.nativeEvent.preventDefault();
+    if (!onContextMenuCountry) return;
+    const { lat, lon } = cartesianToLatLon(e.point.x, e.point.y, e.point.z);
+    const picked = pickCountryAtLatLon(lat, lon, countries);
+    if (picked) {
+      onContextMenuCountry(picked, e.nativeEvent.clientX, e.nativeEvent.clientY);
+    }
+  };
+
   const sphereW = lightweightMode ? 32 : 64;
   const sphereH = lightweightMode ? 24 : 48;
 
@@ -866,7 +901,11 @@ export function GlobeScene({
       )}
 
       {/* Earth Sphere rendered offline from Natural Earth ne_110m_admin_0_countries.geojson */}
-      <mesh onClick={handleGlobeSurfaceClick}>
+      <mesh
+        onClick={handleGlobeSurfaceClick}
+        onDoubleClick={handleGlobeSurfaceDoubleClick}
+        onContextMenu={handleGlobeSurfaceContextMenu}
+      >
         <sphereGeometry args={[GLOBE_RADIUS, sphereW, sphereH]} />
         <meshStandardMaterial
           map={themedTexture ?? undefined}

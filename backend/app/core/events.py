@@ -192,7 +192,7 @@ class EventBus:
         return envelope
 
     def broadcast_metrics(self, series: list[MetricPointSeries]) -> None:
-        """Push downsampled metric frames to subscribers; coalesces latest batch if client lags."""
+        """Push downsampled metric frames to subscribers; merges queued batches by (metric, subject)."""
         if not self._metric_subscribers or not series:
             return
         wire = [
@@ -207,9 +207,24 @@ class EventBus:
         ]
         self.metrics_batches_sent += 1
         for sub in list(self._metric_subscribers.values()):
-            if sub.wakeup.is_set():
+            if sub.wakeup.is_set() and sub.latest_batch:
                 sub.dropped_batches += 1
-            sub.latest_batch = wire
+                merged: dict[tuple[str, tuple[tuple[str, Any], ...]], dict[str, Any]] = {}
+                for existing in sub.latest_batch:
+                    subj_key = tuple(sorted((existing.get("subject") or {}).items()))
+                    merged[(str(existing.get("metric", "")), subj_key)] = existing
+                for incoming in wire:
+                    subj_key = tuple(sorted((incoming.get("subject") or {}).items()))
+                    key = (str(incoming.get("metric", "")), subj_key)
+                    if key in merged:
+                        prev_pts = list(merged[key].get("points") or [])
+                        prev_pts.extend(incoming.get("points") or [])
+                        merged[key] = {**incoming, "points": prev_pts[-60:]}
+                    else:
+                        merged[key] = incoming
+                sub.latest_batch = list(merged.values())
+            else:
+                sub.latest_batch = wire
             sub.wakeup.set()
 
     async def latest_seq(self) -> int:

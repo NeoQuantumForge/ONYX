@@ -2081,7 +2081,22 @@ class DefenceService:
     async def get_relay_health(self, *, deployment_id: str | None = None) -> dict[str, Any]:
         state = self.tor_manager.get_active(deployment_id)
         if state is None:
-            raise NotFoundError("active_deployment", deployment_id or "active")
+            if deployment_id is not None:
+                raise NotFoundError("active_deployment", deployment_id)
+            return {
+                "deployment_id": None,
+                "measured_at": datetime.now(UTC).isoformat(),
+                "formula": {
+                    "expression": (
+                        "40 * alive + 30 * control_responsive + 20 * (bootstrap_pct / 100) "
+                        "+ 10 * max(0, 1 - min(log_warnings, 10) / 10)"
+                    ),
+                    "note": "No active Tor deployment currently running.",
+                },
+                "nodes": [],
+                "count": 0,
+                "mode": "real",
+            }
         return await compute_relay_health_scores(state)
 
     # --- S29 Attack-versus-Defence Comparison Engine ---

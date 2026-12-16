@@ -7,6 +7,17 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+LinkMedium = Literal[
+    "auto",
+    "subsea_fiber",
+    "terrestrial_fiber",
+    "leo_satellite",
+    "meo_satellite",
+    "geo_satellite",
+    "bridge_relay",
+]
+
+
 class LinkConditions(BaseModel):
     """Maps 1:1 to kernel netem/tbf parameters applied on veth pairs in Namespaced mode."""
 
@@ -22,6 +33,7 @@ class LinkConditions(BaseModel):
     corrupt_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     rate_kbit: int | None = Field(default=None, ge=8)
     direction: Literal["both", "a_to_b", "b_to_a"] = "both"
+    medium: LinkMedium = "auto"
 
     def has_active_conditions(self) -> bool:
         """Return True if any emulation impairment or rate cap is configured."""

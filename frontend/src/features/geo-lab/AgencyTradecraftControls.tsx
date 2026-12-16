@@ -131,7 +131,7 @@ export function AgencyTradecraftControls({
   const [spoofMode, setSpoofMode] = useState<SatelliteAttackMode>("jamming");
 
   const ensureAuth = () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return false;
     }

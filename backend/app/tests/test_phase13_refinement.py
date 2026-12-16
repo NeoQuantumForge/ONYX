@@ -28,12 +28,13 @@ from labd.ops.common import LabRuntimeState
 from labd.server import dispatch_rpc_sync
 
 
-def _make_settings(tmp_path: Path) -> Settings:
+def _make_settings(tmp_path: Path, *, auth_mode: str = "local") -> Settings:
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     return Settings(
         env="test",
         deployment="native",
+        auth_mode="token" if auth_mode == "token" else "local",
         data_dir=tmp_path / "data",
         runtime_dir=runtime_dir,
         capture_dir=tmp_path / "captures",
@@ -62,7 +63,7 @@ async def _auth_headers(client: httpx.AsyncClient, token_file: Path) -> dict[str
 @pytest.mark.asyncio
 async def test_phase13_security_headers_host_origin_csrf_and_token_rotation(tmp_path: Path) -> None:
     """Verify threat-model controls: security headers, Host/Origin/CSRF checks, and token rotation."""
-    cfg = _make_settings(tmp_path)
+    cfg = _make_settings(tmp_path, auth_mode="token")
     app = create_app(cfg)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)

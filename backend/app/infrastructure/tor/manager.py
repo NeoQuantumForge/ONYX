@@ -3062,6 +3062,16 @@ class TorDeploymentManager:
         """Return live Tunnel Observatory view: bridges, PT channels, ORCONN channels, and probe telemetry."""
         state = self.get_active(deployment_id)
         seq = await self.bus.latest_seq()
+        caps = inspect_capabilities(self.settings)
+        capture_avail = bool(
+            caps.features.get("live_capture") and caps.features["live_capture"].available
+        ) or bool(caps.tools.get("tshark") and caps.tools["tshark"].found)
+        capture_note = (
+            "Packet Intelligence (tshark/tcpdump/PCAPNG) is operational. Use Packet Intelligence "
+            "for live wire-level packet-size and inter-arrival timing histograms alongside ORCONN channels."
+            if capture_avail
+            else "Live ORCONN TLS channels, bridge PT state, Tor BW counters, and real SOCKS5h probe latencies are shown below."
+        )
         if state is None:
             return {
                 "deployment_id": None,
@@ -3070,12 +3080,8 @@ class TorDeploymentManager:
                 "orconn_channels": [],
                 "daemon_bandwidth": [],
                 "recent_probes": [],
-                "packet_capture_available": False,
-                "packet_capture_note": (
-                    "Wire-level packet-size and inter-arrival timing histograms require Phase 8 "
-                    "Packet Intelligence (dumpcap/TShark capture). Live ORCONN TLS channels, bridge "
-                    "PT state, Tor BW counters, and real SOCKS5h probe latencies are shown below."
-                ),
+                "packet_capture_available": capture_avail,
+                "packet_capture_note": capture_note,
                 "as_of_seq": seq,
             }
 
@@ -3166,11 +3172,7 @@ class TorDeploymentManager:
             "orconn_channels": orconns,
             "daemon_bandwidth": daemon_bw,
             "recent_probes": list(state.recent_probes[-30:]),
-            "packet_capture_available": False,
-            "packet_capture_note": (
-                "Wire-level packet-size and inter-arrival timing histograms require Phase 8 "
-                "Packet Intelligence (dumpcap/TShark capture). Live ORCONN TLS channels, bridge "
-                "PT state, Tor BW counters, and real SOCKS5h probe latencies are shown below."
-            ),
+            "packet_capture_available": capture_avail,
+            "packet_capture_note": capture_note,
             "as_of_seq": seq,
         }

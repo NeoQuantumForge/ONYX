@@ -24,10 +24,10 @@ async def phase18_client(tmp_path: Path) -> AsyncIterator[tuple[AsyncClient, str
     runtime.mkdir(parents=True, exist_ok=True)
     settings = Settings(
         runtime_dir=runtime,
-        db_path=tmp_path / "onyx_phase18.db",
+        data_dir=tmp_path / "data",
         capture_dir=tmp_path / "captures",
-        reports_dir=tmp_path / "reports",
-        experiments_dir=tmp_path / "experiments",
+        report_dir=tmp_path / "reports",
+        log_dir=tmp_path / "logs",
         api_token_file=runtime / "api-token",
     )
     app = create_app(settings)

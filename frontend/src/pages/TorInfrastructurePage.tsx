@@ -112,7 +112,7 @@ export function TorInfrastructurePage() {
   }, [activeDeployment, refreshLiveTorState]);
 
   const requireAuth = (): boolean => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return false;
     }

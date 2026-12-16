@@ -28,7 +28,7 @@ export function ResearchBundleExportButton({
   const exportResearchBundle = useGeoStore((s) => s.exportResearchBundle);
 
   const handleExport = () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       return;
     }

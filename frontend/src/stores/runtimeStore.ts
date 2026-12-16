@@ -164,6 +164,29 @@ export const useRuntimeStore = create<RuntimeStoreState>((set) => ({
         return { activeDeploymentId: depId ?? null, lastRuntimeSeq: nextLastSeq };
       }
 
+      if (event.event_type === "infra.deployment_stopped") {
+        return {
+          activeDeploymentId: null,
+          circuits: {},
+          activeCircuitCount: 0,
+          lastRuntimeSeq: nextLastSeq,
+        };
+      }
+
+      if (event.event_type === "capture.started") {
+        return {
+          activeCaptureCount: (state.activeCaptureCount ?? 0) + 1,
+          lastRuntimeSeq: nextLastSeq,
+        };
+      }
+
+      if (event.event_type === "capture.stopped" || event.event_type === "capture.completed") {
+        return {
+          activeCaptureCount: Math.max(0, (state.activeCaptureCount ?? 1) - 1),
+          lastRuntimeSeq: nextLastSeq,
+        };
+      }
+
       if (event.event_type === "infra.panic" || event.event_type === "infra.cleanup_completed") {
         const nextNodes: Record<string, NodeRuntimeRecord> = {};
         for (const [id, rec] of Object.entries(state.nodeRuntime)) {

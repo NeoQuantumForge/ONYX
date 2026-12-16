@@ -15,12 +15,15 @@ import {
   buildStageTelemetryDeltas,
   captureLiveGeoSnapshot,
   CircuitPaddingTelemetryCharts,
+  FailureImpactPanel,
   GlobeGeoSidebar,
   LiveCommandDock,
   LiveWorldToggle,
   MASTER_14_VIVA_STAGES,
   MultiCountryBuilderPanel,
   NodeGeoControls,
+  ProtocolQuickManager,
+  UnifiedScenarioRunner,
   VivaShowcaseBar,
   VivaTeleprompterCard,
   type GlobeSidebarTab,
@@ -35,6 +38,7 @@ import {
   resolveNodeGlobeGeo,
   type InspectedGlobeEntity,
 } from "../network-visualization";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { useGeoStore } from "../stores/geoStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import { useSystemStore } from "../stores/systemStore";
@@ -194,14 +198,12 @@ function GlobeCoordEditor({
 }
 
 export function GlobeModePage() {
-  const auth = useSystemStore((s) => s.auth);
   const health = useSystemStore((s) => s.health);
   const resources = useSystemStore((s) => s.resources);
 
   const selectedNodeId = useUiStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
   const zenPresentationMode = useUiStore((s) => s.zenPresentationMode);
   const toggleZenPresentationMode = useUiStore((s) => s.toggleZenPresentationMode);
 
@@ -288,6 +290,9 @@ export function GlobeModePage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [sidebarTab, setSidebarTab] = useState<GlobeSidebarTab>("nodes");
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [scenariosOpen, setScenariosOpen] = useState(true);
+  const [impactOpen, setImpactOpen] = useState(true);
+  const [protocolsOpen, setProtocolsOpen] = useState(false);
   const [inspectedEntity, setInspectedEntity] = useState<InspectedGlobeEntity | null>(null);
   const [stageBeforeSnapshot, setStageBeforeSnapshot] = useState<StageTelemetrySnapshot | null>(null);
   const [vivaState, setVivaState] = useState<{
@@ -322,19 +327,12 @@ export function GlobeModePage() {
   const selectedRuntime = selectedNode ? nodeRuntime[selectedNode.id] : undefined;
   const selectedStatus: NodeRuntimeStatus = selectedRuntime?.status ?? "defined";
   const selectedStatusVisual = NODE_STATUS_VISUALS[selectedStatus];
-  const authenticated = Boolean(auth?.authenticated);
+  const { ensureAuthorized: ensureAuth } = useOperatorAuth();
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
 
   const activeProfile =
     resources?.admission.profile ?? health?.active_profile ?? "lightweight";
   const lightweightMode = activeProfile === "lightweight";
-
-  const ensureAuth = useCallback((): boolean => {
-    if (!authenticated) {
-      setAuthModalOpen(true);
-      return false;
-    }
-    return true;
-  }, [authenticated, setAuthModalOpen]);
 
   const filteredNodes = useMemo(() => {
     const q = nodeSearch.trim().toLowerCase();
@@ -961,11 +959,25 @@ export function GlobeModePage() {
     return MASTER_14_VIVA_STAGES.find((s) => s.id === idx) ?? MASTER_14_VIVA_STAGES[0];
   }, [vivaState.preset, vivaState.currentStep]);
 
-  const geoFullState = useGeoStore();
   const activeStageDeltas = useMemo(() => {
     if (!activeMasterStage) return [];
-    return buildStageTelemetryDeltas(activeMasterStage.id, stageBeforeSnapshot, geoFullState);
-  }, [activeMasterStage, stageBeforeSnapshot, geoFullState]);
+    return buildStageTelemetryDeltas(
+      activeMasterStage.id,
+      stageBeforeSnapshot,
+      useGeoStore.getState()
+    );
+  }, [
+    activeMasterStage,
+    stageBeforeSnapshot,
+    geoCables,
+    geoSatellites,
+    geoCensorship,
+    geoBgpHijack,
+    geoRpkiDefense,
+    geoOnionPow,
+    geoCircuitPadding,
+    geoAgencyTradecraft,
+  ]);
 
   const handleVivaStageStateChange = useCallback(
     (next: {
@@ -1050,6 +1062,48 @@ export function GlobeModePage() {
               Apply Physics
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setScenariosOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-mono text-[11px] ${
+              scenariosOpen
+                ? "border-cyan-400 bg-cyan-950/75 text-cyan-100"
+                : "border-slate-700 bg-onyx-bg text-slate-300 hover:border-cyan-500/70"
+            }`}
+          >
+            Scenarios
+          </button>
+          <button
+            type="button"
+            onClick={() => setProtocolsOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-mono text-[11px] ${
+              protocolsOpen
+                ? "border-indigo-400 bg-indigo-950/75 text-indigo-100"
+                : "border-slate-700 bg-onyx-bg text-slate-300 hover:border-indigo-500/70"
+            }`}
+          >
+            Protocols
+          </button>
+          <button
+            type="button"
+            onClick={() => setImpactOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-mono text-[11px] ${
+              impactOpen
+                ? "border-amber-400 bg-amber-950/75 text-amber-100"
+                : "border-slate-700 bg-onyx-bg text-slate-300 hover:border-amber-500/70"
+            }`}
+          >
+            Failure Impact
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("experiment-builder", { experimentTab: "comparisons" })
+            }
+            className="inline-flex items-center gap-1 rounded border border-indigo-700/70 bg-indigo-950/40 px-2.5 py-1 font-mono text-[11px] text-indigo-200 hover:bg-indigo-900/50"
+          >
+            Run Comparisons
+          </button>
           <button
             type="button"
             onClick={() => setActiveSection("network-architect")}
@@ -1353,6 +1407,19 @@ export function GlobeModePage() {
               }}
             />
           )}
+
+          {!zenPresentationMode && protocolsOpen && <ProtocolQuickManager />}
+
+          {!zenPresentationMode && scenariosOpen && (
+            <UnifiedScenarioRunner
+              compact
+              onScenarioExecuted={(res) =>
+                setStatusMessage(`Scenario '${res.scenario.title}' executed & synced across ONYX.`)
+              }
+            />
+          )}
+
+          {!zenPresentationMode && impactOpen && <FailureImpactPanel />}
 
           {!zenPresentationMode && geoCircuitPadding.enabled && (
             <CircuitPaddingTelemetryCharts />

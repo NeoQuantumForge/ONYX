@@ -268,7 +268,7 @@ export function DefenceLaboratoryPage() {
   };
 
   const requireAuth = () => {
-    if (!auth?.authenticated) {
+    if (!auth?.authenticated && auth?.auth_mode !== "local") {
       setAuthModalOpen(true);
       setError("Operator authentication required to activate or audit defences.");
       return false;

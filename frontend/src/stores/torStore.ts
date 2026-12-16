@@ -6,6 +6,7 @@ import type {
   DeploymentDetailResponse,
   DeploymentSummaryResponse,
   DirectedCircuitCreateRequest,
+  EventEnvelope,
   InferredRendezvousJoinResponse,
   OnionRoleRelaySummary,
   PluggableTransportSpec,
@@ -52,9 +53,12 @@ export interface TorStoreState {
   sendNewnym: (nodeId: string, deploymentId?: string) => Promise<void>;
   createDirectedCircuit: (req: DirectedCircuitCreateRequest) => Promise<CircuitDetailResponse>;
   runSocksProbe: (req: SocksProbeRequest) => Promise<SocksProbeResponse>;
+  applyTorEvent: (event: EventEnvelope) => void;
   clearError: () => void;
   reset: () => void;
 }
+
+let lastTorRefreshAt = 0;
 
 export const useTorStore = create<TorStoreState>((set, get) => ({
   installation: null,
@@ -292,6 +296,34 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
       throw err;
     } finally {
       set({ busyAction: null });
+    }
+  },
+
+  applyTorEvent: (event) => {
+    const et = event.event_type;
+    if (
+      et === "infra.deployment_started" ||
+      et === "infra.deployment_stopped" ||
+      et === "infra.panic" ||
+      et === "infra.cleanup_completed"
+    ) {
+      void get().refreshLiveTorState();
+      return;
+    }
+    if (
+      et.startsWith("tor.circuit_") ||
+      et.startsWith("tor.stream_") ||
+      et === "tor.consensus_updated" ||
+      et === "tor.probe_completed"
+    ) {
+      const now = Date.now();
+      if (now - lastTorRefreshAt < 1800) return;
+      lastTorRefreshAt = now;
+      const depId = get().activeDeploymentId ?? undefined;
+      void Promise.all([
+        get().loadCircuitsAndStreams(depId),
+        get().loadTunnels(depId),
+      ]);
     }
   },
 

@@ -289,7 +289,10 @@ export interface paths {
         put?: never;
         /**
          * Exchange Bootstrap Token
-         * @description Exchange the local bootstrap token for an HttpOnly, SameSite=Strict cookie and CSRF token.
+         * @description Issue an HttpOnly, SameSite=Strict operator session cookie and CSRF token.
+         *
+         *     In `local` mode, accepts local loopback exchange without rejecting stale/missing tokens.
+         *     In opt-in `token` mode, strictly validates the 0600 local bootstrap token.
          */
         post: operations["exchange_bootstrap_token_api_v1_auth_exchange_post"];
         delete?: never;
@@ -345,6 +348,9 @@ export interface paths {
         /**
          * Get Auth Status
          * @description Inspect current caller authentication status without ever exposing the bootstrap token.
+         *
+         *     In default `local` mode, auto-issues a local loopback operator cookie session so UI and
+         *     local scripts work seamlessly with zero manual token entry.
          */
         get: operations["get_auth_status_api_v1_auth_status_get"];
         put?: never;
@@ -3265,6 +3271,12 @@ export interface components {
         AuthStatusResponse: {
             /** Actor */
             actor?: string | null;
+            /**
+             * Auth Mode
+             * @default local
+             * @enum {string}
+             */
+            auth_mode: "local" | "token";
             /** Authenticated */
             authenticated: boolean;
             /** Csrf Token */
@@ -6230,6 +6242,7 @@ export interface components {
          * @description Maps 1:1 to kernel netem/tbf parameters applied on veth pairs in Namespaced mode.
          */
         LinkConditions: {
+            medium?: "auto" | "subsea_fiber" | "terrestrial_fiber" | "leo_satellite" | "meo_satellite" | "geo_satellite" | "bridge_relay";
             /**
              * Corrupt Pct
              * @default 0
@@ -6754,7 +6767,7 @@ export interface components {
             /** Count */
             count: number;
             /** Deployment Id */
-            deployment_id: string;
+            deployment_id?: string | null;
             /** Formula */
             formula: {
                 [key: string]: unknown;
@@ -7507,7 +7520,10 @@ export interface components {
         };
         /** TokenExchangeRequest */
         TokenExchangeRequest: {
-            /** Token */
+            /**
+             * Token
+             * @default
+             */
             token: string;
         };
         /** TokenExchangeResponse */
@@ -9267,9 +9283,9 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["TokenExchangeRequest"];
+                "application/json": components["schemas"]["TokenExchangeRequest"] | null;
             };
         };
         responses: {

@@ -10,6 +10,7 @@ import {
 import { useEventStore } from "../stores/eventStore";
 import { useExperimentStore } from "../stores/experimentStore";
 import { useMetricsStore } from "../stores/metricsStore";
+import { useRuntimeStore } from "../stores/runtimeStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
@@ -40,6 +41,7 @@ export function OverviewPage() {
 
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const circuits = useTorStore((s) => s.circuits);
+  const runtimeActiveCircuitCount = useRuntimeStore((s) => s.activeCircuitCount);
   const activeExperimentName = useExperimentStore((s) => s.activeExperimentName);
 
   const runningTorNodes = activeDeployment
@@ -47,9 +49,13 @@ export function OverviewPage() {
         (n) => n.status === "running" || n.status === "bootstrapping"
       ).length
     : 0;
-  const activeCircuitsCount = circuits.filter(
+  const liveCircuitsCount = circuits.filter(
     (c) => c.status === "BUILT" || c.status === "EXTENDED"
   ).length;
+  const activeCircuitsCount =
+    liveCircuitsCount > 0
+      ? liveCircuitsCount
+      : (activeDeployment?.active_circuit_count ?? runtimeActiveCircuitCount ?? 0);
   const labdReady = Boolean(capabilities?.labd_reachable);
   const liveCapReady = Boolean(capabilities?.features.live_capture?.available);
   const offlinePcapReady = Boolean(capabilities?.features.offline_pcap_analysis?.available);

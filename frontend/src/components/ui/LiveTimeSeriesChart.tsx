@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -30,6 +31,8 @@ export interface LiveTimeSeriesChartProps {
   disconnected?: boolean;
   conditionsEmulated?: boolean;
   markers?: ChartEventMarker[];
+  emptyMessage?: string;
+  emptyAction?: ReactNode;
 }
 
 function formatClockLabel(isoTs: string): string {
@@ -52,6 +55,8 @@ export function LiveTimeSeriesChart({
   disconnected = false,
   conditionsEmulated = false,
   markers = [],
+  emptyMessage = "No probe samples recorded yet — run baseline telemetry to stream live frames.",
+  emptyAction,
 }: LiveTimeSeriesChartProps) {
   const chartData = points.map(([ts, value]) => ({
     ts,
@@ -95,8 +100,9 @@ export function LiveTimeSeriesChart({
 
       <div className="mt-3 h-44 w-full rounded border border-slate-800/90 bg-onyx-bg p-2">
         {chartData.length === 0 ? (
-          <div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">
-            Waiting for live telemetry frames…
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center font-mono text-xs text-slate-400">
+            <span>{emptyMessage}</span>
+            {emptyAction}
           </div>
         ) : (
           <ResponsiveContainer

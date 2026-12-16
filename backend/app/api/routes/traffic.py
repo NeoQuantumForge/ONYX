@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
 
 from app.api.schemas import (
     InterfaceCountersResponse,
@@ -44,6 +47,25 @@ async def run_traffic_probe(
         deployment_id=body.deployment_id,
     )
     return TrafficProbeResponse.model_validate(data)
+
+
+class BaselineTelemetryRequest(BaseModel):
+    topology_id: str | None = None
+    deployment_id: str | None = None
+
+
+@router.post("/probes/baseline")
+async def run_baseline_telemetry_suite(
+    request: Request,
+    body: BaselineTelemetryRequest | None = None,
+    actor: str = Depends(require_operator),
+) -> dict[str, Any]:
+    _ = actor
+    svc = _get_traffic(request)
+    return await svc.run_baseline_telemetry_suite(
+        deployment_id=body.deployment_id if body else None,
+        topology_id=body.topology_id if body else None,
+    )
 
 
 @router.post("/generators", response_model=TrafficGeneratorCreateResponse, status_code=201)

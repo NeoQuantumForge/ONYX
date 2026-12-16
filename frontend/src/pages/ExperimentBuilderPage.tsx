@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -30,10 +30,12 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { UnifiedScenarioRunner } from "../features/geo-lab";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
 import { useExperimentStore } from "../stores/experimentStore";
 import { useTopologyStore } from "../stores/topologyStore";
+import { useUiStore } from "../stores/uiStore";
 import type {
   CatalogueScenarioResponse,
   ExperimentResponse,
@@ -101,6 +103,8 @@ function statusVariant(status: string): StatusVariant {
 
 export function ExperimentBuilderPage() {
   const topologies = useTopologyStore((s) => s.topologies);
+  const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
+  const requestedTab = useUiStore((s) => s.experimentTab);
   const lastEventSeq = useEventStore((s) => s.lastSeq);
   const events = useEventStore((s) => s.events);
 
@@ -109,7 +113,12 @@ export function ExperimentBuilderPage() {
   const setStorePlayback = useExperimentStore((s) => s.setPlayback);
   const setStorePlaybackTime = useExperimentStore((s) => s.setPlaybackTimeMs);
 
-  const [tab, setTab] = useState<TabId>("catalogue");
+  const [tab, setTab] = useState<TabId>(requestedTab || "catalogue");
+  useEffect(() => {
+    if (requestedTab) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -243,6 +252,8 @@ export function ExperimentBuilderPage() {
     }
   }, []);
 
+  const initializedDefaultsRef = useRef({ scenario: false, exp: false, run: false });
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -259,37 +270,29 @@ export function ExperimentBuilderPage() {
       setScheduler(runRes.scheduler);
       setComparisons(cmpRes.comparisons);
 
-      if (!selectedScenario && catRes.scenarios.length > 0) {
+      if (!initializedDefaultsRef.current.scenario && catRes.scenarios.length > 0) {
+        initializedDefaultsRef.current.scenario = true;
         setSelectedScenario(catRes.scenarios[0]);
       }
-      if (!selectedExpId && expRes.experiments.length > 0) {
+      if (!initializedDefaultsRef.current.exp && expRes.experiments.length > 0) {
+        initializedDefaultsRef.current.exp = true;
         const first = expRes.experiments[0];
         setSelectedExpId(first.id);
         setActiveExperiment(first.id, first.name);
         loadExperimentIntoBuilder(first);
       }
-      if (!selectedRunId && runRes.runs.length > 0) {
-        setSelectedRunId(runRes.runs[0].id);
-        setActiveRun(runRes.runs[0].id, runRes.runs[0].current_phase ?? null);
-      }
-      if (!draftTopologyId && topologies.length > 0) {
-        setDraftTopologyId(topologies[0].id);
+      if (!initializedDefaultsRef.current.run && runRes.runs.length > 0) {
+        initializedDefaultsRef.current.run = true;
+        const firstRun = runRes.runs[0];
+        setSelectedRunId(firstRun.id);
+        setActiveRun(firstRun.id, firstRun.current_phase ?? null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load experiment management state");
     } finally {
       setLoading(false);
     }
-  }, [
-    draftTopologyId,
-    loadExperimentIntoBuilder,
-    selectedExpId,
-    selectedRunId,
-    selectedScenario,
-    setActiveExperiment,
-    setActiveRun,
-    topologies,
-  ]);
+  }, [loadExperimentIntoBuilder, setActiveExperiment, setActiveRun]);
 
   useEffect(() => {
     let active = true;
@@ -390,7 +393,7 @@ export function ExperimentBuilderPage() {
     name: draftName.trim() || "Untitled Experiment",
     objective: draftObjective.trim() || "Evaluate private Tor lab behaviour under controlled phases.",
     description: draftDescription.trim(),
-    topology_id: draftTopologyId || topologies[0]?.id || "",
+    topology_id: draftTopologyId || activeTopologyId || topologies[0]?.id || "",
     topology_revision: draftTopologyRev,
     infrastructure: {
       tor_backend: draftBackend,
@@ -672,6 +675,15 @@ export function ExperimentBuilderPage() {
           Refresh
         </button>
       </div>
+
+      {/* One-Click Curated Showcase Scenarios & Datasets */}
+      <UnifiedScenarioRunner
+        compact
+        onScenarioExecuted={(res) => {
+          setNotice(`Executed curated scenario '${res.scenario.title}' (${res.actions.length} actions synced).`);
+          void refreshAll();
+        }}
+      />
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -1021,7 +1033,7 @@ export function ExperimentBuilderPage() {
                   <label className="space-y-1">
                     <span className="text-slate-300">Topology</span>
                     <select
-                      value={draftTopologyId}
+                      value={draftTopologyId || topologies[0]?.id || ""}
                       onChange={(e) => setDraftTopologyId(e.target.value)}
                       className="w-full rounded border border-onyx-border bg-onyx-bg px-2.5 py-1.5 font-mono text-slate-100"
                     >

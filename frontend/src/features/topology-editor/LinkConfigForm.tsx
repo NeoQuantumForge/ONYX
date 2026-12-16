@@ -3,6 +3,7 @@ import { RotateCcw, Save, Trash2 } from "lucide-react";
 import type {
   LinkConditions,
   LinkKind,
+  LinkMedium,
   LinkModel,
   LinkUpdateRequest,
   TorBackend,
@@ -106,6 +107,36 @@ export function LinkConfigForm({
           <option value="wan">wan (deployable L3/L2 veth)</option>
           <option value="lan">lan (deployable local segment)</option>
           <option value="logical">logical (semantic only, never deployed)</option>
+        </select>
+      </label>
+
+      <label className="block">
+        <span className="font-mono text-[10px] uppercase text-slate-400">
+          Physical / Transport Link Type
+        </span>
+        <select
+          aria-label="Link Type"
+          value={conditions.medium ?? "auto"}
+          onChange={(e) => {
+            const med = e.target.value as LinkMedium;
+            updateCond("medium", med);
+            if (med === "leo_satellite" && (conditions.delay_ms ?? 0) === 0) {
+              updateCond("delay_ms", 35);
+            } else if (med === "meo_satellite" && (conditions.delay_ms ?? 0) === 0) {
+              updateCond("delay_ms", 135);
+            } else if (med === "geo_satellite" && (conditions.delay_ms ?? 0) === 0) {
+              updateCond("delay_ms", 575);
+            }
+          }}
+          className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2.5 py-1.5 font-mono text-xs text-slate-100"
+        >
+          <option value="auto">Auto (resolve by corridor &amp; node preference)</option>
+          <option value="subsea_fiber">Submarine Cable (Subsea Fiber)</option>
+          <option value="terrestrial_fiber">Terrestrial Fiber</option>
+          <option value="leo_satellite">LEO Satellite (~35 ms)</option>
+          <option value="meo_satellite">MEO Satellite (~135 ms)</option>
+          <option value="geo_satellite">GEO Satellite (~575 ms)</option>
+          <option value="bridge_relay">Bridge / Relay Overlay Link</option>
         </select>
       </label>
 

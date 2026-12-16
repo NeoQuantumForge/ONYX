@@ -13,10 +13,10 @@ import {
   YAxis,
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
-import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
+import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
-import { useSystemStore } from "../stores/systemStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type {
@@ -70,9 +70,18 @@ function asList(val: unknown): Record<string, unknown>[] {
   return Array.isArray(val) ? (val as Record<string, unknown>[]) : [];
 }
 
+const DARK_RESEARCH_TOOLTIP = {
+  backgroundColor: "#0b1120",
+  borderColor: "#334155",
+  borderRadius: "6px",
+  color: "#e2e8f0",
+  fontSize: "11px",
+  fontFamily: "monospace",
+};
+
 export function TrafficResearchPage() {
-  const auth = useSystemStore((s) => s.auth);
-  const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const { isAuthenticated, ensureAuthorized: ensureAuth } = useOperatorAuth();
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const events = useEventStore((s) => s.events);
 
@@ -211,14 +220,6 @@ export function TrafficResearchPage() {
       window.clearTimeout(timer);
     };
   }, [loadAll, lastResearchSeq]);
-
-  const ensureAuth = (): boolean => {
-    if (!auth?.authenticated) {
-      setAuthModalOpen(true);
-      return false;
-    }
-    return true;
-  };
 
   const runAndLoadJob = async (
     kind: "statistics" | "correlation" | "fingerprinting" | "anomaly" | "comparison",
@@ -472,8 +473,8 @@ export function TrafficResearchPage() {
             <h1 className="text-lg font-semibold text-onyx-text">Traffic Research Engine</h1>
             <ProvenanceBadge mode="inferred" />
             <StatusBadge
-              label={auth?.authenticated ? "OPERATOR AUTHENTICATED" : "READ-ONLY"}
-              variant={auth?.authenticated ? "ok" : "warning"}
+              label={isAuthenticated ? "OPERATOR AUTHENTICATED" : "READ-ONLY"}
+              variant={isAuthenticated ? "ok" : "warning"}
             />
           </div>
           <p className="text-xs text-onyx-muted mt-0.5">
@@ -534,6 +535,142 @@ export function TrafficResearchPage() {
           {notice}
         </div>
       )}
+
+      {/* Pre-Loaded Dataset & Manifest Explorer (S17 / S20 / S28) */}
+      <Panel
+        title="Pre-Loaded Research Datasets & PCAPNG Manifests (S17 / S20 / S28)"
+        subtitle="Click any dataset row to run immediate cross-correlation, website fingerprinting, or anomaly analysis."
+        mode="real"
+        source="api:/analysis/datasets"
+        actions={
+          <div className="flex flex-wrap gap-1.5">
+            {s17Datasets[0] && (
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="quick-run-s17-btn"
+                onClick={() => {
+                  setTab("correlation");
+                  setCorrSource("dataset");
+                  setCorrDatasetId(s17Datasets[0].attack_id);
+                  void runAndLoadJob(
+                    "correlation",
+                    { dataset_attack_id: s17Datasets[0].attack_id, bin_ms: 100, lag_window_ms: 500 },
+                    42
+                  );
+                }}
+                className="rounded border border-cyan-500/70 bg-cyan-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-cyan-200 hover:bg-cyan-900/70 disabled:opacity-50"
+              >
+                Run S17 Correlation
+              </button>
+            )}
+            {s20Datasets[0] && (
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="quick-run-s20-btn"
+                onClick={() => {
+                  setTab("fingerprinting");
+                  setWfDatasetId(s20Datasets[0].attack_id);
+                  void runAndLoadJob(
+                    "fingerprinting",
+                    { dataset_attack_id: s20Datasets[0].attack_id },
+                    42
+                  );
+                }}
+                className="rounded border border-indigo-500/70 bg-indigo-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-indigo-200 hover:bg-indigo-900/70 disabled:opacity-50"
+              >
+                Run S20 Fingerprinting
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="quick-run-s28-btn"
+              onClick={() => {
+                setTab("anomaly");
+                void runAndLoadJob(
+                  "anomaly",
+                  { synthetic_benchmark: true, baseline_windows: 24, anomalous_windows: 8 },
+                  42
+                );
+              }}
+              className="rounded border border-emerald-500/70 bg-emerald-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
+            >
+              Run S28 Anomaly
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateWithContext("packet-intelligence")}
+              className="rounded border border-slate-700 bg-onyx-bg px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-cyan-500"
+            >
+              Inspect Captures →
+            </button>
+          </div>
+        }
+      >
+        <DataTable
+          rows={datasets}
+          rowKey={(r) => r.attack_id}
+          maxHeightClass="max-h-48"
+          searchPlaceholder="Filter S17/S20 manifests…"
+          searchFilter={(r, q) =>
+            `${r.scenario_id} ${r.name} ${r.attack_id}`.toLowerCase().includes(q)
+          }
+          columns={
+            [
+              {
+                key: "scenario_id",
+                header: "Scenario",
+                sortValue: (r) => r.scenario_id,
+                render: (r) => <span className="font-mono font-semibold text-cyan-300">{r.scenario_id}</span>,
+              },
+              {
+                key: "name",
+                header: "Dataset Manifest",
+                sortValue: (r) => r.name,
+                render: (r) => (
+                  <div>
+                    <div className="font-medium text-slate-100">{r.name}</div>
+                    <div className="font-mono text-[10px] text-slate-400">
+                      sha256: {shortHash(r.manifest_sha256)}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "captures_count",
+                header: "Captures / Sessions",
+                align: "right",
+                sortValue: (r) => r.sessions_count,
+                render: (r) => (
+                  <span className="font-mono">
+                    {r.captures_count} cap · {r.sessions_count} sess
+                  </span>
+                ),
+              },
+              {
+                key: "total_packets",
+                header: "Packets",
+                align: "right",
+                sortValue: (r) => r.total_packets,
+                render: (r) => <span className="font-mono text-emerald-300">{r.total_packets.toLocaleString()}</span>,
+              },
+              {
+                key: "manifest_exists",
+                header: "Manifest",
+                sortValue: (r) => (r.manifest_exists ? 1 : 0),
+                render: (r) => (
+                  <StatusBadge
+                    variant={r.manifest_exists ? "ok" : "failed"}
+                    label={r.manifest_exists ? "READY" : "MISSING"}
+                  />
+                ),
+              },
+            ] as Column<AnalysisDatasetItem>[]
+          }
+        />
+      </Panel>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-onyx-border pb-2">
@@ -1581,7 +1718,7 @@ function CorrelationResultsView({
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="lag_ms" stroke="#94a3b8" tick={{ fontSize: 10 }} />
                     <YAxis domain={[-1, 1]} stroke="#94a3b8" tick={{ fontSize: 10 }} />
-                    <Tooltip />
+                    <Tooltip contentStyle={DARK_RESEARCH_TOOLTIP} />
                     <ReferenceLine y={0} stroke="#475569" />
                     <Line type="monotone" dataKey="xcorr" stroke="#22d3ee" dot={false} strokeWidth={2} />
                   </LineChart>
@@ -1601,7 +1738,7 @@ function CorrelationResultsView({
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="fpr" stroke="#94a3b8" tick={{ fontSize: 10 }} />
                     <YAxis domain={[0, 1]} stroke="#94a3b8" tick={{ fontSize: 10 }} />
-                    <Tooltip />
+                    <Tooltip contentStyle={DARK_RESEARCH_TOOLTIP} />
                     <Line type="stepAfter" dataKey="tpr" stroke="#34d399" dot={false} strokeWidth={2} />
                   </LineChart>
                 </ResponsiveContainer>
@@ -1840,7 +1977,7 @@ function FingerprintingResultsView({
                     stroke="#94a3b8"
                     tick={{ fontSize: 10 }}
                   />
-                  <Tooltip />
+                  <Tooltip contentStyle={DARK_RESEARCH_TOOLTIP} />
                   <Bar dataKey="importance" fill="#22d3ee" />
                 </BarChart>
               </ResponsiveContainer>
@@ -1930,7 +2067,7 @@ function AnomalyResultsView({
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="window" stroke="#94a3b8" tick={{ fontSize: 10 }} />
                   <YAxis stroke="#94a3b8" tick={{ fontSize: 10 }} />
-                  <Tooltip />
+                  <Tooltip contentStyle={DARK_RESEARCH_TOOLTIP} />
                   <Legend />
                   <ReferenceLine y={zThreshold} stroke="#f59e0b" strokeDasharray="4 4" />
                   <Line type="monotone" dataKey="z_score" name="Rolling Z" stroke="#22d3ee" dot={false} />
@@ -2072,7 +2209,7 @@ function ComparisonOrStatsView({
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="metric" stroke="#94a3b8" tick={{ fontSize: 10 }} />
                   <YAxis stroke="#94a3b8" tick={{ fontSize: 10 }} />
-                  <Tooltip />
+                  <Tooltip contentStyle={DARK_RESEARCH_TOOLTIP} />
                   <Legend />
                   <Bar dataKey="group_a" name={String(body.group_a_label ?? "Group A")} fill="#64748b" />
                   <Bar dataKey="group_b" name={String(body.group_b_label ?? "Group B")} fill="#22d3ee" />

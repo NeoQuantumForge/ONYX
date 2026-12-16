@@ -10,6 +10,8 @@ export interface DataTableColumn<T> {
   className?: string;
 }
 
+export type Column<T> = DataTableColumn<T>;
+
 interface DataTableProps<T> {
   rows: T[];
   columns: DataTableColumn<T>[];
@@ -20,6 +22,7 @@ interface DataTableProps<T> {
   searchFilter?: (row: T, query: string) => boolean;
   emptyMessage?: string;
   maxHeightClassName?: string;
+  maxHeightClass?: string;
   defaultSortKey?: string;
   defaultSortDirection?: "asc" | "desc";
 }
@@ -33,10 +36,12 @@ export function DataTable<T>({
   searchPlaceholder,
   searchFilter,
   emptyMessage = "No records available.",
-  maxHeightClassName = "max-h-[420px]",
+  maxHeightClassName,
+  maxHeightClass,
   defaultSortKey,
   defaultSortDirection = "asc",
 }: DataTableProps<T>) {
+  const effectiveMaxHeight = maxHeightClassName ?? maxHeightClass ?? "max-h-[420px]";
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(defaultSortKey ?? null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">(defaultSortDirection);
@@ -90,7 +95,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className={`overflow-auto rounded border border-slate-800/90 ${maxHeightClassName}`}>
+      <div className={`overflow-auto rounded border border-slate-800/90 ${effectiveMaxHeight}`}>
         <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-onyx-surface text-[10px] uppercase tracking-wider text-slate-400">
             <tr>

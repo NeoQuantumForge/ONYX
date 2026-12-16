@@ -72,16 +72,18 @@ export interface TopologyStoreState {
   revisions: TopologyRevisionSummary[];
   validation: TopologyValidationResponse | null;
   selectedLinkId: string | null;
+  includeVerificationTopologies: boolean;
   loading: boolean;
   mutating: boolean;
   conflictNotice: TopologyConflictNotice | null;
   lastError: string | null;
 
   setSelectedLinkId: (linkId: string | null) => void;
+  setIncludeVerificationTopologies: (include: boolean) => Promise<void>;
   clearConflictNotice: () => void;
   clearError: () => void;
 
-  loadTopologyList: (autoSelectPersisted?: boolean) => Promise<void>;
+  loadTopologyList: (autoSelectPersisted?: boolean, includeVerification?: boolean) => Promise<void>;
   loadTopology: (topologyId: string) => Promise<TopologyModel | null>;
   createTopology: (body: TopologyCreateRequest) => Promise<TopologyModel>;
   updateTopology: (
@@ -178,6 +180,7 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
     revisions: [],
     validation: null,
     selectedLinkId: null,
+    includeVerificationTopologies: false,
     loading: false,
     mutating: false,
     conflictNotice: null,
@@ -190,13 +193,19 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
       set({ selectedLinkId: linkId });
     },
 
+    setIncludeVerificationTopologies: async (include) => {
+      set({ includeVerificationTopologies: include });
+      await get().loadTopologyList(false, include);
+    },
+
     clearConflictNotice: () => set({ conflictNotice: null }),
     clearError: () => set({ lastError: null }),
 
-    loadTopologyList: async (autoSelectPersisted = false) => {
+    loadTopologyList: async (autoSelectPersisted = false, includeVerification?: boolean) => {
       set({ loading: true, lastError: null });
+      const inc = includeVerification ?? get().includeVerificationTopologies;
       try {
-        const res = await onyxApi.listTopologies();
+        const res = await onyxApi.listTopologies(inc);
         set({ topologies: res.topologies, loading: false });
         if (autoSelectPersisted && !get().activeTopologyId && res.topologies.length > 0) {
           const preferredId = readPersistedTopologyId();

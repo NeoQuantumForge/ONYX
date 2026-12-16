@@ -19,6 +19,7 @@ from app.geo.bgp import BgpTargetRole
 from app.geo.cables import CableStatus, export_submarine_cables_geojson
 from app.geo.circuit_padding import PaddingMachineProfile
 from app.geo.countries import COUNTRIES_CATALOGUE
+from app.geo.impact import compute_failure_impact_report
 from app.geo.physics import TransportPreference
 from app.geo.satellites import OrbitalShell, SatelliteStatus
 from app.geo.service import (
@@ -672,6 +673,38 @@ async def trigger_agency_operation(
         actor=actor,
     )
     return GeoActionResponse(**res)
+
+
+@router.get("/impact")
+async def get_failure_impact(
+    request: Request,
+    topology_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Compute live failure impact metrics across submarine cables, satellites, links, nodes, and countries."""
+    geo_svc = _geo_service(request)
+    topo = await geo_svc._load_topology(topology_id)
+    tor_mgr = request.app.state.tor_manager
+    circuits: list[dict[str, Any]] = []
+    node_statuses: dict[str, str] = {}
+    active_dep = tor_mgr.get_active()
+    if active_dep is not None:
+        try:
+            circ_res = await tor_mgr.list_circuits(deployment_id=active_dep.deployment_id)
+            circuits = list(circ_res.get("circuits") or [])
+            dep = await tor_mgr.get_deployment(active_dep.deployment_id)
+            for n in dep.get("nodes") or []:
+                node_statuses[str(n["node_id"])] = str(n.get("status") or "defined")
+        except Exception:
+            pass
+    report = compute_failure_impact_report(
+        geo_svc,
+        topo,
+        circuits=circuits,
+        node_statuses=node_statuses,
+    )
+    seq = await request.app.state.bus.latest_seq()
+    report["as_of_seq"] = seq
+    return report
 
 
 @router.post("/reset", response_model=GeoStateResponse)
