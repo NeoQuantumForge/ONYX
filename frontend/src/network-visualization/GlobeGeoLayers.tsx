@@ -3,10 +3,12 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type {
   ActiveGlobeCommandModel,
+  AgencyTradecraftStateModel,
   BgpHijackStateModel,
   CircuitPaddingStateModel,
   ConfluxStateModel,
   GeoLinkPhysicsModel,
+  LiveWorldStateModel,
   OnionPowStateModel,
   OrbitalShell,
   RpkiCounterRaptorStateModel,
@@ -1529,6 +1531,322 @@ export function CircuitPaddingVfxLayer({
         />
       ))}
       <ColoredParticleStream arcs={paddingParticles} lightweight={lightweight} />
+    </group>
+  );
+}
+
+// ============================================================================
+// Phase 18: Live World (Tor Onionoo) Country Weight Beacons Layer
+// ============================================================================
+
+export interface LiveWorldOverlayLayerProps {
+  liveWorld?: LiveWorldStateModel;
+  lightweight: boolean;
+}
+
+export function LiveWorldOverlayLayer({
+  liveWorld,
+  lightweight,
+}: LiveWorldOverlayLayerProps) {
+  const beacons = useMemo(() => {
+    if (!liveWorld?.enabled) return [];
+    return Object.values(liveWorld.country_weights ?? {})
+      .filter((cw) => cw.consensus_weight_pct > 0.1 || cw.relay_count > 0)
+      .slice(0, lightweight ? 16 : 36)
+      .map((cw) => {
+        const pos = latLonToCartesian(cw.lat, cw.lon, GLOBE_RADIUS * 1.022);
+        const radius = Math.min(0.11, 0.025 + Math.sqrt(cw.consensus_weight_pct) * 0.018);
+        return {
+          code: cw.country_code,
+          pos,
+          radius,
+          weight: cw.consensus_weight_pct,
+        };
+      });
+  }, [liveWorld, lightweight]);
+
+  if (!liveWorld?.enabled || beacons.length === 0) return null;
+
+  return (
+    <group name="live-world-onionoo-layer">
+      {beacons.map((b) => (
+        <PulsingImpactRing
+          key={`lw-beacon-${b.code}`}
+          position={b.pos}
+          color={b.weight >= 10 ? "#10B981" : "#22D3EE"}
+          maxScale={1.4 + b.radius * 12}
+          speed={1.05}
+        />
+      ))}
+    </group>
+  );
+}
+
+// ============================================================================
+// Phase 18: Intelligence Agency & Physical/Orbital Tradecraft 3D VFX Layer
+// ============================================================================
+
+export interface AgencyTradecraftVfxLayerProps {
+  agencyTradecraft?: AgencyTradecraftStateModel;
+  cables: SubmarineCableModel[];
+  satellites: SatelliteModel[];
+  nodePositionsById: Record<string, { lat: number; lon: number; pos: [number, number, number] }>;
+  lightweight: boolean;
+}
+
+export function AgencyTradecraftVfxLayer({
+  agencyTradecraft,
+  cables,
+  satellites,
+  nodePositionsById,
+  lightweight,
+}: AgencyTradecraftVfxLayerProps) {
+  const { rings, arcs, lineGeom } = useMemo(() => {
+    if (!agencyTradecraft) {
+      return {
+        rings: [] as Array<{ key: string; pos: [number, number, number]; color: string; maxScale: number; speed: number }>,
+        arcs: [] as ColoredParticleArc[],
+        lineGeom: null as THREE.BufferGeometry | null,
+      };
+    }
+
+    const rList: Array<{ key: string; pos: [number, number, number]; color: string; maxScale: number; speed: number }> = [];
+    const pArcs: ColoredParticleArc[] = [];
+    const segCoords: number[] = [];
+    const segColors: number[] = [];
+    const cTmp = new THREE.Color();
+
+    const pushLineArc = (pts: [number, number, number][], hex: string) => {
+      cTmp.set(hex);
+      for (let i = 0; i < pts.length - 1; i++) {
+        segCoords.push(
+          pts[i][0],
+          pts[i][1],
+          pts[i][2],
+          pts[i + 1][0],
+          pts[i + 1][1],
+          pts[i + 1][2]
+        );
+        segColors.push(cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b);
+      }
+    };
+
+    const ops = agencyTradecraft.operations;
+
+    // 1. Subsea Cable Passive Tapping vs Disjoint/LEO Routing
+    const subTap = ops.subsea_tap;
+    if (subTap && subTap.status !== "idle") {
+      const cable = cables.find((c) => c.id === subTap.target_cable_id) ?? cables[0];
+      if (cable) {
+        const tapColor = subTap.mitigated ? "#10B981" : "#F59E0B";
+        for (const ls of cable.landing_stations) {
+          rList.push({
+            key: `tap-ls-${ls.name}`,
+            pos: latLonToCartesian(ls.lat, ls.lon, GLOBE_RADIUS * 1.022),
+            color: tapColor,
+            maxScale: 2.8,
+            speed: subTap.mitigated ? 1.2 : 2.3,
+          });
+        }
+        rList.push({
+          key: `tap-mid-${cable.id}`,
+          pos: latLonToCartesian(cable.midpoint.lat, cable.midpoint.lon, GLOBE_RADIUS * 1.022),
+          color: subTap.mitigated ? "#10B981" : "#EF4444",
+          maxScale: 3.1,
+          speed: 2.0,
+        });
+      }
+      const gPos = subTap.guard_node_id ? nodePositionsById[subTap.guard_node_id] : null;
+      const ePos = subTap.exit_node_id ? nodePositionsById[subTap.exit_node_id] : null;
+      if (gPos && ePos) {
+        const pts = sampleGreatCircleArcPoints(
+          gPos.lat,
+          gPos.lon,
+          ePos.lat,
+          ePos.lon,
+          GLOBE_RADIUS * (subTap.mitigated ? 1.16 : 1.05),
+          22
+        );
+        const arcColor = subTap.mitigated ? "#10B981" : "#F43F5E";
+        pushLineArc(pts, arcColor);
+        pArcs.push({
+          points: pts,
+          colorHex: arcColor,
+          particlesPerArc: 4,
+          speed: subTap.mitigated ? 0.38 : 0.62,
+        });
+      }
+    }
+
+    // 2. Satellite Jamming / Spoofing / Orbital Hijack vs Multi-Constellation/Subsea Failover
+    const satOp = ops.satellite_jam_spoof;
+    if (satOp && satOp.status !== "idle") {
+      const sat = satellites.find((s) => s.id === satOp.target_satellite_id) ?? satellites[0];
+      if (sat) {
+        const alt = sat.shell === "LEO" ? 1.17 : sat.shell === "MEO" ? 1.32 : 1.5;
+        const satPos = latLonToCartesian(sat.base_lat_deg, sat.base_lon_deg, GLOBE_RADIUS * alt);
+        const groundPos = latLonToCartesian(sat.base_lat_deg, sat.base_lon_deg, GLOBE_RADIUS * 1.02);
+        const jamColor = satOp.mitigated ? "#10B981" : "#EF4444";
+        rList.push({
+          key: `sat-jam-${sat.id}`,
+          pos: satPos,
+          color: jamColor,
+          maxScale: 3.2,
+          speed: satOp.mitigated ? 1.1 : 2.8,
+        });
+        pushLineArc([groundPos, satPos], jamColor);
+        pArcs.push({
+          points: [groundPos, satPos],
+          colorHex: jamColor,
+          particlesPerArc: 3,
+          speed: satOp.mitigated ? 0.35 : 0.78,
+        });
+      }
+    }
+
+    // 3. Active Flow Watermarking vs S26 + CIRCPAD
+    const wmOp = ops.flow_watermark;
+    if (wmOp && wmOp.status !== "idle") {
+      const hopIds = [wmOp.guard_node_id, wmOp.middle_node_id, wmOp.exit_node_id].filter(
+        (x): x is string => Boolean(x)
+      );
+      const wmColor = wmOp.mitigated ? "#10B981" : "#F43F5E";
+      for (const hid of hopIds) {
+        const hp = nodePositionsById[hid];
+        if (hp) {
+          rList.push({
+            key: `wm-hop-${hid}`,
+            pos: hp.pos,
+            color: hid === wmOp.middle_node_id && wmOp.mitigated ? "#34D399" : wmColor,
+            maxScale: hid === wmOp.middle_node_id && wmOp.mitigated ? 3.2 : 2.5,
+            speed: wmOp.mitigated ? 1.3 : 3.0,
+          });
+        }
+      }
+      for (let i = 0; i < hopIds.length - 1; i++) {
+        const a = nodePositionsById[hopIds[i]];
+        const b = nodePositionsById[hopIds[i + 1]];
+        if (a && b) {
+          const pts = sampleGreatCircleArcPoints(
+            a.lat,
+            a.lon,
+            b.lat,
+            b.lon,
+            GLOBE_RADIUS * 1.07,
+            20
+          );
+          pushLineArc(pts, wmColor);
+          pArcs.push({ points: pts, colorHex: wmColor, particlesPerArc: 4, speed: 0.65 });
+        }
+      }
+    }
+
+    // 4. Onion Guard Discovery Intersection Hunt vs Layer-2/Layer-3 Vanguards
+    const ogOp = ops.onion_guard_discovery;
+    if (ogOp && ogOp.status !== "idle") {
+      const onionPos = ogOp.onion_node_id ? nodePositionsById[ogOp.onion_node_id] : null;
+      const guardPos = ogOp.guard_node_id ? nodePositionsById[ogOp.guard_node_id] : null;
+      const color = ogOp.mitigated ? "#A855F7" : "#F43F5E";
+      if (onionPos) {
+        rList.push({
+          key: "og-onion",
+          pos: onionPos.pos,
+          color,
+          maxScale: 2.9,
+          speed: 2.2,
+        });
+      }
+      if (guardPos) {
+        rList.push({
+          key: "og-guard",
+          pos: guardPos.pos,
+          color: ogOp.mitigated ? "#10B981" : "#EF4444",
+          maxScale: 2.9,
+          speed: 2.4,
+        });
+      }
+      if (onionPos && guardPos) {
+        const pts = sampleGreatCircleArcPoints(
+          onionPos.lat,
+          onionPos.lon,
+          guardPos.lat,
+          guardPos.lon,
+          GLOBE_RADIUS * 1.09,
+          20
+        );
+        pushLineArc(pts, color);
+        pArcs.push({ points: pts, colorHex: color, particlesPerArc: 3, speed: 0.55 });
+      }
+      for (const vid of [...ogOp.vanguard_layer2_node_ids, ...ogOp.vanguard_layer3_node_ids]) {
+        const vp = nodePositionsById[vid];
+        if (vp) {
+          rList.push({
+            key: `vanguard-${vid}`,
+            pos: vp.pos,
+            color: "#10B981",
+            maxScale: 2.6,
+            speed: 1.4,
+          });
+        }
+      }
+    }
+
+    // 5. Rogue Agency Exit SSL-Stripping/DNS Tampering vs End-to-End .onion Isolation
+    const exitOp = ops.rogue_exit_tamper;
+    if (exitOp && exitOp.status !== "idle") {
+      const exitPos = exitOp.exit_node_id ? nodePositionsById[exitOp.exit_node_id] : null;
+      const onionPos = exitOp.onion_node_id ? nodePositionsById[exitOp.onion_node_id] : null;
+      if (exitPos && !exitOp.mitigated) {
+        rList.push({
+          key: "rogue-exit-alert",
+          pos: exitPos.pos,
+          color: "#F97316",
+          maxScale: 3.3,
+          speed: 2.7,
+        });
+      }
+      if (onionPos && exitOp.mitigated) {
+        rList.push({
+          key: "e2e-onion-shield",
+          pos: onionPos.pos,
+          color: "#10B981",
+          maxScale: 3.1,
+          speed: 1.5,
+        });
+      }
+    }
+
+    let geom: THREE.BufferGeometry | null = null;
+    if (segCoords.length > 0) {
+      geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(segCoords, 3));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(segColors, 3));
+    }
+
+    return { rings: rList, arcs: pArcs, lineGeom: geom };
+  }, [agencyTradecraft, cables, satellites, nodePositionsById]);
+
+  useEffect(() => () => lineGeom?.dispose(), [lineGeom]);
+
+  if (!agencyTradecraft || (rings.length === 0 && arcs.length === 0)) return null;
+
+  return (
+    <group name="agency-tradecraft-vfx-layer">
+      {lineGeom && (
+        <lineSegments geometry={lineGeom}>
+          <lineBasicMaterial vertexColors transparent opacity={0.85} />
+        </lineSegments>
+      )}
+      {rings.map((r) => (
+        <PulsingImpactRing
+          key={r.key}
+          position={r.pos}
+          color={r.color}
+          maxScale={r.maxScale}
+          speed={r.speed}
+        />
+      ))}
+      <ColoredParticleStream arcs={arcs} lightweight={lightweight} />
     </group>
   );
 }

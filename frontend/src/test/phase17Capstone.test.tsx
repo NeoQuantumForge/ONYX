@@ -253,6 +253,8 @@ const GEO_STATE: GeoStateResponse = {
   onion_pow: DEFAULT_ONION_POW as unknown as Record<string, unknown>,
   circuit_padding: ACTIVE_CIRCUIT_PADDING as unknown as Record<string, unknown>,
   circuit_xrays: [SAMPLE_XRAY as unknown as Record<string, unknown>],
+  live_world: {},
+  agency_tradecraft: {},
   as_of_seq: 55,
 };
 

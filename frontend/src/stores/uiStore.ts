@@ -57,6 +57,8 @@ export interface UiStoreState {
   miniGlobeDock: MiniGlobeDock;
   miniGlobePosition: { x: number; y: number } | null;
   miniGlobeSize: MiniGlobeSize;
+  // Phase 18: Zen Presentation Mode (hides sidebar & debug clutter during live Viva demo)
+  zenPresentationMode: boolean;
 
   setActiveSection: (section: SectionId) => void;
   setWsStatus: (status: WsConnectionState, reconnectAttempt?: number) => void;
@@ -74,6 +76,8 @@ export interface UiStoreState {
   setMiniGlobeDock: (dock: MiniGlobeDock) => void;
   setMiniGlobePosition: (pos: { x: number; y: number } | null) => void;
   setMiniGlobeSize: (size: MiniGlobeSize) => void;
+  setZenPresentationMode: (enabled: boolean) => void;
+  toggleZenPresentationMode: () => void;
   reset: () => void;
 }
 
@@ -94,6 +98,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   miniGlobeDock: "bottom-right",
   miniGlobePosition: null,
   miniGlobeSize: "compact",
+  zenPresentationMode: false,
 
   setActiveSection: (section) => {
     writeSectionHash(section);
@@ -191,6 +196,21 @@ export const useUiStore = create<UiStoreState>((set) => ({
     }),
 
   setMiniGlobeSize: (size) => set({ miniGlobeSize: size }),
+  setZenPresentationMode: (zenPresentationMode) =>
+    set((state) => ({
+      zenPresentationMode,
+      inspectorOpen: zenPresentationMode ? false : state.inspectorOpen,
+      bottomDrawerOpen: zenPresentationMode ? false : state.bottomDrawerOpen,
+    })),
+  toggleZenPresentationMode: () =>
+    set((state) => {
+      const next = !state.zenPresentationMode;
+      return {
+        zenPresentationMode: next,
+        inspectorOpen: next ? false : state.inspectorOpen,
+        bottomDrawerOpen: next ? false : state.bottomDrawerOpen,
+      };
+    }),
 
   reset: () =>
     set({
@@ -210,5 +230,6 @@ export const useUiStore = create<UiStoreState>((set) => ({
       miniGlobeDock: "bottom-right",
       miniGlobePosition: null,
       miniGlobeSize: "compact",
+      zenPresentationMode: false,
     }),
 }));

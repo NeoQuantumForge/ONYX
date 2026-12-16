@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import type { ActiveGlobeCommandModel, GlobeCommandId } from "../../types/api";
+import { AgencyTradecraftControls } from "./AgencyTradecraftControls";
 import { BgpRaptorControls } from "./BgpRaptorControls";
 import { CircuitPaddingControls } from "./CircuitPaddingControls";
 import { OnionPowControls } from "./OnionPowControls";
@@ -274,6 +275,11 @@ export function LiveCommandDock({
       {/* Phase 16: Tor v3 Onion Service Intro-Point Flood & Equi-X PoW DoS Defense Dock Row */}
       <div className="mt-2 border-t border-slate-800/80 pt-2">
         <OnionPowControls variant="dock" targetOnionNodeId={selectedNodeId} />
+      </div>
+
+      {/* Phase 18: Intelligence Agency & Physical/Orbital Infrastructure Attack-Defence Simulator */}
+      <div className="mt-2 border-t border-slate-800/80 pt-2">
+        <AgencyTradecraftControls variant="dock" />
       </div>
 
       {/* Phase 17: Adaptive Circuit Padding State Machine & One-Click Research Bundle Export */}

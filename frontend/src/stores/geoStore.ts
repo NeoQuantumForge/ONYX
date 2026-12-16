@@ -2,6 +2,10 @@ import { create } from "zustand";
 import { onyxApi } from "../services/api";
 import type {
   ActiveGlobeCommandModel,
+  AgencyOperationAction,
+  AgencyOperationId,
+  AgencyProfileId,
+  AgencyTradecraftStateModel,
   BgpHijackStateModel,
   BgpTargetRole,
   BypassMethod,
@@ -19,11 +23,13 @@ import type {
   GlobeCommandId,
   GlobeThemeId,
   JurisdictionRiskModel,
+  LiveWorldStateModel,
   OnionPowStateModel,
   OrbitalShell,
   PaddingMachineProfile,
   ResearchBundleExportModel,
   RpkiCounterRaptorStateModel,
+  SatelliteAttackMode,
   SatelliteModel,
   SatelliteShellSummary,
   SubmarineCableModel,
@@ -67,6 +73,8 @@ export interface GeoStoreState {
   onionPow: OnionPowStateModel;
   circuitPadding: CircuitPaddingStateModel;
   circuitXrays: CircuitOnionXRayModel[];
+  liveWorld: LiveWorldStateModel;
+  agencyTradecraft: AgencyTradecraftStateModel;
   lastResearchBundle: ResearchBundleExportModel | null;
   exportingBundle: boolean;
   selectedRogueCountry: string;
@@ -172,6 +180,20 @@ export interface GeoStoreState {
     topologyId?: string | null,
     triggerDownload?: boolean
   ) => Promise<ResearchBundleExportModel | null>;
+  toggleLiveWorld: (enabled: boolean, forceRefresh?: boolean) => Promise<void>;
+  setAgencyProfile: (
+    profileId: AgencyProfileId,
+    customCountries?: string[] | null,
+    topologyId?: string | null
+  ) => Promise<void>;
+  triggerAgencyOperation: (opts: {
+    operationId: AgencyOperationId;
+    action: AgencyOperationAction;
+    cableId?: string | null;
+    satelliteId?: string | null;
+    spoofMode?: SatelliteAttackMode | null;
+    topologyId?: string | null;
+  }) => Promise<void>;
   resetAll: () => Promise<void>;
   applyGeoEvent: (event: EventEnvelope) => void;
 }
@@ -295,6 +317,209 @@ export const DEFAULT_CIRCUIT_PADDING: CircuitPaddingStateModel = {
   updated_at: "",
 };
 
+export const DEFAULT_LIVE_WORLD: LiveWorldStateModel = {
+  enabled: false,
+  source: "demo",
+  fetched_at: null,
+  cache_path: null,
+  total_relays: 0,
+  total_bridges: 0,
+  sampled_details_count: 0,
+  country_weights: {},
+  asn_shares: [],
+  last_error: null,
+  mode: "simulated",
+  updated_at: "",
+};
+
+export const DEFAULT_AGENCY_TRADECRAFT: AgencyTradecraftStateModel = {
+  active_profile: "five_eyes",
+  profile_name: "Five Eyes (FVEY SIGINT Alliance)",
+  profile_short_label: "Five Eyes",
+  profile_description:
+    "Upstream subsea cable collection, XKeyscore metadata fusion & Tier-1 IXP tapping across US/GB/CA/AU/NZ.",
+  profile_color: "#f43f5e",
+  agencies: ["NSA", "GCHQ", "CSE", "ASD", "GCSB"],
+  active_country_codes: ["US", "GB", "CA", "AU", "NZ"],
+  custom_countries: ["US", "DE", "SG", "AU"],
+  profiles: [],
+  operations: {
+    subsea_tap: {
+      operation_id: "subsea_tap",
+      title: "Subsea Cable Passive Tapping (Upstream)",
+      attack_label: "Place Fiber Splitter Tap",
+      defense_label: "Disjoint / LEO Satellite Route",
+      status: "idle",
+      attack_active: false,
+      mitigated: false,
+      target_cable_id: null,
+      target_cable_name: null,
+      target_satellite_id: null,
+      target_satellite_name: null,
+      spoof_mode: null,
+      target_node_ids: [],
+      guard_node_id: null,
+      middle_node_id: null,
+      exit_node_id: null,
+      onion_node_id: null,
+      vanguard_layer2_node_ids: [],
+      vanguard_layer3_node_ids: [],
+      focus: { lat: 40, lon: -25 },
+      correlation_confidence_pct: 0,
+      packet_loss_pct: 0,
+      added_rtt_ms: 0,
+      watermark_snr_db: -12,
+      guard_discovery_prob_pct: 0,
+      cleartext_leak_alerts: 0,
+      enforced_namespaces: [],
+      summary: "Idle",
+      mitigation_summary: "",
+      mode: "simulated",
+      updated_at: "",
+    },
+    satellite_jam_spoof: {
+      operation_id: "satellite_jam_spoof",
+      title: "Satellite Jamming, Spoofing & Orbital Hijack",
+      attack_label: "Jam / Spoof Orbital Link",
+      defense_label: "Multi-Constellation / Subsea Failover",
+      status: "idle",
+      attack_active: false,
+      mitigated: false,
+      target_cable_id: null,
+      target_cable_name: null,
+      target_satellite_id: null,
+      target_satellite_name: null,
+      spoof_mode: null,
+      target_node_ids: [],
+      guard_node_id: null,
+      middle_node_id: null,
+      exit_node_id: null,
+      onion_node_id: null,
+      vanguard_layer2_node_ids: [],
+      vanguard_layer3_node_ids: [],
+      focus: { lat: 42, lon: -40 },
+      correlation_confidence_pct: 0,
+      packet_loss_pct: 0,
+      added_rtt_ms: 0,
+      watermark_snr_db: -12,
+      guard_discovery_prob_pct: 0,
+      cleartext_leak_alerts: 0,
+      enforced_namespaces: [],
+      summary: "Idle",
+      mitigation_summary: "",
+      mode: "simulated",
+      updated_at: "",
+    },
+    flow_watermark: {
+      operation_id: "flow_watermark",
+      title: "Active Flow Watermarking (Cadence Injection)",
+      attack_label: "Inject Ingress Watermark",
+      defense_label: "S26 Kernel Shaping + CIRCPAD",
+      status: "idle",
+      attack_active: false,
+      mitigated: false,
+      target_cable_id: null,
+      target_cable_name: null,
+      target_satellite_id: null,
+      target_satellite_name: null,
+      spoof_mode: null,
+      target_node_ids: [],
+      guard_node_id: null,
+      middle_node_id: null,
+      exit_node_id: null,
+      onion_node_id: null,
+      vanguard_layer2_node_ids: [],
+      vanguard_layer3_node_ids: [],
+      focus: { lat: 50, lon: 8 },
+      correlation_confidence_pct: 0,
+      packet_loss_pct: 0,
+      added_rtt_ms: 0,
+      watermark_snr_db: -12,
+      guard_discovery_prob_pct: 0,
+      cleartext_leak_alerts: 0,
+      enforced_namespaces: [],
+      summary: "Idle",
+      mitigation_summary: "",
+      mode: "simulated",
+      updated_at: "",
+    },
+    onion_guard_discovery: {
+      operation_id: "onion_guard_discovery",
+      title: "Onion Intro-Point Intersection & Guard Discovery",
+      attack_label: "Launch Guard Intersection Hunt",
+      defense_label: "Pin Layer-2/Layer-3 Vanguards",
+      status: "idle",
+      attack_active: false,
+      mitigated: false,
+      target_cable_id: null,
+      target_cable_name: null,
+      target_satellite_id: null,
+      target_satellite_name: null,
+      spoof_mode: null,
+      target_node_ids: [],
+      guard_node_id: null,
+      middle_node_id: null,
+      exit_node_id: null,
+      onion_node_id: null,
+      vanguard_layer2_node_ids: [],
+      vanguard_layer3_node_ids: [],
+      focus: { lat: 47, lon: 8 },
+      correlation_confidence_pct: 0,
+      packet_loss_pct: 0,
+      added_rtt_ms: 0,
+      watermark_snr_db: -12,
+      guard_discovery_prob_pct: 0,
+      cleartext_leak_alerts: 0,
+      enforced_namespaces: [],
+      summary: "Idle",
+      mitigation_summary: "",
+      mode: "simulated",
+      updated_at: "",
+    },
+    rogue_exit_tamper: {
+      operation_id: "rogue_exit_tamper",
+      title: "Rogue Agency Exit SSL-Stripping & DNS Tampering",
+      attack_label: "Activate Rogue Exit Tampering",
+      defense_label: "End-to-End .onion Isolation",
+      status: "idle",
+      attack_active: false,
+      mitigated: false,
+      target_cable_id: null,
+      target_cable_name: null,
+      target_satellite_id: null,
+      target_satellite_name: null,
+      spoof_mode: null,
+      target_node_ids: [],
+      guard_node_id: null,
+      middle_node_id: null,
+      exit_node_id: null,
+      onion_node_id: null,
+      vanguard_layer2_node_ids: [],
+      vanguard_layer3_node_ids: [],
+      focus: { lat: 39, lon: -77 },
+      correlation_confidence_pct: 0,
+      packet_loss_pct: 0,
+      added_rtt_ms: 0,
+      watermark_snr_db: -12,
+      guard_discovery_prob_pct: 0,
+      cleartext_leak_alerts: 0,
+      enforced_namespaces: [],
+      summary: "Idle",
+      mitigation_summary: "",
+      mode: "simulated",
+      updated_at: "",
+    },
+  },
+  tapped_cable_ids: [],
+  jammed_satellite_ids: [],
+  watched_node_ids: [],
+  dual_end_exposed_circuits: 0,
+  active_attack_count: 0,
+  mitigated_count: 0,
+  overall_correlation_risk_pct: 8,
+  updated_at: "",
+};
+
 let cameraFocusNonce = 0;
 
 export const useGeoStore = create<GeoStoreState>((set, get) => ({
@@ -327,6 +552,8 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   onionPow: DEFAULT_ONION_POW,
   circuitPadding: DEFAULT_CIRCUIT_PADDING,
   circuitXrays: [],
+  liveWorld: DEFAULT_LIVE_WORLD,
+  agencyTradecraft: DEFAULT_AGENCY_TRADECRAFT,
   lastResearchBundle: null,
   exportingBundle: false,
   selectedRogueCountry: "RU",
@@ -382,6 +609,19 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
         ...((res.circuit_padding as unknown as Partial<CircuitPaddingStateModel> | undefined) ?? {}),
       },
       circuitXrays: (res.circuit_xrays ?? []) as unknown as CircuitOnionXRayModel[],
+      liveWorld: {
+        ...DEFAULT_LIVE_WORLD,
+        ...((res.live_world as unknown as Partial<LiveWorldStateModel> | undefined) ?? {}),
+      },
+      agencyTradecraft: {
+        ...DEFAULT_AGENCY_TRADECRAFT,
+        ...((res.agency_tradecraft as unknown as Partial<AgencyTradecraftStateModel> | undefined) ?? {}),
+        operations: {
+          ...DEFAULT_AGENCY_TRADECRAFT.operations,
+          ...(((res.agency_tradecraft as unknown as Partial<AgencyTradecraftStateModel> | undefined)
+            ?.operations ?? {}) as Partial<AgencyTradecraftStateModel["operations"]>),
+        },
+      },
       lastSeq: Math.max(get().lastSeq, res.as_of_seq ?? 0),
     });
   },
@@ -814,6 +1054,73 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       return null;
     } finally {
       set({ exportingBundle: false });
+    }
+  },
+
+  toggleLiveWorld: async (enabled, forceRefresh = false) => {
+    set({ mutating: true, error: null });
+    try {
+      const res = await onyxApi.toggleLiveWorld({
+        enabled,
+        force_refresh: forceRefresh,
+      });
+      const lw = (res as Record<string, unknown>).live_world as LiveWorldStateModel | undefined;
+      if (lw) {
+        set({ liveWorld: { ...DEFAULT_LIVE_WORLD, ...lw } });
+      }
+      await get().loadGeoState(get().topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to switch Live World (Tor Onionoo) mode",
+      });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  setAgencyProfile: async (profileId, customCountries, topologyId) => {
+    set({ mutating: true, error: null });
+    try {
+      await onyxApi.setAgencyProfile({
+        profile_id: profileId,
+        custom_countries: customCountries ?? null,
+        topology_id: topologyId ?? get().topologyId,
+      });
+      await get().loadGeoState(topologyId ?? get().topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to update intelligence agency profile",
+      });
+    } finally {
+      set({ mutating: false });
+    }
+  },
+
+  triggerAgencyOperation: async (opts) => {
+    set({ mutating: true, error: null });
+    try {
+      const state = get();
+      const res = await onyxApi.triggerAgencyOperation({
+        operation_id: opts.operationId,
+        action: opts.action,
+        cable_id: opts.cableId ?? null,
+        satellite_id: opts.satelliteId ?? null,
+        spoof_mode: opts.spoofMode ?? null,
+        topology_id: opts.topologyId ?? state.topologyId,
+      });
+      const focus = (res as Record<string, unknown>).focus as
+        | { lat?: number; lon?: number }
+        | undefined;
+      if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
+        get().focusCamera(focus.lat, focus.lon, opts.operationId);
+      }
+      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+    } catch (err) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to execute agency operation",
+      });
+    } finally {
+      set({ mutating: false });
     }
   },
 

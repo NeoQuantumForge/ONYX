@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Globe2, Link2, Plus, RefreshCw, Zap } from "lucide-react";
 import {
   LiveCommandDock,
+  LiveWorldToggle,
   MultiCountryBuilderPanel,
   NodeGeoControls,
 } from "../features/geo-lab";
@@ -235,11 +236,9 @@ export function NetworkArchitectPage() {
         }}
       />
 
-      {/* Phase 14 Geo-Physics & Multi-Country Builder Bar */}
+      {/* Phase 14/18 Geo-Physics, Live World Switch & Multi-Country Builder Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-onyx-border bg-onyx-panel/80 px-3 py-1.5 font-mono text-[11px]">
-        <span className="text-slate-400">
-          Phase 14 Geo-Infrastructure: multi-country pinning, fiber distance physics & live command dock
-        </span>
+        <LiveWorldToggle />
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"

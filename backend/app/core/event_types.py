@@ -313,6 +313,10 @@ EVENT_PAYLOAD_REGISTRY: dict[str, tuple[EventCategory, type[BaseModel]]] = {
     # Phase 17: Adaptive Circuit Padding State Machine & Reproducible Research Bundle Export
     "geo.circuit_padding_updated": (EventCategory.DEFENCE, GenericDomainPayload),
     "geo.research_bundle_exported": (EventCategory.EXPERIMENT, GenericDomainPayload),
+    # Phase 18: Explicit Live World (Tor Onionoo) & Intelligence Agency Tradecraft Simulator
+    "geo.live_world_updated": (EventCategory.SYSTEM, GenericDomainPayload),
+    "geo.agency_profile_updated": (EventCategory.ATTACK, GenericDomainPayload),
+    "geo.agency_operation_updated": (EventCategory.ATTACK, GenericDomainPayload),
 }
 
 

@@ -1136,6 +1136,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geo/agency/operation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Agency Operation */
+        post: operations["trigger_agency_operation_api_v1_geo_agency_operation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/agency/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Agency Profile */
+        post: operations["set_agency_profile_api_v1_geo_agency_profile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geo/bgp/clear": {
         parameters: {
             query?: never;
@@ -1368,6 +1402,40 @@ export interface paths {
         get: operations["list_geo_countries_api_v1_geo_countries_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/live-world": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Live World State */
+        get: operations["get_live_world_state_api_v1_geo_live_world_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geo/live-world/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Live World Mode */
+        post: operations["toggle_live_world_mode_api_v1_geo_live_world_toggle_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5543,6 +5611,39 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** GeoAgencyOperationRequest */
+        GeoAgencyOperationRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "attack" | "mitigate" | "clear";
+            /** Cable Id */
+            cable_id?: string | null;
+            /**
+             * Operation Id
+             * @enum {string}
+             */
+            operation_id: "subsea_tap" | "satellite_jam_spoof" | "flow_watermark" | "onion_guard_discovery" | "rogue_exit_tamper";
+            /** Satellite Id */
+            satellite_id?: string | null;
+            /** Spoof Mode */
+            spoof_mode?: ("jamming" | "spoofing" | "orbital_hijack") | null;
+            /** Topology Id */
+            topology_id?: string | null;
+        };
+        /** GeoAgencyProfileRequest */
+        GeoAgencyProfileRequest: {
+            /** Custom Countries */
+            custom_countries?: string[] | null;
+            /**
+             * Profile Id
+             * @enum {string}
+             */
+            profile_id: "five_eyes" | "nine_eyes" | "fourteen_eyes" | "sovereign_dpi" | "custom";
+            /** Topology Id */
+            topology_id?: string | null;
+        };
         /** GeoAsymmetricRaptorRequest */
         GeoAsymmetricRaptorRequest: {
             /** Enabled */
@@ -5737,6 +5838,16 @@ export interface components {
             /** Region */
             region: string;
         };
+        /** GeoLiveWorldToggleRequest */
+        GeoLiveWorldToggleRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
         /** GeoNodeTransportRequest */
         GeoNodeTransportRequest: {
             /** Topology Id */
@@ -5829,6 +5940,10 @@ export interface components {
             active_commands: {
                 [key: string]: unknown;
             }[];
+            /** Agency Tradecraft */
+            agency_tradecraft: {
+                [key: string]: unknown;
+            };
             /** As Of Seq */
             as_of_seq: number;
             /** Bgp Hijack */
@@ -5867,6 +5982,10 @@ export interface components {
             }[];
             /** Link Physics */
             link_physics: {
+                [key: string]: unknown;
+            };
+            /** Live World */
+            live_world: {
                 [key: string]: unknown;
             };
             /** Namespaced Active */
@@ -11004,6 +11123,72 @@ export interface operations {
             };
         };
     };
+    trigger_agency_operation_api_v1_geo_agency_operation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoAgencyOperationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_agency_profile_api_v1_geo_agency_profile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoAgencyProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     clear_bgp_hijack_api_v1_geo_bgp_clear_post: {
         parameters: {
             query?: never;
@@ -11429,6 +11614,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GeoCountriesListResponse"];
+                };
+            };
+        };
+    };
+    get_live_world_state_api_v1_geo_live_world_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    toggle_live_world_mode_api_v1_geo_live_world_toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoLiveWorldToggleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeoActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

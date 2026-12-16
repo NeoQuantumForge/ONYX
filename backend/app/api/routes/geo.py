@@ -9,6 +9,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.permissions import require_operator
+from app.geo.agency_tradecraft import (
+    AgencyOperationAction,
+    AgencyOperationId,
+    AgencyProfileId,
+    SatelliteAttackMode,
+)
 from app.geo.bgp import BgpTargetRole
 from app.geo.cables import CableStatus, export_submarine_cables_geojson
 from app.geo.circuit_padding import PaddingMachineProfile
@@ -33,12 +39,12 @@ class GeoBuildTopologyRequest(_StrictReq):
     name: str = Field(min_length=1, max_length=128)
     description: str = Field(default="", max_length=1000)
     tor_backend: Literal["loopback", "namespaced"] = "namespaced"
-    clients: int = Field(default=1, ge=1, le=12)
-    bridges: int = Field(default=1, ge=0, le=8)
-    guards: int = Field(default=2, ge=1, le=12)
-    middles: int = Field(default=2, ge=1, le=12)
-    exits: int = Field(default=2, ge=1, le=12)
-    onion_services: int = Field(default=1, ge=0, le=6)
+    clients: int = Field(default=1, ge=1, le=24)
+    bridges: int = Field(default=1, ge=0, le=16)
+    guards: int = Field(default=2, ge=1, le=24)
+    middles: int = Field(default=2, ge=1, le=24)
+    exits: int = Field(default=2, ge=1, le=24)
+    onion_services: int = Field(default=1, ge=0, le=12)
     authorities: int = Field(default=2, ge=1, le=5)
     country_codes: list[str] | None = Field(default=None, max_length=48)
     role_countries: dict[str, list[str]] | None = None
@@ -147,6 +153,26 @@ class GeoResearchBundleExportRequest(_StrictReq):
     topology_id: str | None = None
 
 
+class GeoLiveWorldToggleRequest(_StrictReq):
+    enabled: bool
+    force_refresh: bool = False
+
+
+class GeoAgencyProfileRequest(_StrictReq):
+    profile_id: AgencyProfileId
+    custom_countries: list[str] | None = Field(default=None, max_length=48)
+    topology_id: str | None = None
+
+
+class GeoAgencyOperationRequest(_StrictReq):
+    operation_id: AgencyOperationId
+    action: AgencyOperationAction
+    cable_id: str | None = None
+    satellite_id: str | None = None
+    spoof_mode: SatelliteAttackMode | None = None
+    topology_id: str | None = None
+
+
 class GeoCountryItem(BaseModel):
     code: str
     iso3: str
@@ -185,6 +211,8 @@ class GeoStateResponse(BaseModel):
     onion_pow: dict[str, Any]
     circuit_padding: dict[str, Any]
     circuit_xrays: list[dict[str, Any]]
+    live_world: dict[str, Any]
+    agency_tradecraft: dict[str, Any]
     as_of_seq: int
 
 
@@ -592,6 +620,58 @@ async def download_research_bundle(
         media_type="application/zip",
         filename=filename,
     )
+
+
+@router.get("/live-world")
+async def get_live_world_state(request: Request) -> dict[str, Any]:
+    return _geo_service(request).get_live_world()
+
+
+@router.post("/live-world/toggle", response_model=GeoActionResponse)
+async def toggle_live_world_mode(
+    body: GeoLiveWorldToggleRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_live_world(
+        enabled=body.enabled,
+        force_refresh=body.force_refresh,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/agency/profile", response_model=GeoActionResponse)
+async def set_agency_profile(
+    body: GeoAgencyProfileRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).set_agency_profile(
+        profile_id=body.profile_id,
+        custom_countries=body.custom_countries,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
+
+
+@router.post("/agency/operation", response_model=GeoActionResponse)
+async def trigger_agency_operation(
+    body: GeoAgencyOperationRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> GeoActionResponse:
+    res = await _geo_service(request).trigger_agency_operation(
+        operation_id=body.operation_id,
+        action=body.action,
+        cable_id=body.cable_id,
+        satellite_id=body.satellite_id,
+        spoof_mode=body.spoof_mode,
+        topology_id=body.topology_id,
+        actor=actor,
+    )
+    return GeoActionResponse(**res)
 
 
 @router.post("/reset", response_model=GeoStateResponse)

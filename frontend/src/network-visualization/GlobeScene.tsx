@@ -12,6 +12,7 @@ import {
 } from "../stores/runtimeStore";
 import type {
   ActiveGlobeCommandModel,
+  AgencyTradecraftStateModel,
   BgpHijackStateModel,
   CircuitOnionXRayModel,
   CircuitPaddingStateModel,
@@ -20,6 +21,7 @@ import type {
   GeoLinkPhysicsModel,
   GlobeThemeId,
   LinkModel,
+  LiveWorldStateModel,
   NodeModel,
   OnionPowStateModel,
   RpkiCounterRaptorStateModel,
@@ -27,11 +29,13 @@ import type {
   SubmarineCableModel,
 } from "../types/api";
 import {
+  AgencyTradecraftVfxLayer,
   AttackDefenceVfxLayer,
   BgpRaptorRpkiLayer,
   CircuitPaddingVfxLayer,
   ColoredParticleStream,
   ConfluxDualLegLayer,
+  LiveWorldOverlayLayer,
   OnionPowVfxLayer,
   OrbitalSatellitesLayer,
   SubmarineCablesLayer,
@@ -96,6 +100,8 @@ export interface GlobeSceneProps {
   onionPow?: OnionPowStateModel;
   circuitPadding?: CircuitPaddingStateModel;
   circuitXrays?: CircuitOnionXRayModel[];
+  liveWorld?: LiveWorldStateModel;
+  agencyTradecraft?: AgencyTradecraftStateModel;
   cameraCommand: { type: "reset" | "focus"; target?: [number, number, number]; nonce: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onRepositionNode: (nodeId: string, lat: number, lon: number) => void;
@@ -409,6 +415,8 @@ export function GlobeScene({
   onionPow,
   circuitPadding,
   circuitXrays = [],
+  liveWorld,
+  agencyTradecraft,
   cameraCommand,
   onSelectNode,
   onRepositionNode,
@@ -1097,6 +1105,16 @@ export function GlobeScene({
           lightweight={lightweightMode}
         />
       )}
+
+      {/* Phase 18: Live World (Tor Onionoo) Country Weight Beacons & Agency Tradecraft VFX */}
+      <LiveWorldOverlayLayer liveWorld={liveWorld} lightweight={lightweightMode} />
+      <AgencyTradecraftVfxLayer
+        agencyTradecraft={agencyTradecraft}
+        cables={cables}
+        satellites={satellites}
+        nodePositionsById={nodePositionsById}
+        lightweight={lightweightMode}
+      />
 
       {/* Real-Time Data Flow Packet Particles (Link throughput + Live Tor Circuits) */}
       <ColoredParticleStream

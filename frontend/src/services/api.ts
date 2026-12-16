@@ -67,6 +67,9 @@ import type {
   GeoOnionPowDefenseRequest,
   GeoCircuitPaddingRequest,
   GeoResearchBundleExportRequest,
+  GeoLiveWorldToggleRequest,
+  GeoAgencyProfileRequest,
+  GeoAgencyOperationRequest,
   GeoPinNodeCountryRequest,
   GeoRpkiToggleRequest,
   GeoSatelliteToggleRequest,
@@ -1121,6 +1124,23 @@ export const onyxApi = {
     requestJson<GeoActionResponse>("/geo/research-bundle/export", {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
+    }),
+  // Phase 18: Explicit Live World (Tor Onionoo) & Intelligence Agency Tradecraft Simulator
+  getLiveWorld: () => requestJson<Record<string, unknown>>("/geo/live-world"),
+  toggleLiveWorld: (payload: GeoLiveWorldToggleRequest) =>
+    requestJson<GeoActionResponse>("/geo/live-world/toggle", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  setAgencyProfile: (payload: GeoAgencyProfileRequest) =>
+    requestJson<GeoActionResponse>("/geo/agency/profile", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  triggerAgencyOperation: (payload: GeoAgencyOperationRequest) =>
+    requestJson<GeoActionResponse>("/geo/agency/operation", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   resetGeoInfrastructure: () =>
     requestJson<GeoStateResponse>("/geo/reset", {

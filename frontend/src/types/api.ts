@@ -283,6 +283,9 @@ export type GeoOnionFloodRequest = Schema["GeoOnionFloodRequest"];
 export type GeoOnionPowDefenseRequest = Schema["GeoOnionPowDefenseRequest"];
 export type GeoCircuitPaddingRequest = Schema["GeoCircuitPaddingRequest"];
 export type GeoResearchBundleExportRequest = Schema["GeoResearchBundleExportRequest"];
+export type GeoLiveWorldToggleRequest = Schema["GeoLiveWorldToggleRequest"];
+export type GeoAgencyProfileRequest = Schema["GeoAgencyProfileRequest"];
+export type GeoAgencyOperationRequest = Schema["GeoAgencyOperationRequest"];
 
 export type GlobeThemeId =
   | "obsidian-monochrome"
@@ -800,6 +803,130 @@ export interface ResearchBundleExportModel {
   stats_summary: Record<string, unknown>;
   provenance: "real" | "mixed" | "simulated";
   created_at: string;
+}
+
+export interface LiveWorldCountryWeight {
+  country_code: string;
+  country_name: string;
+  lat: number;
+  lon: number;
+  relay_count: number;
+  estimated_total_relays: number;
+  guard_count: number;
+  exit_count: number;
+  consensus_weight_pct: number;
+  top_asns: Array<{
+    as_number: string;
+    as_name: string;
+    relay_count: number;
+    share_pct: number;
+  }>;
+  top_as_share_pct: number;
+}
+
+export interface LiveWorldAsnShare {
+  as_number: string;
+  as_name: string;
+  primary_country: string;
+  relay_count: number;
+  consensus_weight_pct: number;
+}
+
+export interface LiveWorldStateModel {
+  enabled: boolean;
+  source: "demo" | "onionoo_live" | "onionoo_cached" | "onionoo_unavailable";
+  fetched_at: string | null;
+  cache_path: string | null;
+  total_relays: number;
+  total_bridges: number;
+  sampled_details_count: number;
+  country_weights: Record<string, LiveWorldCountryWeight>;
+  asn_shares: LiveWorldAsnShare[];
+  last_error: string | null;
+  mode: "real" | "simulated";
+  updated_at: string;
+}
+
+export type AgencyProfileId =
+  | "five_eyes"
+  | "nine_eyes"
+  | "fourteen_eyes"
+  | "sovereign_dpi"
+  | "custom";
+
+export type AgencyOperationId =
+  | "subsea_tap"
+  | "satellite_jam_spoof"
+  | "flow_watermark"
+  | "onion_guard_discovery"
+  | "rogue_exit_tamper";
+
+export type AgencyOperationAction = "attack" | "mitigate" | "clear";
+export type SatelliteAttackMode = "jamming" | "spoofing" | "orbital_hijack";
+
+export interface AgencyProfileModel {
+  id: AgencyProfileId;
+  name: string;
+  short_label: string;
+  description: string;
+  agencies: string[];
+  country_codes: string[];
+  color_hex: string;
+}
+
+export interface AgencyOperationModel {
+  operation_id: AgencyOperationId;
+  title: string;
+  attack_label: string;
+  defense_label: string;
+  status: "idle" | "attack_active" | "mitigated";
+  attack_active: boolean;
+  mitigated: boolean;
+  target_cable_id: string | null;
+  target_cable_name: string | null;
+  target_satellite_id: string | null;
+  target_satellite_name: string | null;
+  spoof_mode: SatelliteAttackMode | null;
+  target_node_ids: string[];
+  guard_node_id: string | null;
+  middle_node_id: string | null;
+  exit_node_id: string | null;
+  onion_node_id: string | null;
+  vanguard_layer2_node_ids: string[];
+  vanguard_layer3_node_ids: string[];
+  focus: { lat: number; lon: number };
+  correlation_confidence_pct: number;
+  packet_loss_pct: number;
+  added_rtt_ms: number;
+  watermark_snr_db: number;
+  guard_discovery_prob_pct: number;
+  cleartext_leak_alerts: number;
+  enforced_namespaces: string[];
+  summary: string;
+  mitigation_summary: string;
+  mode: "real" | "simulated";
+  updated_at: string;
+}
+
+export interface AgencyTradecraftStateModel {
+  active_profile: AgencyProfileId;
+  profile_name: string;
+  profile_short_label: string;
+  profile_description: string;
+  profile_color: string;
+  agencies: string[];
+  active_country_codes: string[];
+  custom_countries: string[];
+  profiles: AgencyProfileModel[];
+  operations: Record<AgencyOperationId, AgencyOperationModel>;
+  tapped_cable_ids: string[];
+  jammed_satellite_ids: string[];
+  watched_node_ids: string[];
+  dual_end_exposed_circuits: number;
+  active_attack_count: number;
+  mitigated_count: number;
+  overall_correlation_risk_pct: number;
+  updated_at: string;
 }
 
 export type SectionId =

@@ -22,6 +22,7 @@ import type {
 } from "../stores/runtimeStore";
 import type {
   ActiveGlobeCommandModel,
+  AgencyTradecraftStateModel,
   BgpHijackStateModel,
   CircuitOnionXRayModel,
   CircuitPaddingStateModel,
@@ -31,6 +32,7 @@ import type {
   GeoNodeMetaModel,
   GlobeThemeId,
   LinkModel,
+  LiveWorldStateModel,
   NodeModel,
   OnionPowStateModel,
   OrbitalShell,
@@ -126,6 +128,8 @@ export interface GlobeViewportProps {
   onionPow?: OnionPowStateModel;
   circuitPadding?: CircuitPaddingStateModel;
   circuitXrays?: CircuitOnionXRayModel[];
+  liveWorld?: LiveWorldStateModel;
+  agencyTradecraft?: AgencyTradecraftStateModel;
   compactHud?: boolean;
   minHeightClass?: string;
   externalCameraFocus?: { lat: number; lon: number; label?: string; nonce: number } | null;
@@ -176,6 +180,8 @@ export function GlobeViewport({
   onionPow,
   circuitPadding,
   circuitXrays = [],
+  liveWorld,
+  agencyTradecraft,
   compactHud = false,
   minHeightClass = "min-h-[500px]",
   externalCameraFocus = null,
@@ -350,6 +356,8 @@ export function GlobeViewport({
               onionPow={onionPow}
               circuitPadding={circuitPadding}
               circuitXrays={circuitXrays}
+              liveWorld={liveWorld}
+              agencyTradecraft={agencyTradecraft}
               cameraCommand={effectiveCameraCommand}
               onSelectNode={onSelectNode}
               onRepositionNode={onRepositionNode}
@@ -766,6 +774,22 @@ export function GlobeViewport({
           <>
             <span className="text-slate-600">·</span>
             <span className="text-rose-300">DPI: {activeCensoredCount}</span>
+          </>
+        )}
+        {liveWorld?.enabled && (
+          <>
+            <span className="text-slate-600">·</span>
+            <span data-testid="globe-hud-live-world" className="text-emerald-300">
+              Onionoo: {liveWorld.total_relays.toLocaleString()} relays
+            </span>
+          </>
+        )}
+        {agencyTradecraft && agencyTradecraft.active_attack_count > 0 && (
+          <>
+            <span className="text-slate-600">·</span>
+            <span data-testid="globe-hud-agency-alert" className="text-rose-300">
+              {agencyTradecraft.profile_short_label}: {agencyTradecraft.active_attack_count} active
+            </span>
           </>
         )}
         {perf && (

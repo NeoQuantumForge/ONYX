@@ -19,12 +19,21 @@ export function SettingsPage() {
   const environment = useSystemStore((s) => s.environment);
   const diagnostics = useSystemStore((s) => s.diagnostics);
   const switchProfile = useSystemStore((s) => s.switchProfile);
+  const saveOperatorToken = useSystemStore((s) => s.saveOperatorToken);
+  const setAutoUnlockEnabled = useSystemStore((s) => s.setAutoUnlockEnabled);
+  const clearSavedToken = useSystemStore((s) => s.clearSavedToken);
+  const savedTokenPresent = useSystemStore((s) => s.savedTokenPresent);
+  const savedTokenPreview = useSystemStore((s) => s.savedTokenPreview);
+  const autoUnlockEnabled = useSystemStore((s) => s.autoUnlockEnabled);
+  const autoUnlockNote = useSystemStore((s) => s.autoUnlockNote);
   const rotateBootstrapToken = useSystemStore((s) => s.rotateBootstrapToken);
   const logoutSession = useSystemStore((s) => s.logoutSession);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
+  const [tokenInput, setTokenInput] = useState("");
+  const [savingToken, setSavingToken] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
   const [updatingProfile, setUpdatingProfile] = useState(false);
   const [selfTestResult, setSelfTestResult] = useState<LabdSelfTestResponse | null>(null);
@@ -46,6 +55,32 @@ export function SettingsPage() {
     } finally {
       setSelfTestBusy(false);
     }
+  };
+
+  const handleSaveToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tokenInput.trim()) return;
+    setSavingToken(true);
+    setAuthStatusMsg(null);
+    try {
+      await saveOperatorToken(tokenInput.trim(), autoUnlockEnabled);
+      setTokenInput("");
+      setAuthStatusMsg(
+        autoUnlockEnabled
+          ? "Operator token saved in browser storage and session unlocked. Future reloads will auto-unlock automatically."
+          : "Operator session unlocked (token was not saved because auto-unlock is unchecked)."
+      );
+    } catch (err) {
+      setAuthStatusMsg(err instanceof Error ? err.message : "Token exchange failed");
+    } finally {
+      setSavingToken(false);
+    }
+  };
+
+  const handleClearSavedToken = () => {
+    clearSavedToken();
+    setTokenInput("");
+    setAuthStatusMsg("Saved operator token cleared from localStorage.");
   };
 
   const handleRotateToken = async () => {
@@ -83,55 +118,122 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <Panel
-        title="Operator Session Authentication"
-        subtitle="State-changing endpoints and Emergency Stop require an HttpOnly SameSite=Strict session cookie + CSRF token."
+        title="Operator Session & Token"
+        subtitle="Paste your local bootstrap/operator token once so ONYX auto-unlocks on every page load or refresh — zero terminal needed during live demos."
         source="api:/auth/status"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-onyx-bg p-3 text-xs">
-          <div>
-            <div className="flex items-center gap-2 font-mono text-slate-200">
-              <span>Status:</span>
-              <StatusBadge
-                variant={auth?.authenticated ? "ok" : "warning"}
-                label={auth?.authenticated ? `AUTHENTICATED (${auth.actor})` : "READ-ONLY OBSERVER"}
-              />
-            </div>
-            {auth?.token_file_hint && (
-              <div className="mt-1.5 font-mono text-[11px] text-slate-400">
-                Bootstrap token file: {auth.token_file_hint} (`python -m app.cli token`)
+        <div
+          data-testid="operator-token-settings-card"
+          className="space-y-3 rounded border border-slate-800 bg-onyx-bg p-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-slate-200">
+                <span>Status:</span>
+                <StatusBadge
+                  variant={auth?.authenticated ? "ok" : "warning"}
+                  label={auth?.authenticated ? `AUTHENTICATED (${auth.actor})` : "READ-ONLY OBSERVER"}
+                />
+                {savedTokenPresent ? (
+                  <span
+                    data-testid="settings-saved-token-badge"
+                    className="rounded border border-emerald-700/60 bg-emerald-950/50 px-2 py-0.5 text-[10px] text-emerald-300"
+                  >
+                    Saved Token: {savedTokenPreview ?? "••••••••"}
+                  </span>
+                ) : (
+                  <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400">
+                    No Saved Token
+                  </span>
+                )}
               </div>
+              {auth?.token_file_hint && (
+                <div className="mt-1.5 font-mono text-[11px] text-slate-400">
+                  Bootstrap token file: {auth.token_file_hint} (`python -m app.cli token`)
+                </div>
+              )}
+            </div>
+            {auth?.authenticated ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={rotatingToken}
+                  onClick={() => void handleRotateToken()}
+                  className="rounded border border-amber-700/70 bg-amber-950/60 px-3 py-1.5 font-mono text-xs text-amber-200 hover:bg-amber-900/70 disabled:opacity-50"
+                >
+                  {rotatingToken ? "Rotating…" : "Rotate Bootstrap Token"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void logoutSession()}
+                  className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 font-mono text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  End Session
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="rounded border border-cyan-700 bg-cyan-950 px-3 py-1.5 font-mono text-xs text-cyan-200 hover:bg-cyan-900"
+              >
+                Unlock Operator Session
+              </button>
             )}
           </div>
-          {auth?.authenticated ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={rotatingToken}
-                onClick={() => void handleRotateToken()}
-                className="rounded border border-amber-700/70 bg-amber-950/60 px-3 py-1.5 font-mono text-xs text-amber-200 hover:bg-amber-900/70 disabled:opacity-50"
-              >
-                {rotatingToken ? "Rotating…" : "Rotate Bootstrap Token"}
-              </button>
-              <button
-                type="button"
-                onClick={() => void logoutSession()}
-                className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 font-mono text-xs text-slate-200 hover:bg-slate-700"
-              >
-                End Session
-              </button>
+
+          {/* Persistent Operator Token Form */}
+          <form
+            onSubmit={(e) => void handleSaveToken(e)}
+            className="space-y-2 border-t border-slate-800/90 pt-3"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                data-testid="settings-token-input"
+                aria-label="Local bootstrap operator token"
+                type="password"
+                placeholder="Paste local bootstrap/operator token once to save & auto-unlock…"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                className="flex-1 rounded border border-onyx-border bg-onyx-panel px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  data-testid="settings-save-token-btn"
+                  disabled={savingToken || !tokenInput.trim()}
+                  className="rounded border border-cyan-600 bg-cyan-950 px-3 py-1.5 font-mono text-xs font-medium text-cyan-200 hover:bg-cyan-900 disabled:opacity-50"
+                >
+                  {savingToken ? "Unlocking…" : "Save & Unlock"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="settings-clear-token-btn"
+                  disabled={!savedTokenPresent}
+                  onClick={handleClearSavedToken}
+                  className="rounded border border-rose-800/70 bg-rose-950/50 px-3 py-1.5 font-mono text-xs text-rose-200 hover:bg-rose-900/60 disabled:opacity-40"
+                >
+                  Clear Token
+                </button>
+              </div>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="rounded border border-cyan-700 bg-cyan-950 px-3 py-1.5 font-mono text-xs text-cyan-200 hover:bg-cyan-900"
-            >
-              Unlock Operator Session
-            </button>
-          )}
+
+            <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] text-slate-300">
+              <input
+                data-testid="settings-auto-unlock-checkbox"
+                type="checkbox"
+                checked={autoUnlockEnabled}
+                onChange={(e) => setAutoUnlockEnabled(e.target.checked)}
+                className="rounded border-slate-600 bg-onyx-panel text-cyan-500"
+              />
+              <span>Remember &amp; Auto-Unlock on Load (stored locally in browser localStorage)</span>
+            </label>
+          </form>
         </div>
-        {authStatusMsg && (
-          <p className="mt-2 font-mono text-[11px] text-cyan-300">{authStatusMsg}</p>
+        {(authStatusMsg || autoUnlockNote) && (
+          <p data-testid="settings-auth-note" className="mt-2 font-mono text-[11px] text-cyan-300">
+            {authStatusMsg ?? autoUnlockNote}
+          </p>
         )}
       </Panel>
 

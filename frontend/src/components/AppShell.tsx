@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertOctagon,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Info,
   KeyRound,
   PanelRight,
+  Presentation,
   Radio,
   RefreshCw,
   ShieldAlert,
@@ -56,6 +57,8 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const toggleMiniGlobe = useUiStore((s) => s.toggleMiniGlobe);
   const globeSplitView = useUiStore((s) => s.globeSplitView);
   const toggleGlobeSplitView = useUiStore((s) => s.toggleGlobeSplitView);
+  const zenPresentationMode = useUiStore((s) => s.zenPresentationMode);
+  const toggleZenPresentationMode = useUiStore((s) => s.toggleZenPresentationMode);
 
   const bgpHijackActive = useGeoStore((s) => s.bgpHijack.active);
   const isGlobeMode = activeSection === "globe-mode";
@@ -69,15 +72,41 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const errorBanner = useSystemStore((s) => s.errorBanner);
   const setErrorBanner = useSystemStore((s) => s.setErrorBanner);
   const unlockWithToken = useSystemStore((s) => s.unlockWithToken);
+  const autoUnlockEnabled = useSystemStore((s) => s.autoUnlockEnabled);
+  const savedTokenPresent = useSystemStore((s) => s.savedTokenPresent);
+  const clearSavedToken = useSystemStore((s) => s.clearSavedToken);
   const triggerEmergencyStop = useSystemStore((s) => s.triggerEmergencyStop);
 
   const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
   const activeExperimentName = useExperimentStore((s) => s.activeExperimentName);
 
   const [tokenInput, setTokenInput] = useState("");
+  const [rememberToken, setRememberToken] = useState(autoUnlockEnabled);
   const [authError, setAuthError] = useState<string | null>(null);
   const [panicPending, setPanicPending] = useState(false);
   const [provenanceModalOpen, setProvenanceModalOpen] = useState(false);
+
+  // Global keyboard shortcut 'P' toggles Zen Presentation Mode (ignored while typing in form controls)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== "p" && e.key !== "P") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      toggleZenPresentationMode();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleZenPresentationMode]);
 
   const latestEvent = events[events.length - 1];
   const drawerEvents = events.slice(-25).reverse();
@@ -102,7 +131,7 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
     e.preventDefault();
     setAuthError(null);
     try {
-      await unlockWithToken(tokenInput);
+      await unlockWithToken(tokenInput, { remember: rememberToken });
       setTokenInput("");
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Token exchange failed");
@@ -236,6 +265,24 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
 
           <button
             type="button"
+            data-testid="topbar-zen-mode-toggle"
+            aria-pressed={zenPresentationMode}
+            title="Toggle Zen Presentation Mode (Shortcut: P) — hides sidebars & debug clutter"
+            onClick={toggleZenPresentationMode}
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs transition ${
+              zenPresentationMode
+                ? "border-amber-400 bg-amber-950/80 text-amber-200 ring-1 ring-amber-500/60"
+                : "border-onyx-border bg-onyx-bg text-slate-300 hover:bg-onyx-surface"
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">
+              {zenPresentationMode ? "Exit Zen (P)" : "Zen Mode (P)"}
+            </span>
+          </button>
+
+          <button
+            type="button"
             aria-label="About ONYX data provenance"
             onClick={() => setProvenanceModalOpen(true)}
             className="inline-flex items-center gap-1.5 rounded border border-onyx-border bg-onyx-bg px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:bg-onyx-surface"
@@ -354,42 +401,44 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
 
       {/* Main workspace split: 17-section navigation + active view + collapsible right inspector */}
       <div className="flex min-h-0 flex-1">
-        <aside
-          aria-label="Primary Navigation"
-          className="w-60 shrink-0 overflow-y-auto border-r border-onyx-border bg-onyx-panel/90 p-3"
-        >
-          {GROUPS.map((groupName) => (
-            <div key={groupName} className="mb-4">
-              <div className="px-2 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-                {groupName}
+        {!zenPresentationMode && (
+          <aside
+            aria-label="Primary Navigation"
+            className="w-60 shrink-0 overflow-y-auto border-r border-onyx-border bg-onyx-panel/90 p-3"
+          >
+            {GROUPS.map((groupName) => (
+              <div key={groupName} className="mb-4">
+                <div className="px-2 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  {groupName}
+                </div>
+                <div className="space-y-0.5">
+                  {NAV_SECTIONS.filter((item) => item.group === groupName).map((item) => {
+                    const selected = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveSection(item.id)}
+                        className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition ${
+                          selected
+                            ? "bg-cyan-950/70 font-medium text-cyan-200 ring-1 ring-cyan-700/60"
+                            : "text-slate-300 hover:bg-onyx-surface/70"
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {!item.implemented && (
+                          <span className="ml-1 font-mono text-[10px] text-slate-500">
+                            P{item.phase}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="space-y-0.5">
-                {NAV_SECTIONS.filter((item) => item.group === groupName).map((item) => {
-                  const selected = activeSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveSection(item.id)}
-                      className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition ${
-                        selected
-                          ? "bg-cyan-950/70 font-medium text-cyan-200 ring-1 ring-cyan-700/60"
-                          : "text-slate-300 hover:bg-onyx-surface/70"
-                      }`}
-                    >
-                      <span className="truncate">{item.label}</span>
-                      {!item.implemented && (
-                        <span className="ml-1 font-mono text-[10px] text-slate-500">
-                          P{item.phase}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </aside>
+            ))}
+          </aside>
+        )}
 
         {splitActive ? (
           <div
@@ -400,16 +449,21 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
             <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
           </div>
         ) : (
-          <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+          <main
+            className={`min-w-0 flex-1 overflow-y-auto ${zenPresentationMode ? "p-3" : "p-6"}`}
+          >
+            {children}
+          </main>
         )}
 
-        <InspectorPanel />
+        {!zenPresentationMode && <InspectorPanel />}
       </div>
 
       {/* Phase 15: Persistent Floating PiP Mini-Globe (auto-paused when OFF, Split-View, or #globe-mode) */}
       <MiniGlobeOverlay />
 
       {/* Expandable bottom live event stream drawer */}
+      {!zenPresentationMode && (
       <div className="shrink-0 border-t border-onyx-border bg-onyx-panel">
         {bottomDrawerOpen && (
           <div
@@ -468,6 +522,7 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
           <div className="hidden shrink-0 sm:block">Localhost Laboratory Isolation Active</div>
         </footer>
       </div>
+      )}
 
       {/* About this data / Provenance classification modal (PROJECT_OVERVIEW.md §4) */}
       {provenanceModalOpen && (
@@ -558,6 +613,27 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
               onChange={(e) => setTokenInput(e.target.value)}
               className="mt-3 w-full rounded border border-onyx-border bg-onyx-bg px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
             />
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] text-slate-300">
+                <input
+                  data-testid="unlock-modal-remember-checkbox"
+                  type="checkbox"
+                  checked={rememberToken}
+                  onChange={(e) => setRememberToken(e.target.checked)}
+                  className="rounded border-slate-600 bg-onyx-bg text-cyan-500"
+                />
+                <span>Remember &amp; Auto-Unlock on Load</span>
+              </label>
+              {savedTokenPresent && (
+                <button
+                  type="button"
+                  onClick={() => clearSavedToken()}
+                  className="font-mono text-[10px] text-rose-300 hover:underline"
+                >
+                  Clear Saved
+                </button>
+              )}
+            </div>
             {authError && <p className="mt-2 font-mono text-xs text-rose-400">{authError}</p>}
             <div className="mt-4 flex justify-end gap-2 text-xs">
               <button

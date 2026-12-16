@@ -21,6 +21,14 @@ from app.database.repositories.measurements import MeasurementRepository
 from app.database.repositories.system import AuditRepository
 from app.database.repositories.topologies import TopologyRepository
 from app.defenses.service import DefenceService
+from app.geo.agency_tradecraft import (
+    AGENCY_PROFILES,
+    AgencyOperationAction,
+    AgencyOperationId,
+    AgencyProfileId,
+    AgencyTradecraftState,
+    SatelliteAttackMode,
+)
 from app.geo.bgp import (
     BgpHijackState,
     BgpTargetRole,
@@ -47,6 +55,12 @@ from app.geo.countries import (
     evaluate_path_jurisdiction_risk,
     nearest_country_for_coords,
     resolve_country,
+)
+from app.geo.live_world import (
+    ONIONOO_CACHE_FILENAME,
+    LiveWorldState,
+    build_demo_country_weights,
+    fetch_live_onionoo_snapshot,
 )
 from app.geo.onion_pow import (
     OnionPowConfig,
@@ -270,6 +284,14 @@ class GeoInfrastructureService:
         )
         self.circuit_padding: CircuitPaddingState = CircuitPaddingState()
         self.research_bundles: dict[str, dict[str, Any]] = {}
+        self.live_world: LiveWorldState = LiveWorldState(
+            enabled=False,
+            source="demo",
+            cache_path=str(self.settings.resolved_runtime_dir / ONIONOO_CACHE_FILENAME),
+            country_weights=build_demo_country_weights(),
+            mode="simulated",
+        )
+        self.agency_tradecraft: AgencyTradecraftState = AgencyTradecraftState()
         self._refresh_circuit_padding_state(None, {}, None)
 
     def _topology_service(self) -> TopologyService:
@@ -591,10 +613,12 @@ class GeoInfrastructureService:
             self._refresh_rpki_tables(topo, node_meta, dep_state)
             self._refresh_onion_pow_state(topo, node_meta, dep_state)
             self._refresh_circuit_padding_state(topo, node_meta, dep_state)
+            self._refresh_agency_tradecraft_state(topo, node_meta)
             circuit_xrays = self._build_circuit_xrays(topo, node_meta, link_physics, dep_state)
         else:
             self._refresh_onion_pow_state(None, {}, dep_state)
             self._refresh_circuit_padding_state(None, {}, dep_state)
+            self._refresh_agency_tradecraft_state(None, {})
 
         shells_summary: dict[str, dict[str, Any]] = {}
         for shell in ("LEO", "MEO", "GEO"):
@@ -637,6 +661,8 @@ class GeoInfrastructureService:
             "onion_pow": self.onion_pow.to_dict(),
             "circuit_padding": self.circuit_padding.to_dict(),
             "circuit_xrays": circuit_xrays,
+            "live_world": self.live_world.to_dict(),
+            "agency_tradecraft": self.agency_tradecraft.to_dict(),
             "as_of_seq": as_of_seq,
         }
 
@@ -916,26 +942,30 @@ class GeoInfrastructureService:
                 }
             links_spec.append({"a": a_name, "b": b_name, "kind": kind, "conditions": conditions})
 
-        # Wire realistic layered intercontinental Tor WAN mesh
+        # Wire realistic layered intercontinental Tor WAN mesh (with bounded fan-out for large 1..N scaling)
+        def _connect_layers(layer_a: list[str], layer_b: list[str], max_fanout: int = 4) -> None:
+            if not layer_a or not layer_b:
+                return
+            if len(layer_a) * len(layer_b) <= 48:
+                for a_n in layer_a:
+                    for b_n in layer_b:
+                        _add_link(a_n, b_n, "wan")
+                return
+            fan = min(len(layer_b), max_fanout)
+            for idx_a, a_n in enumerate(layer_a):
+                for step in range(fan):
+                    _add_link(a_n, layer_b[(idx_a + step) % len(layer_b)], "wan")
+
         for a_name in auth_names:
             _add_link("core-ixp-router", a_name, "wan")
-        for c_name in client_names:
-            for b_name in bridge_names:
-                _add_link(c_name, b_name, "wan")
-            for g_name in guard_names:
-                _add_link(c_name, g_name, "wan")
-        for b_name in bridge_names:
-            for g_name in guard_names:
-                _add_link(b_name, g_name, "wan")
+        _connect_layers(client_names, bridge_names)
+        _connect_layers(client_names, guard_names)
+        _connect_layers(bridge_names, guard_names)
         for g_name in guard_names:
             _add_link("core-ixp-router", g_name, "wan")
-            for m_name in middle_names:
-                _add_link(g_name, m_name, "wan")
-        for m_name in middle_names:
-            for e_name in exit_names:
-                _add_link(m_name, e_name, "wan")
-            for h_name in hs_names:
-                _add_link(m_name, h_name, "wan")
+        _connect_layers(guard_names, middle_names)
+        _connect_layers(middle_names, exit_names)
+        _connect_layers(middle_names, hs_names)
         for e_name in exit_names:
             _add_link(e_name, "lab-origin-server", "wan")
         for h_name in hs_names:
@@ -2728,6 +2758,14 @@ class GeoInfrastructureService:
         )
         self.circuit_padding = CircuitPaddingState()
         self._refresh_circuit_padding_state(None, {}, None)
+        self.agency_tradecraft = AgencyTradecraftState()
+        self.live_world = LiveWorldState(
+            enabled=False,
+            source="demo",
+            cache_path=str(self.settings.resolved_runtime_dir / ONIONOO_CACHE_FILENAME),
+            country_weights=build_demo_country_weights(),
+            mode="simulated",
+        )
         return await self.get_state()
 
     def _refresh_onion_pow_state(
@@ -3329,3 +3367,588 @@ class GeoInfrastructureService:
             f"Research bundle '{bundle_id}' was not found.",
             http_status=404,
         )
+
+    # ------------------------------------------------------------------
+    # Phase 18: Explicit Live World Mode (Tor Onionoo Opt-In)
+    # ------------------------------------------------------------------
+
+    def get_live_world(self) -> dict[str, Any]:
+        """Return current Live World (Tor Onionoo) snapshot state without triggering network I/O."""
+        return self.live_world.to_dict()
+
+    async def set_live_world(
+        self,
+        *,
+        enabled: bool,
+        force_refresh: bool = False,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Explicitly switch Live World Mode ON (Tor Onionoo) or OFF (Default Demo Topology)."""
+        cache_path = self.settings.resolved_runtime_dir / ONIONOO_CACHE_FILENAME
+        now_iso = datetime.now(UTC).isoformat()
+
+        if not enabled:
+            self.live_world = LiveWorldState(
+                enabled=False,
+                source="demo",
+                fetched_at=None,
+                cache_path=str(cache_path),
+                total_relays=0,
+                total_bridges=0,
+                sampled_details_count=0,
+                country_weights=build_demo_country_weights(),
+                asn_shares=[],
+                last_error=None,
+                mode="simulated",
+                updated_at=now_iso,
+            )
+        else:
+            snapshot, source, err_msg = await fetch_live_onionoo_snapshot(
+                cache_path,
+                force_refresh=force_refresh,
+            )
+            if snapshot is not None:
+                self.live_world = LiveWorldState(
+                    enabled=True,
+                    source=source,
+                    fetched_at=str(snapshot.get("fetched_at") or now_iso),
+                    cache_path=str(cache_path),
+                    total_relays=int(snapshot.get("total_relays") or 0),
+                    total_bridges=int(snapshot.get("total_bridges") or 0),
+                    sampled_details_count=int(snapshot.get("sampled_details_count") or 0),
+                    country_weights=dict(snapshot.get("country_weights") or {}),
+                    asn_shares=list(snapshot.get("asn_shares") or []),
+                    last_error=err_msg,
+                    mode="real" if source in ("onionoo_live", "onionoo_cached") else "simulated",
+                    updated_at=now_iso,
+                )
+            else:
+                self.live_world = LiveWorldState(
+                    enabled=True,
+                    source="onionoo_unavailable",
+                    fetched_at=None,
+                    cache_path=str(cache_path),
+                    total_relays=0,
+                    total_bridges=0,
+                    sampled_details_count=0,
+                    country_weights=build_demo_country_weights(),
+                    asn_shares=[],
+                    last_error=err_msg,
+                    mode="simulated",
+                    updated_at=now_iso,
+                )
+
+        payload = {
+            "live_world": self.live_world.to_dict(),
+            "summary": (
+                f"Live World Mode ON ({self.live_world.source}): "
+                f"{self.live_world.total_relays} Tor relays across "
+                f"{len(self.live_world.country_weights)} countries."
+                if self.live_world.enabled
+                else "Live World Mode OFF — restored deterministic default demo topology."
+            ),
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.live_world_updated",
+                target="live_world",
+                outcome="ok",
+                details={
+                    "enabled": self.live_world.enabled,
+                    "source": self.live_world.source,
+                    "total_relays": self.live_world.total_relays,
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.live_world_updated",
+                payload=payload,
+                source="geo.live_world",
+                mode=Mode.REAL if self.live_world.mode == "real" else Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    # ------------------------------------------------------------------
+    # Phase 18: Intelligence Agency & Physical/Orbital Infrastructure Simulator
+    # ------------------------------------------------------------------
+
+    def _refresh_agency_tradecraft_state(
+        self,
+        topo: TopologyModel | None,
+        node_meta: dict[str, dict[str, Any]],
+    ) -> None:
+        st = self.agency_tradecraft
+        watched_codes = set(st.active_country_codes())
+        watched_nodes: list[str] = []
+        guard_nodes: list[str] = []
+        exit_nodes: list[str] = []
+
+        if topo is not None:
+            for node in topo.nodes:
+                meta = node_meta.get(node.id)
+                if not meta:
+                    continue
+                if str(meta.get("country_code", "")).upper() in watched_codes:
+                    watched_nodes.append(node.id)
+                if node.kind == NodeKind.GUARD:
+                    guard_nodes.append(node.id)
+                elif node.kind == NodeKind.EXIT:
+                    exit_nodes.append(node.id)
+
+        st.watched_node_ids = watched_nodes
+        watched_guards = sum(1 for nid in guard_nodes if nid in watched_nodes)
+        watched_exits = sum(1 for nid in exit_nodes if nid in watched_nodes)
+        dual_exposed = watched_guards * watched_exits
+        subsea_tap = st.operations["subsea_tap"]
+        if subsea_tap.attack_active and not subsea_tap.mitigated:
+            dual_exposed = max(dual_exposed, 1)
+        st.dual_end_exposed_circuits = dual_exposed
+
+        # Aggregate live correlation risk across profile + active operations
+        base_risk = 8.0 + min(34.0, dual_exposed * 14.0)
+        for op in st.operations.values():
+            if op.attack_active and not op.mitigated:
+                base_risk = max(base_risk, op.correlation_confidence_pct)
+        if st.operations["flow_watermark"].mitigated and st.operations["subsea_tap"].mitigated:
+            base_risk = min(base_risk, 14.0)
+        st.overall_correlation_risk_pct = min(99.0, max(4.0, base_risk))
+        st.tapped_cable_ids = (
+            [subsea_tap.target_cable_id]
+            if subsea_tap.attack_active and not subsea_tap.mitigated and subsea_tap.target_cable_id
+            else []
+        )
+        sat_op = st.operations["satellite_jam_spoof"]
+        st.jammed_satellite_ids = (
+            [sat_op.target_satellite_id]
+            if sat_op.attack_active and not sat_op.mitigated and sat_op.target_satellite_id
+            else []
+        )
+        st.updated_at = datetime.now(UTC).isoformat()
+
+    async def set_agency_profile(
+        self,
+        *,
+        profile_id: AgencyProfileId,
+        custom_countries: list[str] | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Select active intelligence/surveillance coalition profile."""
+        if profile_id not in AGENCY_PROFILES:
+            raise OnyxError(
+                "INVALID_AGENCY_PROFILE",
+                f"Unknown agency profile '{profile_id}'.",
+                http_status=400,
+            )
+        self.agency_tradecraft.active_profile = profile_id
+        if custom_countries is not None:
+            cleaned = [c.strip().upper() for c in custom_countries if resolve_country(c) is not None]
+            if cleaned:
+                self.agency_tradecraft.custom_countries = cleaned
+
+        topo = await self._load_topology(topology_id)
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes} if topo else {}
+        self._refresh_agency_tradecraft_state(topo, node_meta)
+
+        spec = AGENCY_PROFILES[profile_id]
+        payload = {
+            "agency_tradecraft": self.agency_tradecraft.to_dict(),
+            "summary": (
+                f"Selected surveillance profile: {spec.name} "
+                f"({len(self.agency_tradecraft.active_country_codes())} countries, "
+                f"{len(self.agency_tradecraft.watched_node_ids)} watched lab nodes)."
+            ),
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.agency_profile_updated",
+                target=profile_id,
+                outcome="ok",
+                details={"countries": self.agency_tradecraft.active_country_codes()},
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.agency_profile_updated",
+                payload=payload,
+                source="geo.agency_tradecraft",
+                mode=Mode.SIMULATED,
+                severity=EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}
+
+    async def trigger_agency_operation(
+        self,
+        *,
+        operation_id: AgencyOperationId,
+        action: AgencyOperationAction,
+        cable_id: str | None = None,
+        satellite_id: str | None = None,
+        spoof_mode: SatelliteAttackMode | None = None,
+        topology_id: str | None = None,
+        actor: str = "operator",
+    ) -> dict[str, Any]:
+        """Execute, mitigate, or clear one of the 5 Phase 18 intelligence agency attack-defense operations."""
+        if operation_id not in self.agency_tradecraft.operations:
+            raise OnyxError(
+                "INVALID_AGENCY_OPERATION",
+                f"Unknown operation '{operation_id}'.",
+                http_status=400,
+            )
+
+        topo = await self._load_topology(topology_id)
+        dep_state = self.tor_manager.get_active()
+        node_meta = {n.id: self._resolve_node_country_meta(n) for n in topo.nodes} if topo else {}
+        op = self.agency_tradecraft.operations[operation_id]
+        now_iso = datetime.now(UTC).isoformat()
+
+        def _first_by_kind(kind: NodeKind) -> NodeModel | None:
+            if topo is None:
+                return None
+            return next((n for n in topo.nodes if n.kind == kind), None)
+
+        def _all_by_kind(kind: NodeKind) -> list[NodeModel]:
+            if topo is None:
+                return []
+            return [n for n in topo.nodes if n.kind == kind]
+
+        client_node = _first_by_kind(NodeKind.TOR_CLIENT)
+        guard_node = _first_by_kind(NodeKind.GUARD)
+        middle_nodes = _all_by_kind(NodeKind.MIDDLE)
+        middle_node = middle_nodes[0] if middle_nodes else None
+        exit_node = _first_by_kind(NodeKind.EXIT)
+        onion_node = _first_by_kind(NodeKind.ONION_SERVICE)
+
+        op.guard_node_id = guard_node.id if guard_node else None
+        op.middle_node_id = middle_node.id if middle_node else None
+        op.exit_node_id = exit_node.id if exit_node else None
+        op.onion_node_id = onion_node.id if onion_node else None
+
+        enforced_ns: list[str] = []
+        op_mode: Literal["real", "simulated"] = "simulated"
+
+        if action == "clear":
+            op.status = "idle"
+            op.attack_active = False
+            op.mitigated = False
+            op.correlation_confidence_pct = 0.0
+            op.packet_loss_pct = 0.0
+            op.added_rtt_ms = 0.0
+            op.watermark_snr_db = -12.0
+            op.guard_discovery_prob_pct = 0.0
+            op.cleartext_leak_alerts = 0
+            op.enforced_namespaces = []
+            op.vanguard_layer2_node_ids = []
+            op.vanguard_layer3_node_ids = []
+            op.summary = f"Cleared {op.title}."
+            op.updated_at = now_iso
+            self._refresh_agency_tradecraft_state(topo, node_meta)
+            payload = {
+                "operation": op.to_dict(),
+                "agency_tradecraft": self.agency_tradecraft.to_dict(),
+                "focus": {"lat": op.focus_lat, "lon": op.focus_lon},
+                "summary": op.summary,
+            }
+            async with self.db.write_session() as session:
+                env = await self.bus.stage_in_tx(
+                    session,
+                    event_type="geo.agency_operation_updated",
+                    payload=payload,
+                    source="geo.agency_tradecraft",
+                    mode=Mode.SIMULATED,
+                    severity=EventSeverity.INFO,
+                    topology_id=topo.id if topo else None,
+                )
+            self.bus.fanout(env)
+            return {**payload, "as_of_seq": env.seq}
+
+        # Handle each of the 5 attack/mitigate operations
+        if operation_id == "subsea_tap":
+            target_cable = self.cables.get(cable_id or "marea") or next(iter(self.cables.values()))
+            op.target_cable_id = target_cable.id
+            op.target_cable_name = target_cable.name
+            lat_m, lon_m = target_cable.midpoint
+            op.focus_lat, op.focus_lon = lat_m, lon_m
+            op.target_node_ids = [nid for nid in (op.guard_node_id, op.exit_node_id) if nid]
+
+            if action == "attack":
+                op.status = "attack_active"
+                op.attack_active = True
+                op.mitigated = False
+                op.correlation_confidence_pct = 94.2
+                op.packet_loss_pct = 0.0
+                op.added_rtt_ms = 0.4
+                op.summary = (
+                    f"Agency optical fiber splitter placed on {target_cable.name} landing stations — "
+                    "dual-end ingress+egress timing correlation detected even with honest Tor relays (94.2%)."
+                )
+            else:
+                op.status = "mitigated"
+                op.attack_active = True
+                op.mitigated = True
+                op.correlation_confidence_pct = 11.4
+                op.added_rtt_ms = 26.5
+                if client_node is not None:
+                    self.node_transport[client_node.id] = "leo_satellite"
+                op.mitigation_summary = (
+                    f"Rerouted ingress leg off {target_cable.name} onto disjoint LEO satellite / "
+                    "non-tapped corridor — dual-end correlation collapsed (94.2% → 11.4%)."
+                )
+                op.summary = op.mitigation_summary
+
+        elif operation_id == "satellite_jam_spoof":
+            target_sat = (
+                self.satellites.get(satellite_id or "leo-atlantic-1")
+                or next(iter(self.satellites.values()))
+            )
+            op.target_satellite_id = target_sat.id
+            op.target_satellite_name = target_sat.name
+            op.spoof_mode = spoof_mode or op.spoof_mode or "jamming"
+            op.focus_lat = target_sat.base_lat_deg
+            op.focus_lon = target_sat.base_lon_deg
+            op.target_node_ids = [
+                nid for nid in (client_node.id if client_node else None, op.guard_node_id) if nid
+            ]
+
+            if action == "attack":
+                op.status = "attack_active"
+                op.attack_active = True
+                op.mitigated = False
+                op.packet_loss_pct = 74.5 if op.spoof_mode == "jamming" else 42.0
+                op.added_rtt_ms = 245.0 if op.spoof_mode == "orbital_hijack" else 168.0
+                op.correlation_confidence_pct = 82.0 if op.spoof_mode != "jamming" else 34.0
+                # Apply real tc netem packet loss/jitter on active namespaced client link if deployed
+                ns_ready = (
+                    topo is not None
+                    and dep_state is not None
+                    and dep_state.ns_plan is not None
+                    and client_node is not None
+                )
+                if ns_ready and topo is not None and dep_state is not None and client_node is not None:
+                    client_link = next(
+                        (lk for lk in topo.links if lk.a == client_node.id or lk.b == client_node.id),
+                        None,
+                    )
+                    if client_link is not None:
+                        try:
+                            await self.emulation_service.apply_link_conditions(
+                                client_link.id,
+                                LinkConditions(
+                                    delay_ms=round(target_sat.rtt_ms + op.added_rtt_ms, 1),
+                                    jitter_ms=55.0,
+                                    loss_pct=op.packet_loss_pct,
+                                ),
+                                deployment_id=dep_state.deployment_id,
+                                scope="link",
+                                actor=actor,
+                            )
+                            if dep_state.ns_plan is not None:
+                                ns_info = dep_state.ns_plan.nodes.get(client_node.id)
+                                if ns_info:
+                                    enforced_ns.append(ns_info.ns_name)
+                            op_mode = "real"
+                        except Exception as exc:
+                            logger.warning("sat_jam_tc_apply_failed", error=str(exc))
+                mode_label = op.spoof_mode.replace("_", " ")
+                op.summary = (
+                    f"Adversary {mode_label} active on {target_sat.name} ({target_sat.shell}): "
+                    f"+{op.added_rtt_ms:.0f} ms latency & {op.packet_loss_pct:.1f}% loss injected."
+                )
+            else:
+                op.status = "mitigated"
+                op.attack_active = True
+                op.mitigated = True
+                op.packet_loss_pct = 0.2
+                op.added_rtt_ms = 14.0
+                op.correlation_confidence_pct = 9.5
+                if client_node is not None:
+                    self.node_transport[client_node.id] = "subsea_fiber"
+                ns_ready = (
+                    topo is not None
+                    and dep_state is not None
+                    and dep_state.ns_plan is not None
+                    and client_node is not None
+                )
+                if ns_ready and topo is not None and dep_state is not None and client_node is not None:
+                    client_link = next(
+                        (lk for lk in topo.links if lk.a == client_node.id or lk.b == client_node.id),
+                        None,
+                    )
+                    if client_link is not None:
+                        try:
+                            await self.emulation_service.apply_link_conditions(
+                                client_link.id,
+                                LinkConditions(delay_ms=42.0, jitter_ms=2.2, loss_pct=0.0),
+                                deployment_id=dep_state.deployment_id,
+                                scope="link",
+                                actor=actor,
+                            )
+                            if dep_state.ns_plan is not None:
+                                ns_info = dep_state.ns_plan.nodes.get(client_node.id)
+                                if ns_info:
+                                    enforced_ns.append(ns_info.ns_name)
+                            op_mode = "real"
+                        except Exception as exc:
+                            logger.warning("sat_failover_tc_apply_failed", error=str(exc))
+                op.mitigation_summary = (
+                    f"Authenticated failover off {target_sat.name} to alternate shell / subsea fiber — "
+                    "packet loss restored to 0.2%."
+                )
+                op.summary = op.mitigation_summary
+
+        elif operation_id == "flow_watermark":
+            if guard_node and guard_node.id in node_meta:
+                op.focus_lat = float(node_meta[guard_node.id]["lat"])
+                op.focus_lon = float(node_meta[guard_node.id]["lon"])
+            op.target_node_ids = [
+                nid for nid in (op.guard_node_id, op.middle_node_id, op.exit_node_id) if nid
+            ]
+
+            if action == "attack":
+                op.status = "attack_active"
+                op.attack_active = True
+                op.mitigated = False
+                op.watermark_snr_db = 14.6
+                op.correlation_confidence_pct = 96.4
+                op.added_rtt_ms = 18.5
+                op.summary = (
+                    "Active ingress timing/cell-cadence watermark injected at Guard (SNR +14.6 dB) — "
+                    "rapid exit-stream deanonymization lock achieved (96.4% confidence)."
+                )
+            else:
+                op.status = "mitigated"
+                op.attack_active = True
+                op.mitigated = True
+                op.watermark_snr_db = -7.2
+                op.correlation_confidence_pct = 10.8
+                op.added_rtt_ms = 11.0
+                # Also engage S26 shaping command + CIRCPAD state machine
+                await self.execute_globe_command(
+                    command_id="s26_traffic_shaping",
+                    topology_id=topo.id if topo else topology_id,
+                    target_node_id=op.middle_node_id,
+                    actor=actor,
+                )
+                await self.set_circuit_padding(
+                    enabled=True,
+                    profile="interspace_wf_hs",
+                    topology_id=topo.id if topo else topology_id,
+                    actor=actor,
+                )
+                op.mitigation_summary = (
+                    "S26 Kernel Traffic Shaping + Adaptive CIRCPAD destroyed cadence pulse at Middle hop "
+                    "(SNR +14.6 → -7.2 dB; correlation 96.4% → 10.8%)."
+                )
+                op.summary = op.mitigation_summary
+
+        elif operation_id == "onion_guard_discovery":
+            anchor = onion_node or guard_node
+            if anchor and anchor.id in node_meta:
+                op.focus_lat = float(node_meta[anchor.id]["lat"])
+                op.focus_lon = float(node_meta[anchor.id]["lon"])
+            op.target_node_ids = [
+                nid for nid in (op.onion_node_id, op.guard_node_id, *(m.id for m in middle_nodes[:2])) if nid
+            ]
+
+            if action == "attack":
+                op.status = "attack_active"
+                op.attack_active = True
+                op.mitigated = False
+                op.guard_discovery_prob_pct = 88.7
+                op.correlation_confidence_pct = 88.7
+                op.vanguard_layer2_node_ids = []
+                op.vanguard_layer3_node_ids = []
+                op.summary = (
+                    "Repeated .onion Introduction-Point intersection probing narrowed Entry Guard candidates "
+                    "to 1 relay (Guard discovery probability: 88.7%)."
+                )
+            else:
+                op.status = "mitigated"
+                op.attack_active = True
+                op.mitigated = True
+                op.guard_discovery_prob_pct = 3.8
+                op.correlation_confidence_pct = 6.2
+                op.vanguard_layer2_node_ids = [m.id for m in middle_nodes[:2]]
+                op.vanguard_layer3_node_ids = (
+                    [m.id for m in middle_nodes[1:3]] or [m.id for m in middle_nodes[:1]]
+                )
+                l2_cnt = len(op.vanguard_layer2_node_ids)
+                l3_cnt = len(op.vanguard_layer3_node_ids)
+                op.mitigation_summary = (
+                    f"Pinned Layer-2 ({l2_cnt}) & Layer-3 ({l3_cnt}) "
+                    "Tor Vanguards — blocked Guard Discovery (88.7% → 3.8%)."
+                )
+                op.summary = op.mitigation_summary
+
+        elif operation_id == "rogue_exit_tamper":
+            anchor = exit_node or onion_node
+            if anchor and anchor.id in node_meta:
+                op.focus_lat = float(node_meta[anchor.id]["lat"])
+                op.focus_lon = float(node_meta[anchor.id]["lon"])
+            op.target_node_ids = [nid for nid in (op.exit_node_id, op.onion_node_id) if nid]
+
+            if action == "attack":
+                op.status = "attack_active"
+                op.attack_active = True
+                op.mitigated = False
+                op.cleartext_leak_alerts = 7
+                op.correlation_confidence_pct = 79.5
+                op.summary = (
+                    "Rogue agency Exit relay performing SSL-stripping & forged DNS responses — "
+                    "7 cleartext metadata/DNS leak alerts raised at exit boundary."
+                )
+            else:
+                op.status = "mitigated"
+                op.attack_active = True
+                op.mitigated = True
+                op.cleartext_leak_alerts = 0
+                op.correlation_confidence_pct = 4.5
+                op.mitigation_summary = (
+                    "Switched traffic to end-to-end encrypted .onion Hidden Service Rendezvous — "
+                    "zero Exit relay exposure & 0 cleartext DNS/HTTP leaks."
+                )
+                op.summary = op.mitigation_summary
+
+        op.enforced_namespaces = enforced_ns
+        op.mode = op_mode
+        op.updated_at = now_iso
+        self._refresh_agency_tradecraft_state(topo, node_meta)
+
+        payload = {
+            "operation": op.to_dict(),
+            "agency_tradecraft": self.agency_tradecraft.to_dict(),
+            "focus": {"lat": op.focus_lat, "lon": op.focus_lon},
+            "summary": op.summary,
+        }
+        async with self.db.write_session() as session:
+            await AuditRepository.record(
+                session,
+                actor=actor,
+                action="geo.agency_operation_updated",
+                target=f"{operation_id}:{action}",
+                outcome="ok",
+                details={
+                    "operation_id": operation_id,
+                    "action": action,
+                    "status": op.status,
+                    "correlation_confidence_pct": op.correlation_confidence_pct,
+                },
+            )
+            env = await self.bus.stage_in_tx(
+                session,
+                event_type="geo.agency_operation_updated",
+                payload=payload,
+                source="geo.agency_tradecraft",
+                mode=Mode.REAL if op_mode == "real" else Mode.SIMULATED,
+                severity=EventSeverity.WARNING if action == "attack" else EventSeverity.NOTICE,
+                topology_id=topo.id if topo else None,
+            )
+        self.bus.fanout(env)
+        return {**payload, "as_of_seq": env.seq}

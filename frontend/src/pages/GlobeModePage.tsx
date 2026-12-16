@@ -12,15 +12,21 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import {
+  buildStageTelemetryDeltas,
+  captureLiveGeoSnapshot,
   CircuitPaddingTelemetryCharts,
   GlobeGeoSidebar,
   LiveCommandDock,
+  LiveWorldToggle,
+  MASTER_14_VIVA_STAGES,
   MultiCountryBuilderPanel,
   NodeGeoControls,
   VivaShowcaseBar,
+  VivaTeleprompterCard,
   type GlobeSidebarTab,
+  type StageTelemetrySnapshot,
+  type VivaPresetId,
 } from "../features/geo-lab";
-import type { VivaPresetId } from "../features/geo-lab/VivaShowcaseBar";
 import { NODE_KIND_META } from "../features/topology-editor/palette";
 import {
   GLOBE_KIND_VISUALS,
@@ -196,6 +202,8 @@ export function GlobeModePage() {
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const zenPresentationMode = useUiStore((s) => s.zenPresentationMode);
+  const toggleZenPresentationMode = useUiStore((s) => s.toggleZenPresentationMode);
 
   const topologies = useTopologyStore((s) => s.topologies);
   const activeTopology = useTopologyStore((s) => s.activeTopology);
@@ -244,6 +252,8 @@ export function GlobeModePage() {
   const geoOnionPow = useGeoStore((s) => s.onionPow);
   const geoCircuitPadding = useGeoStore((s) => s.circuitPadding);
   const geoCircuitXrays = useGeoStore((s) => s.circuitXrays);
+  const geoLiveWorld = useGeoStore((s) => s.liveWorld);
+  const geoAgencyTradecraft = useGeoStore((s) => s.agencyTradecraft);
   const geoMutating = useGeoStore((s) => s.mutating);
   const geoError = useGeoStore((s) => s.error);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
@@ -269,6 +279,8 @@ export function GlobeModePage() {
   const setOnionPowDefense = useGeoStore((s) => s.setOnionPowDefense);
   const setCircuitPadding = useGeoStore((s) => s.setCircuitPadding);
   const exportResearchBundle = useGeoStore((s) => s.exportResearchBundle);
+  const setAgencyProfile = useGeoStore((s) => s.setAgencyProfile);
+  const triggerAgencyOperation = useGeoStore((s) => s.triggerAgencyOperation);
   const resetGeoAll = useGeoStore((s) => s.resetAll);
 
   const [nodeSearch, setNodeSearch] = useState("");
@@ -277,6 +289,24 @@ export function GlobeModePage() {
   const [sidebarTab, setSidebarTab] = useState<GlobeSidebarTab>("nodes");
   const [builderOpen, setBuilderOpen] = useState(false);
   const [inspectedEntity, setInspectedEntity] = useState<InspectedGlobeEntity | null>(null);
+  const [stageBeforeSnapshot, setStageBeforeSnapshot] = useState<StageTelemetrySnapshot | null>(null);
+  const [vivaState, setVivaState] = useState<{
+    preset: VivaPresetId;
+    currentStep: number;
+    runningStep: boolean;
+    autoPlaying: boolean;
+    progressPct: number;
+    remainingSec: number;
+    runStep: (stepId: number) => void;
+  }>({
+    preset: "master14",
+    currentStep: 0,
+    runningStep: false,
+    autoPlaying: false,
+    progressPct: 0,
+    remainingSec: 25,
+    runStep: () => undefined,
+  });
 
   useEffect(() => {
     void loadTopologyList(true);
@@ -357,12 +387,225 @@ export function GlobeModePage() {
     }
   };
 
-  // Deterministic 6-step Viva Showcase runner (Knockout 5-Minute Capstone + Classic Geo)
+  // Deterministic Viva Showcase runner (Master 14-Stage + Knockout 5-Min + Classic Geo)
   const handleVivaStep = useCallback(
     async (stepId: number, preset: VivaPresetId): Promise<string> => {
       if (!ensureAuth()) {
         return "Authenticate with the ONYX operator token to run Viva Mode.";
       }
+      setStageBeforeSnapshot(captureLiveGeoSnapshot(useGeoStore.getState()));
+
+      if (preset === "master14") {
+        let topoId = useTopologyStore.getState().activeTopologyId;
+
+        if (stepId === 1) {
+          setGeoTheme("obsidian-monochrome");
+          setShowJurisdictionOverlay(false);
+          const createdId = await buildMultiCountryTopology({
+            name: "onyx-master14-global-tor",
+            description:
+              "Phase 18 Master 14-Stage Multi-Country Topology (RU, CN, AU, BR, AR, DE, SG, US)",
+            tor_backend: "namespaced",
+            clients: 2,
+            bridges: 2,
+            guards: 3,
+            middles: 3,
+            exits: 2,
+            onion_services: 1,
+            authorities: 2,
+            country_codes: ["RU", "CN", "AU", "BR", "AR", "DE", "SG", "US"],
+            role_countries: {
+              clients: ["CN", "RU"],
+              bridges: ["SG", "DE"],
+              guards: ["DE", "BR", "SG"],
+              middles: ["AR", "AU", "DE"],
+              exits: ["US", "AU"],
+              onion_services: ["BR"],
+            },
+            apply_physics: true,
+          });
+          if (createdId) {
+            await loadTopologyList(false);
+            await loadTopology(createdId);
+          }
+          return "Stage 1: Provisioned 8-nation multi-instance Tor topology across RU, CN, AU, BR, AR, DE, SG & US.";
+        }
+
+        if (!topoId) {
+          const createdId = await buildMultiCountryTopology({
+            name: "onyx-master14-global-tor",
+            description:
+              "Phase 18 Master 14-Stage Multi-Country Topology (RU, CN, AU, BR, AR, DE, SG, US)",
+            tor_backend: "namespaced",
+            clients: 2,
+            bridges: 2,
+            guards: 3,
+            middles: 3,
+            exits: 2,
+            onion_services: 1,
+            authorities: 2,
+            country_codes: ["RU", "CN", "AU", "BR", "AR", "DE", "SG", "US"],
+            apply_physics: true,
+          });
+          if (createdId) {
+            topoId = createdId;
+            await loadTopologyList(false);
+            await loadTopology(createdId);
+          }
+        }
+
+        if (stepId === 2) {
+          if (topoId) await applyDistancePhysics(topoId);
+          return "Stage 2: Enforced great-circle & subsea fiber RTT (~200 km/ms) into kernel tc netem.";
+        }
+        if (stepId === 3) {
+          await loadGeoState(topoId);
+          const xray = useGeoStore.getState().circuitXrays[0];
+          if (xray) {
+            setInspectedEntity({ kind: "circuit", xray });
+          }
+          return "Stage 3: Opened 3-Layer Cryptographic Onion-Peel X-Ray (Client → Guard L3 → Middle L2 → Exit L1).";
+        }
+        if (stepId === 4) {
+          setInspectedEntity(null);
+          setSidebarTab("risk");
+          await enableConflux(topoId);
+          return "Stage 4: Activated Conflux Proposal 329 dual disjoint multipath circuits.";
+        }
+        if (stepId === 5) {
+          setSidebarTab("cables");
+          await toggleCable("marea", "severed", topoId);
+          return "Stage 5: Severed MAREA subsea cable (100% loss) & triggered automatic failover.";
+        }
+        if (stepId === 6) {
+          await toggleCable("marea", "operational", topoId);
+          await setAgencyProfile("five_eyes", null, topoId);
+          await triggerAgencyOperation({
+            operationId: "subsea_tap",
+            action: "attack",
+            cableId: "marea",
+            topologyId: topoId,
+          });
+          await triggerAgencyOperation({
+            operationId: "subsea_tap",
+            action: "mitigate",
+            cableId: "marea",
+            topologyId: topoId,
+          });
+          return "Stage 6: Placed Five Eyes subsea cable splitter tap, then mitigated via disjoint/LEO routing.";
+        }
+        if (stepId === 7) {
+          setSidebarTab("satellites");
+          await triggerAgencyOperation({
+            operationId: "satellite_jam_spoof",
+            action: "attack",
+            satelliteId: "leo-atlantic-1",
+            spoofMode: "jamming",
+            topologyId: topoId,
+          });
+          await triggerAgencyOperation({
+            operationId: "satellite_jam_spoof",
+            action: "mitigate",
+            satelliteId: "leo-atlantic-1",
+            topologyId: topoId,
+          });
+          return "Stage 7: Simulated LEO RF jamming/spoofing hijack & authenticated subsea/multi-shell failover.";
+        }
+        if (stepId === 8) {
+          setSidebarTab("censorship");
+          await setAgencyProfile("sovereign_dpi", null, topoId);
+          const clientCc =
+            Object.values(useGeoStore.getState().nodes).find((n) => n.kind === "tor_client")
+              ?.country_code ?? "CN";
+          await setCountryCensorship(clientCc, "active_probing_obfs4_block", topoId);
+          await setCountryBypass(clientCc, "webtunnel", topoId);
+          return `Stage 8: Enforced National DPI firewall in ${clientCc} & pierced via WebTunnel HTTPS bridge.`;
+        }
+        if (stepId === 9) {
+          setShowJurisdictionOverlay(true);
+          await executeCommand("timing_correlation", topoId, selectedNodeId);
+          await executeCommand("website_fingerprinting", topoId, selectedNodeId);
+          return "Stage 9: Launched E2E Timing Correlation & Website Fingerprinting probes.";
+        }
+        if (stepId === 10) {
+          setShowJurisdictionOverlay(false);
+          await setCircuitPadding({
+            enabled: true,
+            profile: "interspace_wf_hs",
+            topologyId: topoId,
+          });
+          await executeCommand("s25_cover_traffic", topoId, selectedNodeId);
+          return "Stage 10: Engaged Adaptive Circuit Padding (CIRCPAD) & S25 Cover Traffic defense.";
+        }
+        if (stepId === 11) {
+          await triggerAgencyOperation({
+            operationId: "flow_watermark",
+            action: "attack",
+            topologyId: topoId,
+          });
+          await triggerAgencyOperation({
+            operationId: "flow_watermark",
+            action: "mitigate",
+            topologyId: topoId,
+          });
+          return "Stage 11: Injected Active Flow Watermark, then destroyed cadence via S26 Shaping + CIRCPAD.";
+        }
+        if (stepId === 12) {
+          await executeCommand("guard_sybil_eclipse", topoId, selectedNodeId);
+          await triggerAgencyOperation({
+            operationId: "rogue_exit_tamper",
+            action: "attack",
+            topologyId: topoId,
+          });
+          await executeCommand("s24_node_isolation", topoId, selectedNodeId);
+          await triggerAgencyOperation({
+            operationId: "rogue_exit_tamper",
+            action: "mitigate",
+            topologyId: topoId,
+          });
+          return "Stage 12: Neutralized Guard/Sybil Eclipse & Rogue Exit Tampering via S24 + .onion Isolation.";
+        }
+        if (stepId === 13) {
+          setSidebarTab("risk");
+          await triggerBgpHijack({
+            rogueCountryCode: "RU",
+            targetRole: "guard",
+            asymmetricRaptor: true,
+            topologyId: topoId,
+          });
+          await setRpkiCounterRaptor(true, topoId);
+          return "Stage 13: Launched RAPTOR BGP sub-prefix hijack & deflected via RPKI/ROV + Counter-RAPTOR.";
+        }
+        if (stepId === 14) {
+          await setOnionIntroFlood({
+            active: true,
+            floodRateRps: 1600,
+            topologyId: topoId,
+          });
+          await triggerAgencyOperation({
+            operationId: "onion_guard_discovery",
+            action: "attack",
+            topologyId: topoId,
+          });
+          await setOnionPowDefense({
+            powEnabled: true,
+            powQueueRate: 250,
+            powQueueBurst: 2500,
+            topologyId: topoId,
+          });
+          await triggerAgencyOperation({
+            operationId: "onion_guard_discovery",
+            action: "mitigate",
+            topologyId: topoId,
+          });
+          const bundle = await exportResearchBundle(topoId, true);
+          return bundle
+            ? `Stage 14: Defended .onion with Equi-X PoW + Vanguards & exported ${bundle.filename}.`
+            : "Stage 14: Defended .onion with Equi-X PoW + Vanguards & requested Research Bundle.";
+        }
+        return "Master 14-Stage Viva Showcase complete.";
+      }
+
       if (stepId === 1) {
         setGeoTheme("obsidian-monochrome");
         setShowJurisdictionOverlay(false);
@@ -509,6 +752,9 @@ export function GlobeModePage() {
       setOnionPowDefense,
       setCircuitPadding,
       exportResearchBundle,
+      loadGeoState,
+      setAgencyProfile,
+      triggerAgencyOperation,
     ]
   );
 
@@ -709,9 +955,37 @@ export function GlobeModePage() {
     </>
   );
 
+  const activeMasterStage = useMemo(() => {
+    if (vivaState.preset !== "master14") return null;
+    const idx = vivaState.currentStep > 0 ? vivaState.currentStep : 1;
+    return MASTER_14_VIVA_STAGES.find((s) => s.id === idx) ?? MASTER_14_VIVA_STAGES[0];
+  }, [vivaState.preset, vivaState.currentStep]);
+
+  const geoFullState = useGeoStore();
+  const activeStageDeltas = useMemo(() => {
+    if (!activeMasterStage) return [];
+    return buildStageTelemetryDeltas(activeMasterStage.id, stageBeforeSnapshot, geoFullState);
+  }, [activeMasterStage, stageBeforeSnapshot, geoFullState]);
+
+  const handleVivaStageStateChange = useCallback(
+    (next: {
+      preset: VivaPresetId;
+      currentStep: number;
+      runningStep: boolean;
+      autoPlaying: boolean;
+      progressPct: number;
+      remainingSec: number;
+      runStep: (stepId: number) => void;
+    }) => {
+      setVivaState(next);
+    },
+    []
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-2.5">
-      {/* Top Globe Mode Toolbar */}
+      {/* Top Globe Mode Toolbar (hidden in Zen Presentation Mode for clean stage view) */}
+      {!zenPresentationMode && (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-onyx-border bg-onyx-panel px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-cyan-300">
@@ -740,6 +1014,9 @@ export function GlobeModePage() {
               {activeTopology.tor_backend}
             </span>
           )}
+
+          {/* Phase 18 Explicit Live World Mode Switch (Default: OFF / Demo Topology) */}
+          <LiveWorldToggle />
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -783,13 +1060,38 @@ export function GlobeModePage() {
           </button>
         </div>
       </div>
+      )}
 
-      {/* Deterministic One-Click Viva Showcase Bar */}
+      {/* Presentation-Polished 14-Stage Master Viva Showcase Bar */}
       <VivaShowcaseBar
+        defaultPreset="master14"
         mutating={geoMutating || mutating}
+        zenMode={zenPresentationMode}
+        onToggleZenMode={toggleZenPresentationMode}
         onExecuteStep={handleVivaStep}
         onResetShowcase={handleVivaReset}
+        onStageStateChange={handleVivaStageStateChange}
       />
+
+      {/* Live Teleprompter & Teacher Explainer Card (Master 14-Stage Mode) */}
+      {activeMasterStage && (
+        <VivaTeleprompterCard
+          stage={activeMasterStage}
+          totalStages={MASTER_14_VIVA_STAGES.length}
+          running={vivaState.runningStep || geoMutating}
+          autoPlaying={vivaState.autoPlaying}
+          progressPct={vivaState.progressPct}
+          remainingSec={vivaState.remainingSec}
+          deltas={activeStageDeltas}
+          zenMode={zenPresentationMode}
+          onToggleZenMode={toggleZenPresentationMode}
+          onPrevStage={() => vivaState.runStep(Math.max(1, activeMasterStage.id - 1))}
+          onReplayStage={() => vivaState.runStep(activeMasterStage.id)}
+          onNextStage={() =>
+            vivaState.runStep(Math.min(MASTER_14_VIVA_STAGES.length, activeMasterStage.id + 1))
+          }
+        />
+      )}
 
       {/* Collapsible Dynamic Multi-Country Node Builder */}
       {builderOpen && (
@@ -900,7 +1202,11 @@ export function GlobeModePage() {
         </div>
       ) : (
         <>
-          <div className="grid min-h-[480px] flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_345px]">
+          <div
+            className={`grid min-h-[480px] flex-1 grid-cols-1 gap-3 ${
+              zenPresentationMode ? "" : "lg:grid-cols-[minmax(0,1fr)_345px]"
+            }`}
+          >
             {/* Center 3D React Three Fiber Globe Viewport */}
             <GlobeViewport
               topologyName={activeTopology.name}
@@ -940,6 +1246,8 @@ export function GlobeModePage() {
               onionPow={geoOnionPow}
               circuitPadding={geoCircuitPadding}
               circuitXrays={geoCircuitXrays}
+              liveWorld={geoLiveWorld}
+              agencyTradecraft={geoAgencyTradecraft}
               externalCameraFocus={lastCameraFocus}
               mutatingGeo={geoMutating}
               inspectedEntity={inspectedEntity}
@@ -968,7 +1276,8 @@ export function GlobeModePage() {
               }}
             />
 
-            {/* Right Tabbed Geo-Infrastructure & Node Inspector Sidebar */}
+            {/* Right Tabbed Geo-Infrastructure & Node Inspector Sidebar (hidden in Zen Mode) */}
+            {!zenPresentationMode && (
             <GlobeGeoSidebar
               activeTab={sidebarTab}
               onTabChange={setSidebarTab}
@@ -1024,25 +1333,30 @@ export function GlobeModePage() {
                 if (meta) focusCamera(meta.lat, meta.lon, meta.name);
               }}
             />
+            )}
           </div>
 
-          {/* Unified Live Attack & Defence Command Dock embedded inside Globe Mode */}
-          <LiveCommandDock
-            activeCommands={geoCommands}
-            mutating={geoMutating}
-            selectedNodeId={selectedNodeId}
-            selectedNodeName={selectedNode?.name ?? null}
-            onTrigger={(commandId) => {
-              if (!ensureAuth()) return;
-              void executeCommand(commandId, activeTopologyId, selectedNodeId);
-            }}
-            onClear={(commandId) => {
-              if (!ensureAuth()) return;
-              void clearCommand(commandId);
-            }}
-          />
+          {/* Unified Live Attack & Defence Command Dock embedded inside Globe Mode (hidden in Zen Mode) */}
+          {!zenPresentationMode && (
+            <LiveCommandDock
+              activeCommands={geoCommands}
+              mutating={geoMutating}
+              selectedNodeId={selectedNodeId}
+              selectedNodeName={selectedNode?.name ?? null}
+              onTrigger={(commandId) => {
+                if (!ensureAuth()) return;
+                void executeCommand(commandId, activeTopologyId, selectedNodeId);
+              }}
+              onClear={(commandId) => {
+                if (!ensureAuth()) return;
+                void clearCommand(commandId);
+              }}
+            />
+          )}
 
-          {geoCircuitPadding.enabled && <CircuitPaddingTelemetryCharts />}
+          {!zenPresentationMode && geoCircuitPadding.enabled && (
+            <CircuitPaddingTelemetryCharts />
+          )}
         </>
       )}
     </div>

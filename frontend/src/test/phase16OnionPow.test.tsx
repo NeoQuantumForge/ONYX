@@ -222,6 +222,8 @@ const BASE_GEO_STATE: GeoStateResponse = {
   },
   circuit_padding: {},
   circuit_xrays: [],
+  live_world: {},
+  agency_tradecraft: {},
   as_of_seq: 30,
 };
 

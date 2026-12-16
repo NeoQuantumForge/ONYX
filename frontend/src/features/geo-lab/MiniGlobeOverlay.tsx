@@ -14,6 +14,7 @@ import { useRuntimeStore } from "../../stores/runtimeStore";
 import { useSystemStore } from "../../stores/systemStore";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useUiStore, type MiniGlobeDock } from "../../stores/uiStore";
+import { AgencyTradecraftControls } from "./AgencyTradecraftControls";
 import { BgpRaptorControls } from "./BgpRaptorControls";
 import { CircuitPaddingControls } from "./CircuitPaddingControls";
 import { OnionPowControls } from "./OnionPowControls";
@@ -68,6 +69,8 @@ function useSharedGlobeCanvasProps() {
   const onionPow = useGeoStore((s) => s.onionPow);
   const circuitPadding = useGeoStore((s) => s.circuitPadding);
   const circuitXrays = useGeoStore((s) => s.circuitXrays);
+  const liveWorld = useGeoStore((s) => s.liveWorld);
+  const agencyTradecraft = useGeoStore((s) => s.agencyTradecraft);
   const lastCameraFocus = useGeoStore((s) => s.lastCameraFocus);
   const mutatingGeo = useGeoStore((s) => s.mutating);
 
@@ -112,6 +115,8 @@ function useSharedGlobeCanvasProps() {
     onionPow,
     circuitPadding,
     circuitXrays,
+    liveWorld,
+    agencyTradecraft,
     externalCameraFocus: lastCameraFocus,
     mutatingGeo,
   };
@@ -313,6 +318,9 @@ export function MiniGlobeOverlay() {
           <CircuitPaddingControls variant="mini-hud" />
         </div>
         <div className="border-t border-slate-800/80 pt-1.5">
+          <AgencyTradecraftControls variant="mini" />
+        </div>
+        <div className="border-t border-slate-800/80 pt-1.5">
           <ResearchBundleExportButton variant="mini-hud" />
         </div>
       </div>
@@ -386,6 +394,7 @@ export function SplitGlobePane() {
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
         <OnionPowControls variant="mini-hud" targetOnionNodeId={globeProps.selectedNodeId} />
         <CircuitPaddingControls variant="mini-hud" />
+        <AgencyTradecraftControls variant="mini" />
         <ResearchBundleExportButton variant="mini-hud" />
       </div>
     </section>
