@@ -49,6 +49,7 @@ from app.infrastructure.labd_client import LabdClient
 from app.infrastructure.tor.manager import TorDeploymentManager
 from app.monitoring.resources import ResourceSampler
 from app.network.emulation import EmulationService
+from app.protocols.tunnel_lab import TunnelLabService
 from app.reporting.service import ReportService
 from app.research.seed import ensure_seeded_research_datasets
 from app.research.service import ResearchService
@@ -209,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.experiment_service = experiment_service
         application.state.report_service = report_service
         application.state.geo_service = geo_service
+        application.state.tunnel_lab = TunnelLabService(settings=cfg, db=db, bus=bus)
 
         await bus.publish(
             event_type="system.startup",

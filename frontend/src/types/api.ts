@@ -1137,6 +1137,185 @@ export interface ProtocolApplyResponse {
   as_of_seq: number;
 }
 
+export type TunnelTransportId = "none" | "obfs4" | "webtunnel" | "snowflake" | "meek";
+export type TunnelRole =
+  | "bridge"
+  | "proxy"
+  | "guard"
+  | "middle"
+  | "exit"
+  | "client"
+  | "onion_service";
+export type TunnelActionKind = "start" | "stop" | "probe" | "configure";
+export type TunnelAttackKind =
+  | "compromised_node"
+  | "active_probing_dpi"
+  | "mitm_replay_downgrade"
+  | "tunnel_disruption_dos"
+  | "traffic_correlation_wf";
+export type TunnelCountermeasureId =
+  | "none"
+  | "obfs4_iat2"
+  | "webtunnel_lab_ca"
+  | "conflux_multipath"
+  | "circuit_padding"
+  | "equix_pow"
+  | "strict_tls_pinning";
+
+export interface TunnelSessionModel {
+  transport: TunnelTransportId;
+  name: string;
+  status: "running" | "stopped" | "degraded" | "blocked";
+  execution_mode: "real" | "simulated";
+  binary_installed: boolean;
+  binary_name: string | null;
+  role: TunnelRole;
+  target_node_id: string | null;
+  target_node_name: string | null;
+  country_code: string | null;
+  iat_mode: number;
+  padding_mode: "default" | "reduced" | "disabled";
+  front_domain: string;
+  secret_path: string;
+  stun_server: string;
+  extra_delay_ms: number;
+  bandwidth_kbit: number;
+  last_rtt_ms: number;
+  last_ttfb_ms: number;
+  last_goodput_mbps: number;
+  last_loss_pct: number;
+  last_jitter_ms: number;
+  last_circ_build_ms: number;
+  dpi_detectability_pct: number;
+  wf_accuracy_pct: number;
+  correlation_r: number;
+  iat_resilience_pct: number;
+  active_countermeasure: TunnelCountermeasureId;
+  probes_run: number;
+  updated_at: string;
+}
+
+export interface TunnelComparisonRow {
+  transport: TunnelTransportId;
+  name: string;
+  status: string;
+  execution_mode: "real" | "simulated";
+  binary_installed: boolean;
+  iat_mode: number;
+  rtt_ms: number;
+  ttfb_ms: number;
+  goodput_mbps: number;
+  loss_pct: number;
+  jitter_ms: number;
+  dpi_detectability_pct: number;
+  wf_accuracy_pct: number;
+  correlation_r: number;
+  iat_resilience_pct: number;
+  active_attacks: number;
+  countermeasure: TunnelCountermeasureId;
+}
+
+export interface TunnelWireDiagnosticRow {
+  frame_no: number;
+  protocol: string;
+  role: string;
+  frame_bytes: number;
+  iat_ms: number;
+  flags: string;
+  anomaly_score: number;
+  verdict: string;
+}
+
+export interface TunnelAttackRunModel {
+  id: string;
+  attack_type: TunnelAttackKind;
+  title: string;
+  transport: TunnelTransportId;
+  role: TunnelRole;
+  status: "active" | "mitigated" | "stopped";
+  execution_mode: "real" | "simulated";
+  intensity: number;
+  iat_mode: number;
+  countermeasure: TunnelCountermeasureId;
+  topology_id: string | null;
+  target_node_id: string | null;
+  target_node_name: string | null;
+  country_code: string | null;
+  started_at: string;
+  stopped_at: string | null;
+  metrics: Record<string, unknown>;
+  wire_diagnostics: TunnelWireDiagnosticRow[];
+}
+
+export interface TunnelTimelineEntry {
+  id: string;
+  ts: string;
+  kind: "tunnel_action" | "tunnel_attack" | "tunnel_defence";
+  action: string;
+  transport: TunnelTransportId;
+  role: string;
+  status: string;
+  execution_mode: "real" | "simulated";
+  summary: string;
+}
+
+export interface TunnelLabStateResponse {
+  sessions: TunnelSessionModel[];
+  comparison_matrix: TunnelComparisonRow[];
+  attack_catalogue: Array<{ id: TunnelAttackKind; title: string; summary: string }>;
+  active_attacks: TunnelAttackRunModel[];
+  recent_attacks: TunnelAttackRunModel[];
+  timeline: TunnelTimelineEntry[];
+  wire_diagnostics: TunnelWireDiagnosticRow[];
+  as_of_seq: number;
+}
+
+export interface TunnelActionRequest {
+  transport: TunnelTransportId;
+  action: TunnelActionKind;
+  role?: TunnelRole | null;
+  target_node_id?: string | null;
+  target_node_name?: string | null;
+  country_code?: string | null;
+  iat_mode?: number | null;
+  padding_mode?: "default" | "reduced" | "disabled" | null;
+  front_domain?: string | null;
+  secret_path?: string | null;
+  stun_server?: string | null;
+  extra_delay_ms?: number | null;
+  bandwidth_kbit?: number | null;
+  countermeasure?: TunnelCountermeasureId | null;
+  topology_id?: string | null;
+}
+
+export interface TunnelAttackRequest {
+  attack_type: TunnelAttackKind;
+  transport: TunnelTransportId;
+  role?: TunnelRole;
+  intensity?: number;
+  iat_mode?: number | null;
+  countermeasure?: TunnelCountermeasureId;
+  topology_id?: string | null;
+  target_node_id?: string | null;
+  target_node_name?: string | null;
+  country_code?: string | null;
+}
+
+export interface TunnelActionResponse {
+  session: TunnelSessionModel;
+  measurements_recorded: number;
+  state: TunnelLabStateResponse;
+  as_of_seq: number;
+}
+
+export interface TunnelAttackResponse {
+  attack: TunnelAttackRunModel;
+  session: TunnelSessionModel;
+  measurements_recorded: number;
+  state: TunnelLabStateResponse;
+  as_of_seq: number;
+}
+
 export type WsServerMessage =
   | { op: "event"; event: EventEnvelope }
   | { op: "metrics"; series: MetricWireSeries[] }

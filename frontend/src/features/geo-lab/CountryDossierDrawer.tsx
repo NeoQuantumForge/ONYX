@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Activity,
   ExternalLink,
@@ -12,6 +12,12 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
+import {
+  nodeMatchesCountry,
+  normalizeCountryCode,
+  resolveActiveTopologyGraph,
+  resolveNodeCountryCode,
+} from "./countryMatch";
 import { defaultLinkConditions } from "../topology-editor";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useOperatorAuth } from "../../hooks/useOperatorAuth";
@@ -30,16 +36,20 @@ import type { BypassMethod, CensorshipMode, LinkMedium, TransportPreference } fr
 export function CountryDossierDrawer() {
   const open = useUiStore((s) => s.countryDossierOpen);
   const countryCode = useUiStore((s) => s.selectedCountryCode);
+  const openCountryDossier = useUiStore((s) => s.openCountryDossier);
   const closeCountryDossier = useUiStore((s) => s.closeCountryDossier);
   const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const { ensureAuthorized } = useOperatorAuth();
 
+  const activeTopology = useTopologyStore((s) => s.activeTopology);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const nodesMap = useTopologyStore((s) => s.nodes);
   const linksMap = useTopologyStore((s) => s.links);
+  const loadTopology = useTopologyStore((s) => s.loadTopology);
   const updateLink = useTopologyStore((s) => s.updateLink);
   const setSelectedLinkId = useTopologyStore((s) => s.setSelectedLinkId);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
+  const geoTopologyId = useGeoStore((s) => s.topologyId);
   const nodeRuntime = useRuntimeStore((s) => s.nodeRuntime);
   const linkThroughputBps = useRuntimeStore((s) => s.linkThroughputBps);
   const circuits = useTorStore((s) => s.circuits);
@@ -55,32 +65,61 @@ export function CountryDossierDrawer() {
   const setNodeTransport = useGeoStore((s) => s.setNodeTransport);
   const focusCamera = useGeoStore((s) => s.focusCamera);
 
-  const cc = (countryCode ?? "").toUpperCase();
+  // Keep dossier synced with the active topology and geo state whenever opened
+  useEffect(() => {
+    if (!open || !activeTopologyId) return;
+    if (Object.keys(nodesMap).length === 0 && (activeTopology?.nodes?.length ?? 0) === 0) {
+      void loadTopology(activeTopologyId);
+    }
+    if (geoTopologyId !== activeTopologyId || Object.keys(geoNodes).length === 0) {
+      void loadGeoState(activeTopologyId);
+    }
+  }, [open, activeTopologyId, activeTopology, nodesMap, geoTopologyId, geoNodes, loadTopology, loadGeoState]);
+
+  const cc = useMemo(
+    () => normalizeCountryCode(countryCode, countries),
+    [countryCode, countries]
+  );
+
   const profile = useMemo(
-    () => countries.find((c) => c.code.toUpperCase() === cc) ?? null,
+    () => countries.find((c) => normalizeCountryCode(c.code, countries) === cc) ?? null,
     [countries, cc]
   );
 
+  const activeGraph = useMemo(
+    () => resolveActiveTopologyGraph(activeTopology, nodesMap, linksMap, geoNodes, linkPhysics),
+    [activeTopology, nodesMap, linksMap, geoNodes, linkPhysics]
+  );
+
+  // Per-country node distribution across the active topology for instant dossier jumping
+  const activeCountryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of activeGraph.nodes) {
+      const ncc = resolveNodeCountryCode(n, geoNodes, countries);
+      if (ncc) counts.set(ncc, (counts.get(ncc) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [activeGraph.nodes, geoNodes, countries]);
+
   const countryNodes = useMemo(
-    () =>
-      Object.values(nodesMap).filter((n) => {
-        const gm = geoNodes[n.id];
-        const code =
-          gm?.country_code ??
-          (typeof n.config?.country_code === "string" ? n.config.country_code : "");
-        return code.toUpperCase() === cc;
-      }),
-    [nodesMap, geoNodes, cc]
+    () => activeGraph.nodes.filter((n) => nodeMatchesCountry(n, cc, geoNodes, countries)),
+    [activeGraph.nodes, cc, geoNodes, countries]
   );
 
   const countryNodeIds = useMemo(() => new Set(countryNodes.map((n) => n.id)), [countryNodes]);
 
   const countryLinks = useMemo(
     () =>
-      Object.values(linksMap).filter(
-        (l) => countryNodeIds.has(l.a) || countryNodeIds.has(l.b)
-      ),
-    [linksMap, countryNodeIds]
+      activeGraph.links.filter((l) => {
+        if (countryNodeIds.has(l.a) || countryNodeIds.has(l.b)) return true;
+        const phys = linkPhysics[l.id];
+        if (!phys) return false;
+        return (
+          normalizeCountryCode(phys.country_a, countries) === cc ||
+          normalizeCountryCode(phys.country_b, countries) === cc
+        );
+      }),
+    [activeGraph.links, countryNodeIds, linkPhysics, countries, cc]
   );
 
   const countryCircuits = useMemo(
@@ -167,6 +206,29 @@ export function CountryDossierDrawer() {
 
       {/* Scrollable Body */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 font-mono text-xs">
+        {/* Quick Active Topology Country Switcher */}
+        {activeCountryCounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 rounded border border-slate-800 bg-slate-900/50 px-2.5 py-2">
+            <span className="mr-1 text-[10px] uppercase text-slate-400">
+              Active ({activeGraph.nodes.length}N / {activeGraph.links.length}L):
+            </span>
+            {activeCountryCounts.map(([code, count]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => openCountryDossier(code)}
+                className={`rounded border px-1.5 py-0.5 text-[10px] transition ${
+                  code === cc
+                    ? "border-cyan-500/80 bg-cyan-950/80 text-cyan-200"
+                    : "border-slate-700 bg-slate-950/70 text-slate-300 hover:border-cyan-700"
+                }`}
+              >
+                {code} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* KPI Strip */}
         <div className="grid grid-cols-4 gap-2">
           <div className="rounded border border-slate-800 bg-slate-900/70 p-2 text-center">
@@ -375,7 +437,7 @@ export function CountryDossierDrawer() {
                         className="min-w-0 text-left hover:text-cyan-200"
                       >
                         <div className="truncate font-semibold text-slate-200">
-                          {nodesMap[l.a]?.name ?? l.a} ↔ {nodesMap[l.b]?.name ?? l.b}
+                          {activeGraph.nodesById[l.a]?.name ?? l.a} ↔ {activeGraph.nodesById[l.b]?.name ?? l.b}
                         </div>
                         <div className="text-slate-400">
                           {phys?.transport_medium ?? l.conditions?.medium ?? l.kind}

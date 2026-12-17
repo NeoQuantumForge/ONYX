@@ -15,6 +15,12 @@ import type {
   StreamItemResponse,
   TorInstallationResponse,
   TorOptionSpec,
+  TunnelActionRequest,
+  TunnelActionResponse,
+  TunnelAttackRequest,
+  TunnelAttackResponse,
+  TunnelCountermeasureId,
+  TunnelLabStateResponse,
   TunnelObservatoryResponse,
 } from "../types/api";
 import { useRuntimeStore } from "./runtimeStore";
@@ -32,6 +38,7 @@ export interface TorStoreState {
   streams: StreamItemResponse[];
   consensus: ConsensusResponse | null;
   tunnels: TunnelObservatoryResponse | null;
+  tunnelLab: TunnelLabStateResponse | null;
   transports: PluggableTransportSpec[];
   transportsHonestyNotice: string;
   torOptions: TorOptionSpec[];
@@ -45,6 +52,14 @@ export interface TorStoreState {
   loadCircuitsAndStreams: (deploymentId?: string) => Promise<void>;
   loadConsensus: (deploymentId?: string) => Promise<void>;
   loadTunnels: (deploymentId?: string) => Promise<void>;
+  loadTunnelLabState: () => Promise<void>;
+  runTunnelAction: (req: TunnelActionRequest) => Promise<TunnelActionResponse>;
+  launchTunnelAttack: (req: TunnelAttackRequest) => Promise<TunnelAttackResponse>;
+  stopTunnelAttack: (
+    attackId: string,
+    countermeasure?: TunnelCountermeasureId,
+    topologyId?: string | null
+  ) => Promise<TunnelAttackResponse>;
   loadProtocolCatalogue: () => Promise<void>;
   refreshLiveTorState: () => Promise<void>;
   deployTopology: (topologyId: string, revision?: number | null) => Promise<DeploymentDetailResponse>;
@@ -73,6 +88,7 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
   streams: [],
   consensus: null,
   tunnels: null,
+  tunnelLab: null,
   transports: [],
   transportsHonestyNotice: "",
   torOptions: [],
@@ -168,6 +184,60 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
       set({ tunnels });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to load Tunnel Observatory" });
+    }
+  },
+
+  loadTunnelLabState: async () => {
+    try {
+      const tunnelLab = await onyxApi.getTunnelLabState();
+      set({ tunnelLab });
+    } catch {
+      // Keep current state cleanly if mocked in unit tests or temporarily unreachable
+    }
+  },
+
+  runTunnelAction: async (req) => {
+    set({ busyAction: `tunnel:${req.transport}:${req.action}`, error: null });
+    try {
+      const res = await onyxApi.runTunnelLabAction(req);
+      set({ tunnelLab: res.state });
+      return res;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Tunnel action failed" });
+      throw err;
+    } finally {
+      set({ busyAction: null });
+    }
+  },
+
+  launchTunnelAttack: async (req) => {
+    set({ busyAction: `tunnel_attack:${req.attack_type}`, error: null });
+    try {
+      const res = await onyxApi.launchTunnelAttack(req);
+      set({ tunnelLab: res.state });
+      return res;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Tunnel attack launch failed" });
+      throw err;
+    } finally {
+      set({ busyAction: null });
+    }
+  },
+
+  stopTunnelAttack: async (attackId, countermeasure = "none", topologyId = null) => {
+    set({ busyAction: `tunnel_stop:${attackId}`, error: null });
+    try {
+      const res = await onyxApi.stopTunnelAttack(attackId, {
+        countermeasure,
+        topology_id: topologyId,
+      });
+      set({ tunnelLab: res.state });
+      return res;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Failed to stop tunnel attack" });
+      throw err;
+    } finally {
+      set({ busyAction: null });
     }
   },
 
@@ -311,6 +381,14 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
       return;
     }
     if (
+      et === "geo.command_visual" &&
+      typeof event.payload?.action === "string" &&
+      event.payload.action.startsWith("tunnel.")
+    ) {
+      void get().loadTunnelLabState();
+      return;
+    }
+    if (
       et.startsWith("tor.circuit_") ||
       et.startsWith("tor.stream_") ||
       et === "tor.consensus_updated" ||
@@ -341,6 +419,7 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
       streams: [],
       consensus: null,
       tunnels: null,
+      tunnelLab: null,
       transports: [],
       transportsHonestyNotice: "",
       torOptions: [],

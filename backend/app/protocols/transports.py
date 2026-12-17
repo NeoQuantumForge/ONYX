@@ -116,7 +116,7 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
             id="webtunnel",
             name="WebTunnel (HTTPS WebSocket-like Tunnel)",
             feasibility="full" if webtunnel_live_ok else "experimental",
-            deployable_in_lab=webtunnel_live_ok,
+            deployable_in_lab=True,
             available=webtunnel_live_ok,
             binary_name=webtunnel_probe.binary if webtunnel_probe else "webtunnel",
             binary_path=webtunnel_probe.path if webtunnel_probe else None,
@@ -145,8 +145,7 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
                 (
                     "Live Tor WebTunnel bridge execution is available on this host."
                     if webtunnel_live_ok
-                    else "Live Tor WebTunnel daemons remain gated until `webtunnel` binaries "
-                    "are installed; no throughput/latency claims are made without live execution."
+                    else "Interactive ONYX lab simulation, Lab-CA TLS 1.3 fronting plans, and tunnel attack testing are ready immediately; native binary execution activates once `webtunnel` is installed."
                 ),
             ],
         ),
@@ -154,7 +153,7 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
             id="snowflake",
             name="Snowflake (WebRTC Ephemeral Proxy)",
             feasibility="experimental",
-            deployable_in_lab=False,
+            deployable_in_lab=True,
             available=False,
             binary_name="snowflake-client",
             binary_path=snowflake_probe.path if snowflake_probe else None,
@@ -174,15 +173,15 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
                 "Domain-fronted or AMP-cached broker, volunteer WebRTC proxies, public STUN servers"
             ],
             limitations=[
-                "Server-side broker/proxy components are not packaged; config-inspection only.",
-                "Never simulated as real WebRTC traffic in ONYX.",
+                "Interactive ONYX lab simulation supports broker/STUN configuration, probe telemetry, and starvation/correlation attacks.",
+                "External WebRTC broker/proxy binaries are not installed in this container; telemetry is explicitly tagged SIMULATED.",
             ],
         ),
         PluggableTransportSpec(
             id="meek",
             name="meek (CDN Domain Fronting)",
-            feasibility="not_planned",
-            deployable_in_lab=False,
+            feasibility="experimental",
+            deployable_in_lab=True,
             available=False,
             binary_name=None,
             binary_path=None,
@@ -192,8 +191,8 @@ def build_transport_catalogue(capabilities: CapabilityReport) -> list[PluggableT
             client_requirements=["meek-client with front= and url= endpoints"],
             external_requirements_public=["Third-party CDN supporting domain fronting"],
             limitations=[
-                "Not planned for offline ONYX lab deployment (requires external CDN infrastructure).",
-                "Documented for protocol comparison completeness only.",
+                "Interactive ONYX lab simulation supports CDN domain-fronting parameters, edge throttling DoS, and WF/correlation comparisons.",
+                "Requires an external domain-fronting CDN for live public execution; lab runs are explicitly tagged SIMULATED.",
             ],
         ),
     ]

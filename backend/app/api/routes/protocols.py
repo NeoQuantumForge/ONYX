@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.schemas import (
@@ -26,6 +26,14 @@ from app.infrastructure.capabilities import inspect_capabilities
 from app.infrastructure.tor.torrc import audit_torrc
 from app.network.service import TopologyService
 from app.protocols.transports import OBFUSCATION_HONESTY_NOTICE, build_transport_catalogue
+from app.protocols.tunnel_lab import (
+    TransportId,
+    TunnelActionKind,
+    TunnelAttackKind,
+    TunnelCountermeasureId,
+    TunnelLabService,
+    TunnelRole,
+)
 from app.protocols.validation import (
     TOR_OPTION_ALLOWLIST,
     validate_bridge_line,
@@ -239,3 +247,139 @@ async def apply_protocol_to_topology(
         ),
         "as_of_seq": envelope.seq,
     }
+
+
+def _get_tunnel_lab(request: Request) -> TunnelLabService:
+    svc = getattr(request.app.state, "tunnel_lab", None)
+    if svc is None:
+        svc = TunnelLabService(
+            settings=request.app.state.settings,
+            db=request.app.state.db,
+            bus=request.app.state.bus,
+        )
+        request.app.state.tunnel_lab = svc
+    return svc
+
+
+class TunnelActionRequest(BaseModel):
+    transport: TransportId
+    action: TunnelActionKind
+    role: TunnelRole | None = None
+    target_node_id: str | None = None
+    target_node_name: str | None = None
+    country_code: str | None = None
+    iat_mode: int | None = Field(default=None, ge=0, le=2)
+    padding_mode: Literal["default", "reduced", "disabled"] | None = None
+    front_domain: str | None = None
+    secret_path: str | None = None
+    stun_server: str | None = None
+    extra_delay_ms: float | None = Field(default=None, ge=0.0, le=1500.0)
+    bandwidth_kbit: int | None = Field(default=None, ge=128, le=1000000)
+    countermeasure: TunnelCountermeasureId | None = None
+    topology_id: str | None = None
+
+
+class TunnelAttackRequest(BaseModel):
+    attack_type: TunnelAttackKind
+    transport: TransportId
+    role: TunnelRole = "bridge"
+    intensity: float = Field(default=0.75, ge=0.1, le=1.0)
+    iat_mode: int | None = Field(default=None, ge=0, le=2)
+    countermeasure: TunnelCountermeasureId = "none"
+    topology_id: str | None = None
+    target_node_id: str | None = None
+    target_node_name: str | None = None
+    country_code: str | None = None
+
+
+class TunnelAttackStopRequest(BaseModel):
+    countermeasure: TunnelCountermeasureId = "none"
+    topology_id: str | None = None
+
+
+@router.get("/tunnels/state")
+async def get_tunnel_lab_state(request: Request) -> dict[str, Any]:
+    """Return interactive tunnel sessions, cross-transport comparison, active attacks, and wire diagnostics."""
+    svc = _get_tunnel_lab(request)
+    seq = await request.app.state.bus.latest_seq()
+    return svc.get_state(as_of_seq=seq)
+
+
+@router.post("/tunnels/action")
+async def run_tunnel_lab_action(
+    body: TunnelActionRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> dict[str, Any]:
+    """Start, stop, configure, or probe any pluggable transport session and stream live metrics."""
+    _ = actor
+    svc = _get_tunnel_lab(request)
+    tor_mgr = getattr(request.app.state, "tor_manager", None)
+    active_dep = tor_mgr.get_active() if tor_mgr else None
+    return await svc.execute_action(
+        transport=body.transport,
+        action=body.action,
+        role=body.role,
+        target_node_id=body.target_node_id,
+        target_node_name=body.target_node_name,
+        country_code=body.country_code,
+        iat_mode=body.iat_mode,
+        padding_mode=body.padding_mode,
+        front_domain=body.front_domain,
+        secret_path=body.secret_path,
+        stun_server=body.stun_server,
+        extra_delay_ms=body.extra_delay_ms,
+        bandwidth_kbit=body.bandwidth_kbit,
+        countermeasure=body.countermeasure,
+        topology_id=body.topology_id,
+        deployment_id=active_dep.id if active_dep else None,
+    )
+
+
+@router.post("/tunnels/attack")
+async def launch_tunnel_attack(
+    body: TunnelAttackRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> dict[str, Any]:
+    """Trigger a tunnel attack or compromise simulation across any transport and proxy/relay role."""
+    _ = actor
+    svc = _get_tunnel_lab(request)
+    tor_mgr = getattr(request.app.state, "tor_manager", None)
+    active_dep = tor_mgr.get_active() if tor_mgr else None
+    return await svc.launch_attack(
+        attack_type=body.attack_type,
+        transport=body.transport,
+        role=body.role,
+        intensity=body.intensity,
+        iat_mode=body.iat_mode,
+        countermeasure=body.countermeasure,
+        topology_id=body.topology_id,
+        deployment_id=active_dep.id if active_dep else None,
+        target_node_id=body.target_node_id,
+        target_node_name=body.target_node_name,
+        country_code=body.country_code,
+    )
+
+
+@router.post("/tunnels/attack/{attack_id}/stop")
+async def stop_tunnel_attack(
+    attack_id: str,
+    body: TunnelAttackStopRequest,
+    request: Request,
+    actor: str = Depends(require_operator),
+) -> dict[str, Any]:
+    """Stop or mitigate an active tunnel attack with an optional defence countermeasure."""
+    _ = actor
+    svc = _get_tunnel_lab(request)
+    tor_mgr = getattr(request.app.state, "tor_manager", None)
+    active_dep = tor_mgr.get_active() if tor_mgr else None
+    try:
+        return await svc.stop_attack(
+            attack_id=attack_id,
+            countermeasure=body.countermeasure,
+            topology_id=body.topology_id,
+            deployment_id=active_dep.id if active_dep else None,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

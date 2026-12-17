@@ -54,6 +54,12 @@ import type {
   GeoActionResponse,
   ProtocolApplyRequest,
   ProtocolApplyResponse,
+  TunnelActionRequest,
+  TunnelActionResponse,
+  TunnelAttackRequest,
+  TunnelAttackResponse,
+  TunnelCountermeasureId,
+  TunnelLabStateResponse,
   ShowcaseScenarioListResponse,
   ShowcaseScenarioRunResponse,
   GeoAsymmetricRaptorRequest,
@@ -1171,6 +1177,29 @@ export const onyxApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getTunnelLabState: () =>
+    requestJson<TunnelLabStateResponse>("/protocols/tunnels/state"),
+  runTunnelLabAction: (payload: TunnelActionRequest) =>
+    requestJson<TunnelActionResponse>("/protocols/tunnels/action", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  launchTunnelAttack: (payload: TunnelAttackRequest) =>
+    requestJson<TunnelAttackResponse>("/protocols/tunnels/attack", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  stopTunnelAttack: (
+    attackId: string,
+    payload?: { countermeasure?: TunnelCountermeasureId; topology_id?: string | null }
+  ) =>
+    requestJson<TunnelAttackResponse>(
+      `/protocols/tunnels/attack/${encodeURIComponent(attackId)}/stop`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      }
+    ),
   runBaselineTelemetrySuite: (payload?: { topology_id?: string | null; deployment_id?: string | null }) =>
     requestJson<Record<string, unknown>>("/traffic/probes/baseline", {
       method: "POST",

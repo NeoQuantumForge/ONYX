@@ -23,6 +23,7 @@ import {
   MultiCountryBuilderPanel,
   NodeGeoControls,
   ProtocolQuickManager,
+  TunnelAttackSuitePanel,
   UnifiedScenarioRunner,
   VivaShowcaseBar,
   VivaTeleprompterCard,
@@ -1408,7 +1409,12 @@ export function GlobeModePage() {
             />
           )}
 
-          {!zenPresentationMode && protocolsOpen && <ProtocolQuickManager />}
+          {!zenPresentationMode && protocolsOpen && (
+            <div className="space-y-3">
+              <ProtocolQuickManager />
+              <TunnelAttackSuitePanel compact />
+            </div>
+          )}
 
           {!zenPresentationMode && scenariosOpen && (
             <UnifiedScenarioRunner

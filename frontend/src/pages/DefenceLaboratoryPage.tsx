@@ -15,6 +15,7 @@ import {
   CircuitPaddingControls,
   CircuitPaddingTelemetryCharts,
   FailureImpactPanel,
+  TunnelAttackSuitePanel,
   OnionPowControls,
   OnionPowTelemetryCharts,
 } from "../features/geo-lab";
@@ -1853,6 +1854,7 @@ export function DefenceLaboratoryPage() {
       </div>
 
       {/* Live Infrastructure Resilience & Failure Impact Modeling */}
+      <TunnelAttackSuitePanel compact />
       <FailureImpactPanel />
     </div>
   );

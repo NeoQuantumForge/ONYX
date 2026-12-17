@@ -11,12 +11,13 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
+import { TunnelAttackSuitePanel } from "../features/geo-lab";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
-import type { CaptureRecordResponse } from "../types/api";
+import type { CaptureRecordResponse, TunnelComparisonRow } from "../types/api";
 
 function orconnVariant(status: string): StatusVariant {
   switch (status.toUpperCase()) {
@@ -47,9 +48,12 @@ export function TunnelObservatoryPage() {
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const tunnels = useTorStore((s) => s.tunnels);
+  const tunnelLab = useTorStore((s) => s.tunnelLab);
   const busyAction = useTorStore((s) => s.busyAction);
   const error = useTorStore((s) => s.error);
   const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
+  const loadTunnelLabState = useTorStore((s) => s.loadTunnelLabState);
+  const runTunnelAction = useTorStore((s) => s.runTunnelAction);
   const deployTopology = useTorStore((s) => s.deployTopology);
   const runSocksProbe = useTorStore((s) => s.runSocksProbe);
   const clearError = useTorStore((s) => s.clearError);
@@ -60,11 +64,12 @@ export function TunnelObservatoryPage() {
 
   useEffect(() => {
     void refreshLiveTorState();
+    void loadTunnelLabState();
     void onyxApi
       .listCaptures()
       .then((res) => setCaptures(res.captures ?? []))
       .catch(() => undefined);
-  }, [refreshLiveTorState]);
+  }, [refreshLiveTorState, loadTunnelLabState]);
 
   useEffect(() => {
     if (!activeDeployment || activeDeployment.status === "stopped" || activeDeployment.status === "failed") {
@@ -232,6 +237,162 @@ export function TunnelObservatoryPage() {
           source="probe:socks5h_http"
         />
       </div>
+
+      {/* Interactive Cross-Transport Tunnel Diagnostics & Resilience Matrix */}
+      {tunnelLab && tunnelLab.comparison_matrix.length > 0 && (
+        <Panel
+          title="Interactive Pluggable Transport Telemetry & Resilience Matrix"
+          subtitle="Live session status, RTT/goodput, DPI detectability, WF Top-1 accuracy, and end-to-end correlation r across Plain Tor, obfs4, WebTunnel, Snowflake, and meek."
+          mode="real"
+          source="/api/v1/protocols/tunnels/state"
+          actions={
+            <button
+              type="button"
+              onClick={() => void loadTunnelLabState()}
+              className="rounded border border-slate-700 bg-onyx-bg px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-cyan-500"
+            >
+              Sync Tunnels
+            </button>
+          }
+        >
+          <div className="space-y-3">
+            <DataTable
+              rows={tunnelLab.comparison_matrix}
+              rowKey={(r) => r.transport}
+              maxHeightClassName="max-h-60"
+              columns={
+                [
+                  {
+                    key: "name",
+                    header: "Transport",
+                    sortValue: (r) => r.name,
+                    render: (r) => (
+                      <div className="font-mono">
+                        <span className="font-semibold text-cyan-200">{r.transport}</span>
+                        <span className="ml-1.5 text-[10px] text-slate-400">
+                          ({r.execution_mode === "real" ? "LIVE" : "SIM"})
+                        </span>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    sortValue: (r) => r.status,
+                    render: (r) => (
+                      <StatusBadge
+                        variant={
+                          r.status === "running"
+                            ? "ok"
+                            : r.status === "degraded"
+                              ? "warning"
+                              : r.status === "blocked"
+                                ? "failed"
+                                : "stopped"
+                        }
+                        label={r.status.toUpperCase()}
+                      />
+                    ),
+                  },
+                  {
+                    key: "rtt",
+                    header: "RTT / Goodput",
+                    align: "right",
+                    sortValue: (r) => r.rtt_ms,
+                    render: (r) => (
+                      <span className="font-mono text-slate-200">
+                        {r.rtt_ms} ms · {r.goodput_mbps} Mb/s
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "dpi",
+                    header: "DPI / WF / Corr r",
+                    align: "right",
+                    sortValue: (r) => r.dpi_detectability_pct,
+                    render: (r) => (
+                      <span className="font-mono text-[11px] text-amber-200">
+                        {r.dpi_detectability_pct}% / {r.wf_accuracy_pct}% / r={r.correlation_r}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "iat",
+                    header: "IAT / Defence",
+                    render: (r) => (
+                      <span className="font-mono text-[10px] text-emerald-300">
+                        iat={r.iat_mode} ({r.iat_resilience_pct}%) · {r.countermeasure}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "ctrl",
+                    header: "Controls",
+                    render: (r) => (
+                      <div className="flex gap-1 font-mono text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ensureAuthorized()) return;
+                            void runTunnelAction({
+                              transport: r.transport,
+                              action: "probe",
+                              topology_id: activeTopology?.id ?? null,
+                            });
+                          }}
+                          className="rounded border border-cyan-700/70 bg-cyan-950/60 px-1.5 py-0.5 text-cyan-200 hover:bg-cyan-900"
+                        >
+                          Probe
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ensureAuthorized()) return;
+                            void runTunnelAction({
+                              transport: r.transport,
+                              action: r.status === "stopped" ? "start" : "stop",
+                              topology_id: activeTopology?.id ?? null,
+                            });
+                          }}
+                          className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
+                        >
+                          {r.status === "stopped" ? "Start" : "Stop"}
+                        </button>
+                      </div>
+                    ),
+                  },
+                ] as Column<TunnelComparisonRow>[]
+              }
+            />
+
+            <div className="h-52 w-full rounded border border-onyx-border bg-onyx-bg/80 p-2">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={tunnelLab.comparison_matrix}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="transport" stroke="#94a3b8" tick={{ fontSize: 10 }} />
+                  <YAxis yAxisId="ms" stroke="#38bdf8" tick={{ fontSize: 10 }} />
+                  <YAxis yAxisId="mbps" orientation="right" stroke="#10b981" tick={{ fontSize: 10 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#020617",
+                      borderColor: "#334155",
+                      color: "#e2e8f0",
+                      fontSize: "11px",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "10px" }} />
+                  <Bar yAxisId="ms" dataKey="rtt_ms" name="RTT (ms)" fill="#38bdf8" />
+                  <Bar yAxisId="ms" dataKey="jitter_ms" name="Jitter (ms)" fill="#a78bfa" />
+                  <Bar yAxisId="mbps" dataKey="goodput_mbps" name="Goodput (Mbit/s)" fill="#10b981" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {/* Full Tunnel Attack & Compromise Diagnostics */}
+      <TunnelAttackSuitePanel />
 
       {/* Bridges & Bridge Clients */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

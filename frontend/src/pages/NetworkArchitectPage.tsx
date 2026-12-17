@@ -17,6 +17,7 @@ import {
   MultiCountryBuilderPanel,
   NodeGeoControls,
   ProtocolQuickManager,
+  TunnelAttackSuitePanel,
   UnifiedScenarioRunner,
 } from "../features/geo-lab";
 import {
@@ -691,6 +692,7 @@ export function NetworkArchitectPage() {
 
           {/* Direct Protocol & Pluggable Transport Manager */}
           <ProtocolQuickManager />
+          <TunnelAttackSuitePanel compact />
 
           {/* One-Click Curated Scenarios & Unified Runner */}
           <UnifiedScenarioRunner

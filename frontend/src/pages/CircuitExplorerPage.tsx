@@ -12,6 +12,7 @@ import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { useGeoStore } from "../stores/geoStore";
+import { normalizeCountryCode } from "../features/geo-lab/countryMatch";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import type { CircuitDetailResponse } from "../types/api";
@@ -134,7 +135,10 @@ export function CircuitExplorerPage() {
         countryOnlyFilter &&
         selectedCountryCode &&
         !(c.path ?? []).some(
-          (h) => h.node_id && geoNodes[h.node_id]?.country_code === selectedCountryCode
+          (h) =>
+            h.node_id &&
+            normalizeCountryCode(geoNodes[h.node_id]?.country_code) ===
+              normalizeCountryCode(selectedCountryCode)
         )
       ) {
         return false;

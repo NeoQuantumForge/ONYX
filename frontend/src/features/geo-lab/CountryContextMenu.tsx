@@ -12,6 +12,12 @@ import {
   X,
 } from "lucide-react";
 import { useOperatorAuth } from "../../hooks/useOperatorAuth";
+import {
+  nodeMatchesCountry,
+  normalizeCountryCode,
+  resolveActiveTopologyGraph,
+  resolveNodeCountryCode,
+} from "./countryMatch";
 import { useGeoStore } from "../../stores/geoStore";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useUiStore } from "../../stores/uiStore";
@@ -61,14 +67,18 @@ const LINK_MEDIUM_OPTIONS: { value: LinkMedium; label: string }[] = [
 
 export function CountryContextMenu({ menu, onClose, onNotify }: CountryContextMenuProps) {
   const { ensureAuthorized } = useOperatorAuth();
+  const activeTopology = useTopologyStore((s) => s.activeTopology);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const nodesMap = useTopologyStore((s) => s.nodes);
+  const linksMap = useTopologyStore((s) => s.links);
   const addNode = useTopologyStore((s) => s.addNode);
   const deleteNode = useTopologyStore((s) => s.deleteNode);
   const addLink = useTopologyStore((s) => s.addLink);
   const loadTopology = useTopologyStore((s) => s.loadTopology);
 
+  const countries = useGeoStore((s) => s.countries);
   const geoNodes = useGeoStore((s) => s.nodes);
+  const linkPhysics = useGeoStore((s) => s.linkPhysics);
   const censorship = useGeoStore((s) => s.censorship);
   const pinNodeCountry = useGeoStore((s) => s.pinNodeCountry);
   const setCountryCensorship = useGeoStore((s) => s.setCountryCensorship);
@@ -84,20 +94,22 @@ export function CountryContextMenu({ menu, onClose, onNotify }: CountryContextMe
   const [linkMedium, setLinkMedium] = useState<LinkMedium>("subsea_fiber");
   const [busy, setBusy] = useState(false);
 
-  const allNodes = useMemo(() => Object.values(nodesMap), [nodesMap]);
-  const countryNodes = useMemo(
-    () =>
-      allNodes.filter((n) => {
-        const gm = geoNodes[n.id];
-        const cc =
-          gm?.country_code ??
-          (typeof n.config?.country_code === "string" ? n.config.country_code : "");
-        return cc.toUpperCase() === menu.countryCode.toUpperCase();
-      }),
-    [allNodes, geoNodes, menu.countryCode]
+  const normalizedMenuCc = useMemo(
+    () => normalizeCountryCode(menu.countryCode, countries),
+    [menu.countryCode, countries]
   );
 
-  const censorState = censorship[menu.countryCode];
+  const activeGraph = useMemo(
+    () => resolveActiveTopologyGraph(activeTopology, nodesMap, linksMap, geoNodes, linkPhysics),
+    [activeTopology, nodesMap, linksMap, geoNodes, linkPhysics]
+  );
+  const allNodes = activeGraph.nodes;
+  const countryNodes = useMemo(
+    () => allNodes.filter((n) => nodeMatchesCountry(n, normalizedMenuCc, geoNodes, countries)),
+    [allNodes, geoNodes, countries, normalizedMenuCc]
+  );
+
+  const censorState = censorship[normalizedMenuCc] ?? censorship[menu.countryCode];
   const currentCensorMode: CensorshipMode = censorState?.mode ?? "off";
   const currentBypass: BypassMethod = censorState?.bypass_method ?? "none";
 
@@ -279,7 +291,7 @@ export function CountryContextMenu({ menu, onClose, onNotify }: CountryContextMe
               <option value="">From…</option>
               {allNodes.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.name} ({geoNodes[n.id]?.country_code ?? "—"})
+                  {n.name} ({resolveNodeCountryCode(n, geoNodes, countries) || "—"})
                 </option>
               ))}
             </select>
@@ -292,7 +304,7 @@ export function CountryContextMenu({ menu, onClose, onNotify }: CountryContextMe
               <option value="">To…</option>
               {allNodes.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.name} ({geoNodes[n.id]?.country_code ?? "—"})
+                  {n.name} ({resolveNodeCountryCode(n, geoNodes, countries) || "—"})
                 </option>
               ))}
             </select>

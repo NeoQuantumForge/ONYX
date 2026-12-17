@@ -11,7 +11,12 @@ import {
 } from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
-import { FailureImpactPanel, OnionPowControls, OnionPowTelemetryCharts } from "../features/geo-lab";
+import {
+  FailureImpactPanel,
+  OnionPowControls,
+  OnionPowTelemetryCharts,
+  TunnelAttackSuitePanel,
+} from "../features/geo-lab";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
@@ -1684,6 +1689,9 @@ export function AttackLaboratoryPage() {
       </div>
 
       {/* Attack & Infrastructure Impact Breakdown (Per-Node, Cable, Satellite, Country) */}
+      {/* Full Interactive Tunnel Attack, Compromise & Resilience Suite */}
+      <TunnelAttackSuitePanel />
+
       <FailureImpactPanel />
 
       {/* Live Per-Packet / Header Breakdown Preview */}

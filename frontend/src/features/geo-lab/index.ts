@@ -48,6 +48,7 @@ export { CountryContextMenu, type CountryContextMenuState } from "./CountryConte
 export { CountryDossierDrawer } from "./CountryDossierDrawer";
 export { FailureImpactPanel } from "./FailureImpactPanel";
 export { ProtocolQuickManager } from "./ProtocolQuickManager";
+export { TunnelAttackSuitePanel } from "./TunnelAttackSuitePanel";
 export { UnifiedScenarioRunner } from "./UnifiedScenarioRunner";
 export {
   buildStageTelemetryDeltas,

@@ -53,6 +53,7 @@ import {
   pickCountryAtLatLon,
   type PickedCountry,
 } from "./countryPicker";
+import { normalizeCountryCode } from "../features/geo-lab/countryMatch";
 import {
   GLOBE_RADIUS,
   cartesianToLatLon,
@@ -174,6 +175,7 @@ interface InstancedGlyphBucketProps {
   translucent: boolean;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  onDoubleClickNode?: (item: PlacedNode) => void;
   onHoverNode: (nodeId: string | null) => void;
 }
 
@@ -183,6 +185,7 @@ function InstancedGlyphBucket({
   translucent,
   selectedNodeId,
   onSelectNode,
+  onDoubleClickNode,
   onHoverNode,
 }: InstancedGlyphBucketProps) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
@@ -227,6 +230,12 @@ function InstancedGlyphBucket({
         e.stopPropagation();
         if (e.instanceId !== undefined && items[e.instanceId]) {
           onSelectNode(items[e.instanceId].node.id);
+        }
+      }}
+      onDoubleClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        if (e.instanceId !== undefined && items[e.instanceId] && onDoubleClickNode) {
+          onDoubleClickNode(items[e.instanceId]);
         }
       }}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => {
@@ -877,6 +886,28 @@ export function GlobeScene({
     }
   };
 
+  const handleNodeDoubleClick = (item: PlacedNode) => {
+    if (!onDoubleClickCountry) return;
+    const cfg = (item.node.config ?? {}) as Record<string, unknown>;
+    const rawCode = cfg.country_code ?? cfg.country ?? cfg.iso2 ?? cfg.cc;
+    const iso = normalizeCountryCode(rawCode, countries);
+    if (iso) {
+      const cat = countries.find((c) => c.code.toUpperCase() === iso);
+      onDoubleClickCountry({
+        code: iso,
+        name: cat?.name ?? iso,
+        lat: item.lat,
+        lon: item.lon,
+        matchedByPolygon: true,
+      });
+      return;
+    }
+    const picked = pickCountryAtLatLon(item.lat, item.lon, countries);
+    if (picked) {
+      onDoubleClickCountry(picked);
+    }
+  };
+
   const handleGlobeSurfaceContextMenu = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     e.nativeEvent.preventDefault();
@@ -968,6 +999,7 @@ export function GlobeScene({
           translucent={false}
           selectedNodeId={selectedNodeId}
           onSelectNode={(id) => onSelectNode(id)}
+          onDoubleClickNode={handleNodeDoubleClick}
           onHoverNode={setHoveredNodeId}
         />
       ))}
@@ -979,6 +1011,7 @@ export function GlobeScene({
           translucent
           selectedNodeId={selectedNodeId}
           onSelectNode={(id) => onSelectNode(id)}
+          onDoubleClickNode={handleNodeDoubleClick}
           onHoverNode={setHoveredNodeId}
         />
       ))}

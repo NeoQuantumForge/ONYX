@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, Layers, Loader2, ShieldCheck } from "lucide-react";
+import { Activity, CheckCircle2, ExternalLink, Flame, Layers, Loader2, Play, ShieldCheck, Square } from "lucide-react";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useOperatorAuth } from "../../hooks/useOperatorAuth";
 import { onyxApi } from "../../services/api";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useTorStore } from "../../stores/torStore";
 import { useUiStore } from "../../stores/uiStore";
-import type { ProtocolApplyResponse } from "../../types/api";
+import type { ProtocolApplyResponse, TunnelRole } from "../../types/api";
 
 /**
  * Direct Protocol & Pluggable Transport Execution Manager.
@@ -19,24 +19,82 @@ export function ProtocolQuickManager() {
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const loadTopology = useTopologyStore((s) => s.loadTopology);
   const transports = useTorStore((s) => s.transports);
+  const tunnelLab = useTorStore((s) => s.tunnelLab);
   const loadProtocolCatalogue = useTorStore((s) => s.loadProtocolCatalogue);
+  const loadTunnelLabState = useTorStore((s) => s.loadTunnelLabState);
+  const runTunnelAction = useTorStore((s) => s.runTunnelAction);
+  const launchTunnelAttack = useTorStore((s) => s.launchTunnelAttack);
   const navigateWithContext = useUiStore((s) => s.navigateWithContext);
 
   const [selectedTransport, setSelectedTransport] = useState<
     "none" | "obfs4" | "webtunnel" | "snowflake" | "meek"
   >("obfs4");
+  const [selectedRole, setSelectedRole] = useState<TunnelRole>("bridge");
+  const [iatMode, setIatMode] = useState<number>(1);
   const [useBridges, setUseBridges] = useState(true);
   const [paddingMode, setPaddingMode] = useState<"default" | "reduced" | "disabled">("default");
   const [powDefense, setPowDefense] = useState(true);
   const [applying, setApplying] = useState(false);
   const [result, setResult] = useState<ProtocolApplyResponse | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (transports.length === 0) {
       void loadProtocolCatalogue();
     }
-  }, [transports.length, loadProtocolCatalogue]);
+    void loadTunnelLabState();
+  }, [transports.length, loadProtocolCatalogue, loadTunnelLabState]);
+
+  const activeSession = tunnelLab?.sessions.find((s) => s.transport === selectedTransport);
+
+  const handleTunnelControl = async (action: "start" | "stop" | "probe") => {
+    if (!ensureAuthorized()) return;
+    setApplying(true);
+    setError(null);
+    setActionMsg(null);
+    try {
+      const res = await runTunnelAction({
+        transport: selectedTransport,
+        action,
+        role: selectedRole,
+        iat_mode: iatMode,
+        padding_mode: paddingMode,
+        topology_id: activeTopologyId,
+      });
+      setActionMsg(
+        `${action.toUpperCase()} ${res.session.name}: status=${res.session.status.toUpperCase()} (${res.session.execution_mode.toUpperCase()}) · RTT ${res.session.last_rtt_ms} ms · ${res.session.last_goodput_mbps} Mbit/s`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Tunnel ${action} failed`);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const handleQuickDpiTest = async () => {
+    if (!ensureAuthorized()) return;
+    setApplying(true);
+    setError(null);
+    setActionMsg(null);
+    try {
+      const res = await launchTunnelAttack({
+        attack_type: "active_probing_dpi",
+        transport: selectedTransport,
+        role: selectedRole,
+        iat_mode: iatMode,
+        intensity: 0.8,
+        topology_id: activeTopologyId,
+      });
+      setActionMsg(
+        `DPI Probe on ${selectedTransport}/${selectedRole}: detectability=${res.session.dpi_detectability_pct}%, loss=${res.session.last_loss_pct}% (${res.measurements_recorded} frames logged).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Quick DPI attack failed");
+    } finally {
+      setApplying(false);
+    }
+  };
 
   const handleApply = async () => {
     if (!activeTopologyId || !ensureAuthorized()) return;
@@ -72,13 +130,24 @@ export function ProtocolQuickManager() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {transports.map((t) => (
-            <StatusBadge
-              key={t.id}
-              variant={t.available ? "available" : "unavailable"}
-              label={`${t.id}: ${t.available ? t.binary_name ?? "installed" : t.feasibility}`}
-            />
-          ))}
+          {transports.map((t) => {
+            const sess = tunnelLab?.sessions.find((s) => s.transport === t.id);
+            return (
+              <StatusBadge
+                key={t.id}
+                variant={
+                  sess?.status === "blocked"
+                    ? "failed"
+                    : sess?.status === "degraded"
+                      ? "warning"
+                      : t.available
+                        ? "available"
+                        : "info"
+                }
+                label={`${t.id}: ${t.available ? t.binary_name ?? "live" : "lab sim"}${sess ? ` (${sess.status})` : ""}`}
+              />
+            );
+          })}
         </div>
       </div>
 
@@ -95,11 +164,11 @@ export function ProtocolQuickManager() {
             }
             className="mt-1 w-full rounded border border-onyx-border bg-onyx-bg px-2 py-1.5 text-xs text-slate-100"
           >
-            <option value="none">Plain Tor (installed: tor)</option>
-            <option value="obfs4">obfs4 Bridge (installed: obfs4proxy)</option>
-            <option value="webtunnel">WebTunnel TLS 1.3 (Lab-CA plan / experimental)</option>
-            <option value="snowflake">Snowflake (experimental / missing binary)</option>
-            <option value="meek">Meek (not planned / missing binary)</option>
+            <option value="none">Plain Tor (live binary: tor)</option>
+            <option value="obfs4">obfs4 Bridge (live binary: obfs4proxy)</option>
+            <option value="webtunnel">WebTunnel TLS 1.3 (interactive Lab-CA sim)</option>
+            <option value="snowflake">Snowflake WebRTC (interactive lab sim)</option>
+            <option value="meek">meek CDN Fronting (interactive lab sim)</option>
           </select>
         </label>
 
@@ -150,6 +219,90 @@ export function ProtocolQuickManager() {
           Apply to Topology
         </button>
       </div>
+
+      {/* Interactive Start / Stop / Probe / Attack Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800/80 bg-onyx-bg/70 px-2.5 py-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 text-[10px] text-slate-400">
+            Role:
+            <select
+              aria-label="Tunnel Role"
+              value={selectedRole}
+              onChange={(e) => setSelectedRole(e.target.value as TunnelRole)}
+              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-200"
+            >
+              <option value="bridge">bridge</option>
+              <option value="proxy">proxy</option>
+              <option value="guard">guard</option>
+              <option value="middle">middle</option>
+              <option value="exit">exit</option>
+              <option value="client">client</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-1 text-[10px] text-slate-400">
+            IAT:
+            <select
+              aria-label="Quick IAT Mode"
+              value={iatMode}
+              onChange={(e) => setIatMode(Number(e.target.value))}
+              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-200"
+            >
+              <option value={0}>iat-mode=0</option>
+              <option value={1}>iat-mode=1</option>
+              <option value={2}>iat-mode=2</option>
+            </select>
+          </label>
+          {activeSession && (
+            <span className="text-[10px] text-cyan-300">
+              RTT {activeSession.last_rtt_ms}ms · {activeSession.last_goodput_mbps} Mbit/s · DPI {activeSession.dpi_detectability_pct}%
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            disabled={applying}
+            onClick={() => void handleTunnelControl("start")}
+            className="inline-flex items-center gap-1 rounded border border-emerald-600/70 bg-emerald-950/60 px-2 py-1 text-[10px] text-emerald-200 hover:bg-emerald-900"
+          >
+            <Play className="h-2.5 w-2.5" />
+            Start
+          </button>
+          <button
+            type="button"
+            disabled={applying}
+            onClick={() => void handleTunnelControl("probe")}
+            className="inline-flex items-center gap-1 rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-900"
+          >
+            <Activity className="h-2.5 w-2.5" />
+            Probe
+          </button>
+          <button
+            type="button"
+            disabled={applying}
+            onClick={() => void handleTunnelControl("stop")}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800"
+          >
+            <Square className="h-2.5 w-2.5" />
+            Stop
+          </button>
+          <button
+            type="button"
+            disabled={applying}
+            onClick={() => void handleQuickDpiTest()}
+            className="inline-flex items-center gap-1 rounded border border-rose-600/70 bg-rose-950/60 px-2 py-1 text-[10px] text-rose-200 hover:bg-rose-900"
+          >
+            <Flame className="h-2.5 w-2.5" />
+            DPI Attack Test
+          </button>
+        </div>
+      </div>
+
+      {actionMsg && (
+        <div className="rounded border border-cyan-700/60 bg-cyan-950/40 px-2.5 py-1.5 text-[11px] text-cyan-200">
+          {actionMsg}
+        </div>
+      )}
 
       {error && (
         <div className="rounded border border-rose-700/70 bg-rose-950/50 px-2.5 py-1.5 text-[11px] text-rose-200">

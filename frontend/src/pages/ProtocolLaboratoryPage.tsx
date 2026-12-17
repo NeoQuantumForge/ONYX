@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { DataTable, Panel, StatusBadge, type Column } from "../components/ui";
-import { ProtocolQuickManager } from "../features/geo-lab";
+import { ProtocolQuickManager, TunnelAttackSuitePanel } from "../features/geo-lab";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useGeoStore } from "../stores/geoStore";
@@ -12,6 +12,8 @@ import type {
   NodeModel,
   TorOptionsValidationReport,
   TorrcAuditReport,
+  TunnelRole,
+  TunnelTransportId,
   WebTunnelPlanResponse,
 } from "../types/api";
 
@@ -34,9 +36,14 @@ export function ProtocolLaboratoryPage() {
   const geoNodes = useGeoStore((s) => s.nodes);
   const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const transports = useTorStore((s) => s.transports);
+  const tunnelLab = useTorStore((s) => s.tunnelLab);
+  const busyAction = useTorStore((s) => s.busyAction);
   const honestyNotice = useTorStore((s) => s.transportsHonestyNotice);
   const torOptions = useTorStore((s) => s.torOptions);
   const loadProtocolCatalogue = useTorStore((s) => s.loadProtocolCatalogue);
+  const loadTunnelLabState = useTorStore((s) => s.loadTunnelLabState);
+  const runTunnelAction = useTorStore((s) => s.runTunnelAction);
+  const launchTunnelAttack = useTorStore((s) => s.launchTunnelAttack);
 
   const [optionSearch, setOptionSearch] = useState("");
   const [optionKey, setOptionKey] = useState("ConnectionPadding");
@@ -54,10 +61,75 @@ export function ProtocolLaboratoryPage() {
   const [wtPlan, setWtPlan] = useState<WebTunnelPlanResponse | null>(null);
   const [wtBusy, setWtBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [tunnelNotice, setTunnelNotice] = useState<string | null>(null);
+  const [cardDrafts, setCardDrafts] = useState<
+    Record<
+      string,
+      {
+        role?: TunnelRole;
+        iat_mode?: number;
+        padding_mode?: "default" | "reduced" | "disabled";
+        front_domain?: string;
+        secret_path?: string;
+        stun_server?: string;
+      }
+    >
+  >({});
 
   useEffect(() => {
     void loadProtocolCatalogue();
-  }, [loadProtocolCatalogue]);
+    void loadTunnelLabState();
+  }, [loadProtocolCatalogue, loadTunnelLabState]);
+
+  const handleCardTunnelAction = async (
+    transportId: TunnelTransportId,
+    action: "start" | "stop" | "probe" | "configure"
+  ) => {
+    if (!ensureAuth()) return;
+    setActionError(null);
+    setTunnelNotice(null);
+    const draft = cardDrafts[transportId] ?? {};
+    try {
+      const res = await runTunnelAction({
+        transport: transportId,
+        action,
+        role: draft.role ?? null,
+        iat_mode: draft.iat_mode ?? null,
+        padding_mode: draft.padding_mode ?? null,
+        front_domain: draft.front_domain ?? null,
+        secret_path: draft.secret_path ?? null,
+        stun_server: draft.stun_server ?? null,
+        topology_id: activeTopology?.id ?? null,
+      });
+      setTunnelNotice(
+        `${res.session.name}: ${action.toUpperCase()} completed (${res.session.execution_mode.toUpperCase()} · status ${res.session.status.toUpperCase()} · ${res.measurements_recorded} frames logged).`
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : `Tunnel ${action} failed`);
+    }
+  };
+
+  const handleCardQuickAttack = async (transportId: TunnelTransportId) => {
+    if (!ensureAuth()) return;
+    setActionError(null);
+    setTunnelNotice(null);
+    const draft = cardDrafts[transportId] ?? {};
+    try {
+      const res = await launchTunnelAttack({
+        attack_type: "active_probing_dpi",
+        transport: transportId,
+        role: draft.role ?? "bridge",
+        iat_mode: draft.iat_mode ?? null,
+        intensity: 0.75,
+        topology_id: activeTopology?.id ?? null,
+      });
+      setTunnelNotice(
+        `Triggered ${res.attack.title} on ${res.attack.transport}/${res.attack.role} (${res.measurements_recorded} frames pushed to Tunnel Observatory & Perf Lab).`
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Tunnel attack failed");
+    }
+  };
 
   const filteredOptions = useMemo(() => {
     const q = optionSearch.trim().toLowerCase();
@@ -246,59 +318,256 @@ export function ProtocolLaboratoryPage() {
         </Panel>
       )}
 
-      {/* Pluggable Transport Feasibility & Capability Matrix */}
+      {/* Interactive Pluggable Transport Control Matrix (No Inspect-Only Dead Ends) */}
       <Panel
-        title="Pluggable Transport Feasibility & Host Capability Matrix"
-        subtitle="Live host binary detection paired with offline laboratory feasibility and requirements (TOR_INFRASTRUCTURE.md §7)."
+        title="Interactive Pluggable Transport Control & Capability Matrix"
+        subtitle="Configure roles, IAT obfuscation, fronting/STUN parameters, and run Start / Probe / Attack directly across Plain Tor, obfs4, WebTunnel, Snowflake, and meek."
         mode="real"
         source="/api/v1/protocols/transports"
       >
+        {tunnelNotice && (
+          <div className="mb-3 rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-1.5 font-mono text-[11px] text-emerald-200">
+            {tunnelNotice}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {transports.map((t) => (
-            <div
-              key={t.id}
-              className="rounded-lg border border-onyx-border bg-onyx-surface/70 p-3.5 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-slate-100">{t.name}</div>
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge
-                    variant={
-                      t.feasibility === "full"
-                        ? "ok"
-                        : t.feasibility === "experimental"
-                          ? "warning"
-                          : "stopped"
-                    }
-                    label={t.feasibility.replace("_", " ")}
-                  />
-                  <StatusBadge
-                    variant={t.deployable_in_lab ? "available" : "unavailable"}
-                    label={t.deployable_in_lab ? "deployable" : "inspect only"}
-                  />
+          {transports.map((t) => {
+            const tid = t.id as TunnelTransportId;
+            const sess = tunnelLab?.sessions.find((s) => s.transport === tid);
+            const draft = cardDrafts[tid] ?? {};
+            const currentRole: TunnelRole = draft.role ?? sess?.role ?? "bridge";
+            const currentIat = draft.iat_mode ?? sess?.iat_mode ?? 0;
+            const currentPadding = draft.padding_mode ?? sess?.padding_mode ?? "default";
+            const currentFront = draft.front_domain ?? sess?.front_domain ?? "";
+            const currentPath = draft.secret_path ?? sess?.secret_path ?? "";
+            const currentStun = draft.stun_server ?? sess?.stun_server ?? "";
+
+            return (
+              <div
+                key={t.id}
+                data-testid={`transport-card-${t.id}`}
+                className="space-y-2.5 rounded-lg border border-onyx-border bg-onyx-surface/70 p-3.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-slate-100">{t.name}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge
+                      variant={
+                        sess?.status === "running"
+                          ? "ok"
+                          : sess?.status === "degraded"
+                            ? "warning"
+                            : sess?.status === "blocked"
+                              ? "failed"
+                              : "stopped"
+                      }
+                      label={(sess?.status ?? "ready").toUpperCase()}
+                    />
+                    <StatusBadge
+                      variant={t.available ? "available" : "info"}
+                      label={t.available ? "LIVE BINARY" : "LAB SIMULATION"}
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-cyan-200/90">{t.wire_protocol}</p>
+                <div className="font-mono text-[10px] text-slate-400">
+                  Binary: {t.binary_name ?? "lab-emulated"}{" "}
+                  {t.binary_version
+                    ? `(${t.binary_version})`
+                    : t.binary_path
+                      ? `(${t.binary_path})`
+                      : "(interactive lab simulator)"}
+                </div>
+
+                {/* Live Telemetry Strip from Backend Tunnel Lab */}
+                {sess && (
+                  <div className="grid grid-cols-4 gap-1.5 rounded border border-slate-800 bg-onyx-bg/80 p-2 font-mono text-[10px]">
+                    <div>
+                      <div className="text-slate-500">RTT</div>
+                      <div className="text-cyan-300">{sess.last_rtt_ms} ms</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">GOODPUT</div>
+                      <div className="text-emerald-300">{sess.last_goodput_mbps} Mb/s</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">DPI DETECT</div>
+                      <div className="text-rose-300">{sess.dpi_detectability_pct}%</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">WF TOP-1</div>
+                      <div className="text-amber-300">{sess.wf_accuracy_pct}%</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Interactive Parameters */}
+                <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+                  <label className="block">
+                    <span className="text-slate-400">Role</span>
+                    <select
+                      aria-label={`${t.id} role`}
+                      value={currentRole}
+                      onChange={(e) =>
+                        setCardDrafts((prev) => ({
+                          ...prev,
+                          [tid]: { ...prev[tid], role: e.target.value as TunnelRole },
+                        }))
+                      }
+                      className="mt-0.5 w-full rounded border border-slate-700 bg-onyx-bg px-1.5 py-1 text-[10px] text-slate-200"
+                    >
+                      <option value="bridge">bridge</option>
+                      <option value="proxy">proxy</option>
+                      <option value="guard">guard</option>
+                      <option value="middle">middle</option>
+                      <option value="exit">exit</option>
+                      <option value="client">client</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-slate-400">IAT Mode</span>
+                    <select
+                      aria-label={`${t.id} iat`}
+                      value={currentIat}
+                      onChange={(e) =>
+                        setCardDrafts((prev) => ({
+                          ...prev,
+                          [tid]: { ...prev[tid], iat_mode: Number(e.target.value) },
+                        }))
+                      }
+                      className="mt-0.5 w-full rounded border border-slate-700 bg-onyx-bg px-1.5 py-1 text-[10px] text-slate-200"
+                    >
+                      <option value={0}>iat=0 (off)</option>
+                      <option value={1}>iat=1 (burst)</option>
+                      <option value={2}>iat=2 (full)</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-slate-400">Padding</span>
+                    <select
+                      aria-label={`${t.id} padding`}
+                      value={currentPadding}
+                      onChange={(e) =>
+                        setCardDrafts((prev) => ({
+                          ...prev,
+                          [tid]: {
+                            ...prev[tid],
+                            padding_mode: e.target.value as "default" | "reduced" | "disabled",
+                          },
+                        }))
+                      }
+                      className="mt-0.5 w-full rounded border border-slate-700 bg-onyx-bg px-1.5 py-1 text-[10px] text-slate-200"
+                    >
+                      <option value="default">default</option>
+                      <option value="reduced">reduced</option>
+                      <option value="disabled">disabled</option>
+                    </select>
+                  </label>
+                </div>
+
+                {(tid === "webtunnel" || tid === "snowflake" || tid === "meek") && (
+                  <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                    <label className="block">
+                      <span className="text-slate-400">
+                        {tid === "snowflake" ? "Broker Front" : "Front Domain"}
+                      </span>
+                      <input
+                        type="text"
+                        value={currentFront}
+                        onChange={(e) =>
+                          setCardDrafts((prev) => ({
+                            ...prev,
+                            [tid]: { ...prev[tid], front_domain: e.target.value },
+                          }))
+                        }
+                        className="mt-0.5 w-full rounded border border-slate-700 bg-onyx-bg px-1.5 py-1 text-[10px] text-slate-200"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-slate-400">
+                        {tid === "snowflake" ? "STUN / ICE" : "Secret / Poll Path"}
+                      </span>
+                      <input
+                        type="text"
+                        value={tid === "snowflake" ? currentStun : currentPath}
+                        onChange={(e) =>
+                          setCardDrafts((prev) => ({
+                            ...prev,
+                            [tid]:
+                              tid === "snowflake"
+                                ? { ...prev[tid], stun_server: e.target.value }
+                                : { ...prev[tid], secret_path: e.target.value },
+                          }))
+                        }
+                        className="mt-0.5 w-full rounded border border-slate-700 bg-onyx-bg px-1.5 py-1 text-[10px] text-slate-200"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* Interactive Action Buttons */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 font-mono text-[10px]">
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void handleCardTunnelAction(tid, "start")}
+                    className="rounded border border-emerald-600/70 bg-emerald-950/60 px-2 py-1 font-semibold text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
+                  >
+                    Start / Simulate
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void handleCardTunnelAction(tid, "probe")}
+                    className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-1 text-cyan-200 hover:bg-cyan-900/70 disabled:opacity-50"
+                  >
+                    Run Probe
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void handleCardTunnelAction(tid, "stop")}
+                    className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Stop
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void handleCardQuickAttack(tid)}
+                    className="rounded border border-rose-600/70 bg-rose-950/60 px-2 py-1 text-rose-200 hover:bg-rose-900/70 disabled:opacity-50"
+                  >
+                    DPI Attack
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateWithContext("tunnel-observatory")}
+                    className="ml-auto rounded border border-indigo-700/60 bg-indigo-950/50 px-2 py-1 text-indigo-200 hover:bg-indigo-900/60"
+                  >
+                    Observatory →
+                  </button>
+                </div>
+
+                <div className="space-y-1 border-t border-slate-800/70 pt-1.5 text-[11px]">
+                  <div>
+                    <span className="font-semibold text-slate-300">Lab Requirements: </span>
+                    <span className="text-slate-400">
+                      {(t.server_requirements ?? []).join(" · ")}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-300">Provenance &amp; Scope: </span>
+                    <span className="text-slate-400">{(t.limitations ?? []).join(" ")}</span>
+                  </div>
                 </div>
               </div>
-              <p className="mt-1.5 text-[11px] text-cyan-200/90">{t.wire_protocol}</p>
-              <div className="mt-2 font-mono text-[10px] text-slate-400">
-                Binary: {t.binary_name ?? "none"}{" "}
-                {t.binary_version ? `(${t.binary_version})` : t.binary_path ? `(${t.binary_path})` : "(not installed)"}
-              </div>
-              <div className="mt-2 space-y-1.5 text-[11px]">
-                <div>
-                  <span className="font-semibold text-slate-300">Lab Requirements: </span>
-                  <span className="text-slate-400">
-                    {(t.server_requirements ?? []).join(" · ")}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-300">Limitations: </span>
-                  <span className="text-slate-400">{(t.limitations ?? []).join(" ")}</span>
-                </div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </Panel>
+
+      {/* Full Interactive Tunnel Attack & Compromise Suite */}
+      <TunnelAttackSuitePanel />
 
       {/* Phase 13 WebTunnel Offline Stretch: Lab-CA PKI & TLS Fronting Planner */}
       <Panel
