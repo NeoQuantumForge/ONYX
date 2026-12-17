@@ -13,6 +13,7 @@ import {
   type OnNodeDrag,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { useGeoStore } from "../../stores/geoStore";
 import { isLinkSeveredByPartitions, useRuntimeStore } from "../../stores/runtimeStore";
 import type {
   LinkModel,
@@ -56,6 +57,7 @@ function TopologyCanvasInner({
   const { screenToFlowPosition } = useReactFlow();
   const nodeRuntime = useRuntimeStore((s) => s.nodeRuntime);
   const partitions = useRuntimeStore((s) => s.partitions);
+  const linkPhysics = useGeoStore((s) => s.linkPhysics);
 
   const issueCountsByNode = useMemo(() => {
     const map: Record<string, { errors: number; warnings: number }> = {};
@@ -111,38 +113,79 @@ function TopologyCanvasInner({
       links.map((link) => {
         const activeConds = hasActiveLinkConditions(link.conditions);
         const condSummary = formatConditionsSummary(link.conditions);
-        const severed = isLinkSeveredByPartitions(link.id, link.a, link.b, partitions);
+        const phys = linkPhysics[link.id];
+        const geoSevered = phys?.transport_medium === "severed" || (phys?.loss_pct ?? 0) >= 99.9;
+        const geoFailover = Boolean(phys?.failover_active);
+        const severed = isLinkSeveredByPartitions(link.id, link.a, link.b, partitions) || geoSevered;
+        const med: string = phys?.transport_medium ?? link.conditions?.medium ?? "auto";
+        const medTag =
+          med === "subsea_fiber"
+            ? phys?.cable_name
+              ? `subsea:${phys.cable_name}`
+              : "subsea"
+            : med === "leo_satellite"
+              ? "LEO sat"
+              : med === "meo_satellite"
+                ? "MEO sat"
+                : med === "geo_satellite"
+                  ? "GEO sat"
+                  : med === "bridge_relay"
+                    ? "bridge"
+                    : med === "terrestrial_fiber"
+                      ? "fiber"
+                      : "";
+        const geoRttPart = phys && phys.rtt_ms > 0 ? `${Math.round(phys.rtt_ms)}ms` : "";
+        const edgeLabel = severed
+          ? geoSevered
+            ? "SEVERED"
+            : "PARTITIONED"
+          : [geoFailover ? "REROUTED" : medTag, condSummary || geoRttPart]
+              .filter(Boolean)
+              .join(" · ") || (link.kind === "logical" ? "logical" : undefined);
+
         const stroke = severed
-          ? "#64748b"
+          ? "#f43f5e"
           : link.id === selectedLinkId
             ? "#22d3ee"
-            : link.kind === "logical"
-              ? "#a78bfa"
-              : link.kind === "lan"
-                ? "#34d399"
-                : activeConds
-                  ? "#f59e0b"
-                  : "#64748b";
+            : geoFailover
+              ? "#f59e0b"
+              : med.includes("satellite")
+                ? "#38bdf8"
+                : med === "subsea_fiber"
+                  ? "#06b6d4"
+                  : link.kind === "logical"
+                    ? "#a78bfa"
+                    : link.kind === "lan"
+                      ? "#34d399"
+                      : activeConds
+                        ? "#f59e0b"
+                        : "#64748b";
         return {
           id: link.id,
           source: link.a,
           target: link.b,
           selected: link.id === selectedLinkId,
-          animated: !severed && activeConds,
-          label: severed
-            ? "PARTITIONED"
-            : condSummary || (link.kind === "logical" ? "logical" : undefined),
-          labelStyle: { fill: severed ? "#94a3b8" : "#e2e8f0", fontSize: 10, fontFamily: "monospace" },
-          labelBgStyle: { fill: "#0f172a", fillOpacity: 0.9 },
+          animated: !severed && (activeConds || geoFailover || med.includes("satellite")),
+          label: edgeLabel,
+          labelStyle: {
+            fill: severed ? "#fda4af" : geoFailover ? "#fde68a" : "#e2e8f0",
+            fontSize: 10,
+            fontFamily: "monospace",
+          },
+          labelBgStyle: { fill: "#0f172a", fillOpacity: 0.92 },
           style: {
             stroke,
-            strokeWidth: link.id === selectedLinkId ? 2.5 : 1.75,
-            strokeDasharray: severed ? "4 6" : link.kind === "logical" ? "5 5" : undefined,
-            opacity: severed ? 0.55 : 1,
+            strokeWidth: link.id === selectedLinkId ? 2.5 : geoFailover ? 2.2 : 1.75,
+            strokeDasharray: severed
+              ? "4 6"
+              : link.kind === "logical" || med.includes("satellite")
+                ? "5 5"
+                : undefined,
+            opacity: severed ? 0.7 : 1,
           },
         };
       }),
-    [links, selectedLinkId, partitions]
+    [links, selectedLinkId, partitions, linkPhysics]
   );
 
   const handleDragOver = useCallback((event: React.DragEvent) => {

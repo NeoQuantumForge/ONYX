@@ -73,7 +73,7 @@ export function CircuitPaddingTelemetryCharts() {
           <ProvenanceBadge mode={circuitPadding.telemetry_mode} />
         </div>
         <div className="h-44 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={transitionData} margin={{ top: 6, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="step" tick={{ fill: "#94a3b8", fontSize: 10 }} />
@@ -82,6 +82,7 @@ export function CircuitPaddingTelemetryCharts() {
                 contentStyle={{
                   backgroundColor: "#0f172a",
                   border: "1px solid #334155",
+                  color: "#e2e8f0",
                   fontSize: "10px",
                 }}
               />
@@ -122,7 +123,7 @@ export function CircuitPaddingTelemetryCharts() {
           <ProvenanceBadge mode="inferred" />
         </div>
         <div className="h-44 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={classifierBarData} margin={{ top: 6, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="metric" tick={{ fill: "#94a3b8", fontSize: 10 }} />
@@ -131,6 +132,7 @@ export function CircuitPaddingTelemetryCharts() {
                 contentStyle={{
                   backgroundColor: "#0f172a",
                   border: "1px solid #334155",
+                  color: "#e2e8f0",
                   fontSize: "10px",
                 }}
               />

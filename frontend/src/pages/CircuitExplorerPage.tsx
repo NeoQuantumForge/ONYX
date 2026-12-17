@@ -1,4 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
@@ -28,8 +37,11 @@ export function CircuitExplorerPage() {
   const setSelectedNodeId = useUiStore((s) => s.setSelectedNodeId);
   const storeCircuitId = useUiStore((s) => s.selectedCircuitId);
   const setStoreCircuitId = useUiStore((s) => s.setSelectedCircuitId);
+  const selectedCountryCode = useUiStore((s) => s.selectedCountryCode);
   const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const geoNodes = useGeoStore((s) => s.nodes);
+  const focusCamera = useGeoStore((s) => s.focusCamera);
+  const [countryOnlyFilter, setCountryOnlyFilter] = useState(false);
 
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const circuits = useTorStore((s) => s.circuits);
@@ -118,9 +130,28 @@ export function CircuitExplorerPage() {
       if (controllerFilter !== "ALL" && c.controller_node_id !== controllerFilter) return false;
       if (pathSelFilter !== "ALL" && c.path_selection !== pathSelFilter) return false;
       if (relayFilter !== "ALL" && !(c.path ?? []).some((h) => h.node_id === relayFilter)) return false;
+      if (
+        countryOnlyFilter &&
+        selectedCountryCode &&
+        !(c.path ?? []).some(
+          (h) => h.node_id && geoNodes[h.node_id]?.country_code === selectedCountryCode
+        )
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [circuits, statusFilter, purposeFilter, controllerFilter, pathSelFilter, relayFilter]);
+  }, [
+    circuits,
+    statusFilter,
+    purposeFilter,
+    controllerFilter,
+    pathSelFilter,
+    relayFilter,
+    countryOnlyFilter,
+    selectedCountryCode,
+    geoNodes,
+  ]);
 
   const selectedCircuit: CircuitDetailResponse | null = useMemo(() => {
     if (selectedCircuitId) {
@@ -449,7 +480,57 @@ export function CircuitExplorerPage() {
             </option>
           ))}
         </select>
+        {selectedCountryCode && (
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-cyan-700/60 bg-cyan-950/40 px-2 py-1 font-mono text-[11px] text-cyan-200">
+            <input
+              type="checkbox"
+              checked={countryOnlyFilter}
+              onChange={(e) => setCountryOnlyFilter(e.target.checked)}
+              className="rounded border-slate-600 bg-onyx-bg text-cyan-500"
+            />
+            <span>Synced Country ({selectedCountryCode})</span>
+          </label>
+        )}
       </div>
+
+      {/* Circuit Build-Time Distribution Chart */}
+      {filteredCircuits.some((c) => typeof c.build_time_ms === "number" && c.build_time_ms > 0) && (
+        <Panel
+          title="Circuit Build Time Distribution (ms)"
+          subtitle="Measured end-to-end Tor circuit construction latency across built circuits."
+          mode="real"
+          source="/api/v1/tor/circuits"
+        >
+          <div className="h-44 w-full">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart
+                data={filteredCircuits
+                  .filter((c) => typeof c.build_time_ms === "number" && c.build_time_ms > 0)
+                  .slice(-24)
+                  .map((c) => ({
+                    id: `#${c.tor_circ_id}`,
+                    buildMs: Number(c.build_time_ms),
+                  }))}
+                margin={{ top: 6, right: 12, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="id" stroke="#94a3b8" tick={{ fontSize: 10 }} />
+                <YAxis stroke="#94a3b8" tick={{ fontSize: 10 }} unit=" ms" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0b1120",
+                    borderColor: "#334155",
+                    color: "#e2e8f0",
+                    fontSize: "11px",
+                    fontFamily: "monospace",
+                  }}
+                />
+                <Bar dataKey="buildMs" name="Build Time (ms)" fill="#22d3ee" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+      )}
 
       {/* Main Split: Circuits Table + Detail View */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -564,12 +645,16 @@ export function CircuitExplorerPage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const firstHopId = selectedCircuit.path?.[0]?.node_id ?? null;
+                      const gm = firstHopId ? geoNodes[firstHopId] : undefined;
+                      if (gm) focusCamera(gm.lat, gm.lon, gm.name);
+                      setStoreCircuitId(selectedCircuit.id);
                       navigateWithContext("globe-mode", {
                         circuitId: selectedCircuit.id,
-                        nodeId: selectedCircuit.path?.[0]?.node_id ?? null,
-                      })
-                    }
+                        nodeId: firstHopId,
+                      });
+                    }}
                     className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900/70"
                   >
                     Inspect on Globe

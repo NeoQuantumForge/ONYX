@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Panel, StatusBadge } from "../components/ui";
+import { DataTable, Panel, StatusBadge, type Column } from "../components/ui";
 import { ProtocolQuickManager } from "../features/geo-lab";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
+import { useGeoStore } from "../stores/geoStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
+import { useUiStore } from "../stores/uiStore";
 import type {
   BridgeLineValidationReport,
+  NodeModel,
   TorOptionsValidationReport,
   TorrcAuditReport,
   WebTunnelPlanResponse,
@@ -27,6 +30,9 @@ const SAMPLE_PUBLIC_DIRAUTH_TORRC = [
 export function ProtocolLaboratoryPage() {
   const { ensureAuthorized: ensureAuth } = useOperatorAuth();
   const activeTopology = useTopologyStore((s) => s.activeTopology);
+  const loadTopology = useTopologyStore((s) => s.loadTopology);
+  const geoNodes = useGeoStore((s) => s.nodes);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const transports = useTorStore((s) => s.transports);
   const honestyNotice = useTorStore((s) => s.transportsHonestyNotice);
   const torOptions = useTorStore((s) => s.torOptions);
@@ -151,6 +157,94 @@ export function ProtocolLaboratoryPage() {
 
       {/* Direct Protocol & Pluggable Transport Apply Controls */}
       <ProtocolQuickManager />
+
+      {/* Synced Active Topology Node Protocol & Transport Matrix */}
+      {activeTopology && (activeTopology.nodes ?? []).length > 0 && (
+        <Panel
+          title={`Synced Active Topology Transport Matrix — ${activeTopology.name}`}
+          subtitle="Live per-node transport, bridge, padding, and Equi-X PoW posture synchronized with Globe Mode & Network Architect."
+          mode="real"
+          source="network.topology"
+          actions={
+            <button
+              type="button"
+              onClick={() => void loadTopology(activeTopology.id)}
+              className="rounded border border-slate-700 bg-onyx-bg px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-cyan-500"
+            >
+              Sync Topology
+            </button>
+          }
+        >
+          <DataTable
+            rows={activeTopology.nodes ?? []}
+            rowKey={(n) => n.id}
+            searchPlaceholder="Filter node, kind, country, or transport…"
+            searchFilter={(n, q) =>
+              `${n.name} ${n.kind} ${geoNodes[n.id]?.country_code ?? ""} ${String(n.config?.transport ?? n.config?.bridge_transport ?? "")}`
+                .toLowerCase()
+                .includes(q)
+            }
+            maxHeightClassName="max-h-56"
+            columns={
+              [
+                {
+                  key: "name",
+                  header: "Node",
+                  sortValue: (n) => n.name,
+                  render: (n) => (
+                    <button
+                      type="button"
+                      onClick={() => navigateWithContext("network-architect", { nodeId: n.id })}
+                      className="font-mono font-semibold text-cyan-300 hover:underline"
+                    >
+                      {n.name}
+                    </button>
+                  ),
+                },
+                {
+                  key: "kind",
+                  header: "Role",
+                  sortValue: (n) => n.kind,
+                  render: (n) => <span className="font-mono text-slate-300">{n.kind}</span>,
+                },
+                {
+                  key: "country",
+                  header: "Country",
+                  sortValue: (n) => geoNodes[n.id]?.country_code ?? "",
+                  render: (n) => (
+                    <span className="font-mono text-slate-200">
+                      {geoNodes[n.id]?.country_code ?? "—"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "pt",
+                  header: "Transport / Bridge",
+                  sortValue: (n) => String(n.config?.transport ?? n.config?.bridge_transport ?? "direct"),
+                  render: (n) => (
+                    <span className="font-mono text-emerald-300">
+                      {String(n.config?.transport ?? n.config?.bridge_transport ?? "standard Tor")}
+                    </span>
+                  ),
+                },
+                {
+                  key: "padding",
+                  header: "Padding / PoW",
+                  render: (n) => (
+                    <span className="font-mono text-[11px] text-slate-300">
+                      {n.kind === "tor_client"
+                        ? `padding:${String(n.config?.padding_mode ?? "default")}`
+                        : n.kind === "onion_service"
+                          ? `pow:${n.config?.pow_defense_enabled ? "ON" : "OFF"}`
+                          : "—"}
+                    </span>
+                  ),
+                },
+              ] as Column<NodeModel>[]
+            }
+          />
+        </Panel>
+      )}
 
       {/* Pluggable Transport Feasibility & Capability Matrix */}
       <Panel

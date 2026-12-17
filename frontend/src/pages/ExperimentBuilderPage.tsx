@@ -105,6 +105,7 @@ export function ExperimentBuilderPage() {
   const topologies = useTopologyStore((s) => s.topologies);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const requestedTab = useUiStore((s) => s.experimentTab);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const lastEventSeq = useEventStore((s) => s.lastSeq);
   const events = useEventStore((s) => s.events);
 
@@ -140,7 +141,13 @@ export function ExperimentBuilderPage() {
   const [draftName, setDraftName] = useState("");
   const [draftObjective, setDraftObjective] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
-  const [draftTopologyId, setDraftTopologyId] = useState("");
+  const [draftTopologyId, setDraftTopologyId] = useState(activeTopologyId ?? "");
+
+  useEffect(() => {
+    if (activeTopologyId && !selectedExpId) {
+      setDraftTopologyId(activeTopologyId);
+    }
+  }, [activeTopologyId, selectedExpId]);
   const [draftTopologyRev, setDraftTopologyRev] = useState(1);
   const [draftBackend, setDraftBackend] = useState<"loopback" | "namespaced">("loopback");
   const [draftProfile, setDraftProfile] = useState<"lightweight" | "research" | "advanced">(
@@ -1475,24 +1482,62 @@ export function ExperimentBuilderPage() {
                   </div>
                 )}
                 <div>
-                  <div className="font-semibold text-slate-200">Environment Snapshot</div>
-                  <pre className="mt-1 max-h-40 overflow-auto rounded border border-slate-800 bg-onyx-bg p-2 font-mono text-[10px] text-cyan-200">
-                    {JSON.stringify(selectedRun.environment, null, 2)}
-                  </pre>
+                  <div className="mb-1 font-semibold text-slate-200">Environment Snapshot</div>
+                  <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-onyx-bg p-2 font-mono text-[10px]">
+                    {Object.entries((selectedRun.environment ?? {}) as Record<string, unknown>).map(
+                      ([k, v]) => (
+                        <div key={k} className="truncate">
+                          <span className="text-slate-400">{k}:</span>{" "}
+                          <span className="text-cyan-200">
+                            {typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "—")}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
                 </div>
                 <div>
-                  <div className="font-semibold text-slate-200">
+                  <div className="mb-1 font-semibold text-slate-200">
                     Phase Windows ({selectedRun.phase_windows.length})
                   </div>
-                  <pre className="mt-1 max-h-40 overflow-auto rounded border border-slate-800 bg-onyx-bg p-2 font-mono text-[10px] text-slate-300">
-                    {JSON.stringify(selectedRun.phase_windows, null, 2)}
-                  </pre>
+                  <div className="max-h-40 overflow-auto rounded border border-slate-800 bg-onyx-bg">
+                    <table className="w-full text-left font-mono text-[10px]">
+                      <thead className="border-b border-slate-800 text-slate-400">
+                        <tr>
+                          <th className="px-2 py-1">Phase</th>
+                          <th className="px-2 py-1">Start</th>
+                          <th className="px-2 py-1">End</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                        {selectedRun.phase_windows.map((pw, idx) => {
+                          const rec = pw as Record<string, unknown>;
+                          return (
+                            <tr key={idx}>
+                              <td className="px-2 py-1 text-cyan-300">{String(rec.phase ?? rec.name ?? `#${idx + 1}`)}</td>
+                              <td className="px-2 py-1">{String(rec.started_at ?? rec.start ?? "—").slice(11, 19)}</td>
+                              <td className="px-2 py-1">{String(rec.ended_at ?? rec.end ?? "—").slice(11, 19)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
                 <div>
-                  <div className="font-semibold text-slate-200">Run Summary</div>
-                  <pre className="mt-1 max-h-40 overflow-auto rounded border border-slate-800 bg-onyx-bg p-2 font-mono text-[10px] text-emerald-200">
-                    {JSON.stringify(selectedRun.summary, null, 2)}
-                  </pre>
+                  <div className="mb-1 font-semibold text-slate-200">Run Summary Metrics</div>
+                  <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-onyx-bg p-2 font-mono text-[10px]">
+                    {Object.entries((selectedRun.summary ?? {}) as Record<string, unknown>).map(
+                      ([k, v]) => (
+                        <div key={k} className="truncate">
+                          <span className="text-slate-400">{k}:</span>{" "}
+                          <span className="text-emerald-300">
+                            {typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "—")}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1785,17 +1830,26 @@ export function ExperimentBuilderPage() {
             >
               {selectedComparison ? (
                 <div className="space-y-4 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ProvenanceBadge mode="inferred" />
-                    <span className="font-mono text-slate-400">
-                      Runs: {selectedComparison.run_ids.join(", ")} · Seed:{" "}
-                      {selectedComparison.seed}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ProvenanceBadge mode="inferred" />
+                      <span className="font-mono text-slate-400">
+                        Runs: {selectedComparison.run_ids.join(", ")} · Seed:{" "}
+                        {selectedComparison.seed}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigateWithContext("reports")}
+                      className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900"
+                    >
+                      Export in Reports →
+                    </button>
                   </div>
 
                   {comparisonChartData.length > 0 && (
                     <div className="h-56 w-full rounded border border-slate-800 bg-onyx-bg p-2">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                         <BarChart data={comparisonChartData}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                           <XAxis dataKey="label" stroke="#94a3b8" fontSize={10} />
@@ -1804,6 +1858,7 @@ export function ExperimentBuilderPage() {
                             contentStyle={{
                               backgroundColor: "#0f172a",
                               border: "1px solid #334155",
+                              color: "#e2e8f0",
                               fontSize: "11px",
                             }}
                           />
@@ -1825,6 +1880,7 @@ export function ExperimentBuilderPage() {
                           <th className="py-1.5 pr-3">Cliff&apos;s d</th>
                           <th className="py-1.5 pr-3">Cohen&apos;s d</th>
                           <th className="py-1.5 pr-3">Holm Adj. p</th>
+                          <th className="py-1.5 pr-3">Verdict</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
@@ -1832,34 +1888,42 @@ export function ExperimentBuilderPage() {
                           ((selectedComparison.result as Record<string, unknown>).pairwise as
                             | Array<Record<string, unknown>>
                             | undefined) ?? []
-                        ).map((row, idx) => (
-                          <tr key={`${String(row.metric)}-${idx}`} className="text-slate-200">
-                            <td className="py-1.5 pr-3 font-semibold text-cyan-300">
-                              {String(row.metric)}
-                            </td>
-                            <td className="py-1.5 pr-3">
-                              {String(row.run_a).slice(-6)} vs {String(row.run_b).slice(-6)}
-                            </td>
-                            <td className="py-1.5 pr-3">
-                              {typeof row.delta_mean === "number"
-                                ? row.delta_mean.toFixed(3)
-                                : "—"}
-                            </td>
-                            <td className="py-1.5 pr-3">
-                              {typeof row.cliffs_delta === "number"
-                                ? row.cliffs_delta.toFixed(3)
-                                : "—"}
-                            </td>
-                            <td className="py-1.5 pr-3">
-                              {typeof row.cohens_d === "number" ? row.cohens_d.toFixed(3) : "—"}
-                            </td>
-                            <td className="py-1.5 pr-3">
-                              {typeof row.holm_adjusted_p === "number"
-                                ? row.holm_adjusted_p.toFixed(4)
-                                : "—"}
-                            </td>
-                          </tr>
-                        ))}
+                        ).map((row, idx) => {
+                          const pVal =
+                            typeof row.holm_adjusted_p === "number" ? row.holm_adjusted_p : null;
+                          return (
+                            <tr key={`${String(row.metric)}-${idx}`} className="text-slate-200">
+                              <td className="py-1.5 pr-3 font-semibold text-cyan-300">
+                                {String(row.metric)}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                {String(row.run_a).slice(-6)} vs {String(row.run_b).slice(-6)}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                {typeof row.delta_mean === "number"
+                                  ? row.delta_mean.toFixed(3)
+                                  : "—"}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                {typeof row.cliffs_delta === "number"
+                                  ? row.cliffs_delta.toFixed(3)
+                                  : "—"}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                {typeof row.cohens_d === "number" ? row.cohens_d.toFixed(3) : "—"}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                {pVal !== null ? pVal.toFixed(4) : "—"}
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                <StatusBadge
+                                  variant={pVal !== null && pVal < 0.05 ? "ok" : "info"}
+                                  label={pVal !== null && pVal < 0.05 ? "SIGNIFICANT" : "NS"}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

@@ -14,6 +14,7 @@ import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../component
 import {
   CircuitPaddingControls,
   CircuitPaddingTelemetryCharts,
+  FailureImpactPanel,
   OnionPowControls,
   OnionPowTelemetryCharts,
 } from "../features/geo-lab";
@@ -71,6 +72,7 @@ function fmtCi(ci: unknown, digits = 2): string {
 export function DefenceLaboratoryPage() {
   const auth = useSystemStore((s) => s.auth);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const selectedNodeId = useUiStore((s) => s.selectedNodeId);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
@@ -183,11 +185,11 @@ export function DefenceLaboratoryPage() {
   const defaultDosTarget = relayNodes[0]?.node_id ?? "";
   const defaultClientTarget = clientNodes[0]?.node_id ?? "";
 
-  const effectiveIsoTarget = isoTarget || defaultIsoTarget;
-  const effectiveDosTarget = dosTarget || defaultDosTarget;
+  const effectiveIsoTarget = isoTarget || selectedNodeId || defaultIsoTarget;
+  const effectiveDosTarget = dosTarget || selectedNodeId || defaultDosTarget;
   const effectivePadClient = padClient || defaultClientTarget;
   const effectiveCovClient = covClient || defaultClientTarget;
-  const effectiveShpTarget = shpTarget || defaultClientTarget || defaultIsoTarget;
+  const effectiveShpTarget = shpTarget || selectedNodeId || defaultClientTarget || defaultIsoTarget;
 
   const selectedDefence = useMemo(
     () => defences.find((d) => d.id === selectedDefenceId) ?? defences[0] ?? null,
@@ -1679,22 +1681,24 @@ export function DefenceLaboratoryPage() {
                 {/* Security vs Cost Chart */}
                 {comparisonChartData.length > 0 && (
                   <div className="h-56 w-full rounded border border-onyx-border bg-onyx-bg p-2">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                       <BarChart data={comparisonChartData}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#243047" />
                         <XAxis dataKey="phase" stroke="#94a3b8" fontSize={11} />
-                        <YAxis stroke="#94a3b8" fontSize={11} />
+                        <YAxis yAxisId="pct" stroke="#ef4444" fontSize={11} unit="%" />
+                        <YAxis yAxisId="cost" orientation="right" stroke="#38bdf8" fontSize={11} />
                         <Tooltip
                           contentStyle={{
                             backgroundColor: "#0f172a",
                             borderColor: "#334155",
+                            color: "#e2e8f0",
                             fontSize: 11,
                           }}
                         />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Bar dataKey="failureRatePct" name="Failure Rate (%)" fill="#ef4444" />
-                        <Bar dataKey="ttfbMs" name="TTFB Mean (ms)" fill="#38bdf8" />
-                        <Bar dataKey="wireKiB" name="Wire Delta (KiB)" fill="#22c55e" />
+                        <Bar yAxisId="pct" dataKey="failureRatePct" name="Failure Rate (%)" fill="#ef4444" />
+                        <Bar yAxisId="cost" dataKey="ttfbMs" name="TTFB Mean (ms)" fill="#38bdf8" />
+                        <Bar yAxisId="cost" dataKey="wireKiB" name="Wire Delta (KiB)" fill="#22c55e" />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1847,6 +1851,9 @@ export function DefenceLaboratoryPage() {
           </Panel>
         </div>
       </div>
+
+      {/* Live Infrastructure Resilience & Failure Impact Modeling */}
+      <FailureImpactPanel />
     </div>
   );
 }

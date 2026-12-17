@@ -387,6 +387,51 @@ export function MiniGlobeOverlay() {
           >
             Research
           </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("circuit-explorer", {
+                countryCode: selectedCountryCode,
+                nodeId: globeProps.selectedNodeId,
+              })
+            }
+            className="rounded border border-cyan-700/70 bg-cyan-950/60 px-1.5 py-0.5 text-cyan-200 hover:bg-cyan-900/60"
+          >
+            Circuits
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("defence-laboratory", {
+                countryCode: selectedCountryCode,
+                nodeId: globeProps.selectedNodeId,
+              })
+            }
+            className="rounded border border-emerald-700/70 bg-emerald-950/60 px-1.5 py-0.5 text-emerald-200 hover:bg-emerald-900/60"
+          >
+            Defences
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("packet-intelligence", {
+                countryCode: selectedCountryCode,
+                nodeId: globeProps.selectedNodeId,
+              })
+            }
+            className="rounded border border-violet-700/70 bg-violet-950/60 px-1.5 py-0.5 text-violet-200 hover:bg-violet-900/60"
+          >
+            Packets
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("protocol-laboratory", { countryCode: selectedCountryCode })
+            }
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200 hover:border-cyan-500"
+          >
+            Protocols
+          </button>
         </div>
         <BgpRaptorControls variant="mini-hud" targetNodeId={globeProps.selectedNodeId} />
         <div className="border-t border-slate-800/80 pt-1.5">
@@ -416,6 +461,8 @@ export function SplitGlobePane() {
   const setGlobeSplitView = useUiStore((s) => s.setGlobeSplitView);
   const setMiniGlobeOpen = useUiStore((s) => s.setMiniGlobeOpen);
   const setActiveSection = useUiStore((s) => s.setActiveSection);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
+  const selectedCountryCode = useUiStore((s) => s.selectedCountryCode);
 
   const globeProps = useSharedGlobeCanvasProps();
 
@@ -435,6 +482,18 @@ export function SplitGlobePane() {
           <span className="font-bold uppercase tracking-wider">Split-View Live Globe (50/50)</span>
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithContext("experiment-builder", {
+                countryCode: selectedCountryCode,
+                experimentTab: "comparisons",
+              })
+            }
+            className="rounded border border-indigo-700/70 bg-indigo-950/60 px-2 py-0.5 text-[10px] text-indigo-200 hover:bg-indigo-900"
+          >
+            Run Compare
+          </button>
           <button
             type="button"
             onClick={() => setMiniGlobeOpen(true)}

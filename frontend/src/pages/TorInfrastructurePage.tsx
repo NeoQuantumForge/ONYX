@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
-import { MetricTile, Panel, StatusBadge, type StatusVariant } from "../components/ui";
+import { DataTable, MetricTile, Panel, StatusBadge, type Column, type StatusVariant } from "../components/ui";
 import { onyxApi } from "../services/api";
+import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
-import type { SocksProbeResponse, TorNodeTorrcResponse } from "../types/api";
+import type { NodeModel, SocksProbeResponse, TorNodeTorrcResponse } from "../types/api";
 
 function toStatusVariant(status: string): StatusVariant {
   switch (status) {
@@ -49,6 +60,8 @@ export function TorInfrastructurePage() {
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const loadTopologyList = useTopologyStore((s) => s.loadTopologyList);
   const loadTopology = useTopologyStore((s) => s.loadTopology);
+  const geoNodes = useGeoStore((s) => s.nodes);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
 
   const installation = useTorStore((s) => s.installation);
   const deployments = useTorStore((s) => s.deployments);
@@ -88,6 +101,24 @@ export function TorInfrastructurePage() {
     void refreshLiveTorState();
     void loadTopologyList(false);
   }, [loadInstallation, refreshLiveTorState, loadTopologyList]);
+
+  useEffect(() => {
+    if (activeTopology?.id && deployableTopologies.some((t) => t.id === activeTopology.id)) {
+      setSelectedTopoId(activeTopology.id);
+    }
+  }, [activeTopology?.id, deployableTopologies]);
+
+  const daemonBwChartData = useMemo(
+    () =>
+      (activeDeployment?.nodes ?? [])
+        .filter((n) => n.execution === "tor_process")
+        .map((n) => ({
+          node: n.node_name,
+          rxKiB: Math.round(((n.bytes_read ?? 0) / 1024) * 10) / 10,
+          txKiB: Math.round(((n.bytes_written ?? 0) / 1024) * 10) / 10,
+        })),
+    [activeDeployment]
+  );
 
   const effectiveSelectedTopoId =
     selectedTopoId ||
@@ -320,7 +351,11 @@ export function TorInfrastructurePage() {
             <select
               id="tor-deploy-topo-select"
               value={effectiveSelectedTopoId}
-              onChange={(e) => setSelectedTopoId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedTopoId(nextId);
+                if (nextId) void loadTopology(nextId);
+              }}
               className="mt-1 w-full rounded border border-onyx-border bg-onyx-surface px-2.5 py-1.5 text-xs text-slate-100"
             >
               {deployableTopologies.length === 0 && (
@@ -488,6 +523,109 @@ export function TorInfrastructurePage() {
           </div>
         )}
       </Panel>
+
+      {/* Per-Daemon Bandwidth Comparison Chart (when live) + Active Topology Blueprint Table */}
+      {daemonBwChartData.length > 0 && (
+        <Panel
+          title="Live Tor Daemon Throughput (RX / TX KiB)"
+          subtitle="Synchronized with active deployment BW counters."
+          mode="real"
+          source="/api/v1/deployments/{id}/nodes"
+        >
+          <div className="h-48 w-full">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart data={daemonBwChartData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="node" stroke="#94a3b8" tick={{ fontSize: 10 }} />
+                <YAxis stroke="#94a3b8" tick={{ fontSize: 10 }} unit=" KiB" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#0b1120",
+                    borderColor: "#334155",
+                    color: "#e2e8f0",
+                    fontSize: "11px",
+                    fontFamily: "monospace",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "10px" }} />
+                <Bar dataKey="rxKiB" name="RX (KiB)" fill="#10b981" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="txKiB" name="TX (KiB)" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+      )}
+
+      {!activeDeployment && activeTopology && (activeTopology.nodes ?? []).length > 0 && (
+        <Panel
+          title={`Synced Active Topology Roster — ${activeTopology.name} (${(activeTopology.nodes ?? []).length} nodes)`}
+          subtitle="Live node roles, countries, ASNs, and transports synchronized from Globe Mode / Network Architect."
+          mode="real"
+          source="network.topology"
+        >
+          <DataTable
+            rows={activeTopology.nodes ?? []}
+            rowKey={(n) => n.id}
+            searchPlaceholder="Filter node, role, country, or ASN…"
+            searchFilter={(n, q) => {
+              const g = geoNodes[n.id];
+              return `${n.name} ${n.kind} ${g?.country_code ?? ""} ${g?.country_name ?? ""} ${g?.as_number ?? ""}`
+                .toLowerCase()
+                .includes(q);
+            }}
+            maxHeightClassName="max-h-64"
+            columns={
+              [
+                {
+                  key: "name",
+                  header: "Node",
+                  sortValue: (n) => n.name,
+                  render: (n) => (
+                    <button
+                      type="button"
+                      onClick={() => navigateWithContext("network-architect", { nodeId: n.id })}
+                      className="font-mono font-semibold text-cyan-300 hover:underline"
+                    >
+                      {n.name}
+                    </button>
+                  ),
+                },
+                {
+                  key: "kind",
+                  header: "Role",
+                  sortValue: (n) => n.kind,
+                  render: (n) => <span className="font-mono text-slate-300">{n.kind}</span>,
+                },
+                {
+                  key: "country",
+                  header: "Country / ASN",
+                  sortValue: (n) => geoNodes[n.id]?.country_code ?? "",
+                  render: (n) => {
+                    const g = geoNodes[n.id];
+                    return g ? (
+                      <span className="font-mono text-slate-200">
+                        {g.country_code} · {g.hub_city} ({g.as_number})
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">—</span>
+                    );
+                  },
+                },
+                {
+                  key: "transport",
+                  header: "Transport / Medium",
+                  sortValue: (n) => geoNodes[n.id]?.transport_preference ?? "auto",
+                  render: (n) => (
+                    <span className="font-mono text-emerald-300">
+                      {String(n.config?.transport ?? n.config?.bridge_transport ?? geoNodes[n.id]?.transport_preference ?? "auto")}
+                    </span>
+                  ),
+                },
+              ] as Column<NodeModel>[]
+            }
+          />
+        </Panel>
+      )}
 
       {/* Per-Daemon Runtime Table */}
       <Panel

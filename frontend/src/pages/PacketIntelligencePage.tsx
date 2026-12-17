@@ -185,7 +185,7 @@ function HistogramCard({
             No {layer?.layer ?? "layer"} observations in this capture.
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={bins} margin={{ top: 6, right: 8, bottom: 20, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis
@@ -216,6 +216,7 @@ export function PacketIntelligencePage() {
   const auth = useSystemStore((s) => s.auth);
   const capabilities = useSystemStore((s) => s.capabilities);
   const setAuthModalOpen = useUiStore((s) => s.setAuthModalOpen);
+  const storeSelectedNodeId = useUiStore((s) => s.selectedNodeId);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const liveEvents = useEventStore((s) => s.events);
 
@@ -232,7 +233,13 @@ export function PacketIntelligencePage() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   // Live capture form state
-  const [nodeId, setNodeId] = useState<string>("");
+  const [nodeId, setNodeId] = useState<string>(storeSelectedNodeId ?? "");
+
+  useEffect(() => {
+    if (storeSelectedNodeId) {
+      setNodeId(storeSelectedNodeId);
+    }
+  }, [storeSelectedNodeId]);
   const [vantage, setVantage] = useState<VantageOption>("client_uplink");
   const [bpfFilter, setBpfFilter] = useState<string>("");
   const [bpfValidation, setBpfValidation] = useState<string | null>(null);
@@ -1800,7 +1807,7 @@ export function PacketIntelligencePage() {
                           No packet volume bins available for this capture.
                         </div>
                       ) : (
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                           <AreaChart
                             data={timelineChartRows}
                             margin={{ top: 12, right: 16, bottom: 8, left: 0 }}

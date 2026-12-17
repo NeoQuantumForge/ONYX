@@ -124,6 +124,17 @@ export function TunnelObservatoryPage() {
     [activeTopology]
   );
 
+  const probeLatencyChartData = useMemo(
+    () =>
+      (tunnels?.recent_probes ?? [])
+        .slice(-16)
+        .map((p, idx) => ({
+          probe: `${String(p.client_node_name ?? "client")} #${idx + 1}`,
+          latencyMs: typeof p.latency_ms === "number" ? Number(p.latency_ms) : 0,
+        })),
+    [tunnels]
+  );
+
   const bwChartData = useMemo(
     () =>
       (tunnels?.daemon_bandwidth ?? []).map((bw) => ({
@@ -321,6 +332,28 @@ export function TunnelObservatoryPage() {
               {busyAction?.startsWith("probe:") ? "Probing…" : "Run Tunnel Probe"}
             </button>
           </div>
+
+          {probeLatencyChartData.length > 0 && (
+            <div className="mt-3 h-40 w-full rounded border border-slate-800 bg-onyx-bg p-2">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={probeLatencyChartData} margin={{ top: 4, right: 12, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="probe" stroke="#94a3b8" tick={{ fontSize: 9 }} />
+                  <YAxis stroke="#94a3b8" tick={{ fontSize: 9 }} unit=" ms" />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0b1120",
+                      borderColor: "#334155",
+                      color: "#e2e8f0",
+                      fontSize: "10px",
+                      fontFamily: "monospace",
+                    }}
+                  />
+                  <Bar dataKey="latencyMs" name="SOCKS5h Latency (ms)" fill="#22d3ee" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
 
           <div className="mt-3 max-h-52 overflow-auto">
             {!tunnels || (tunnels.recent_probes ?? []).length === 0 ? (
@@ -520,6 +553,7 @@ export function TunnelObservatoryPage() {
       {/* Live Wire-Level Capture Intelligence Integration */}
       <Panel
         title="Wire-Level Handshake & Size/Timing Captures (Packet Intelligence)"
+        subtitle="Phase 8 Capture Engine — live wire-level TLS/obfs4 captures indexed from Packet Intelligence."
         mode="real"
         source="capture.service:tshark"
         actions={

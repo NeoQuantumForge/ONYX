@@ -25,8 +25,11 @@ import type {
   AttackCatalogueItem,
   AttackRecordResponse,
   AttackWatchdogStatusResponse,
+  CapturePacketsResponse,
   SybilModelResponse,
 } from "../types/api";
+
+type AttackPacketRow = NonNullable<CapturePacketsResponse["packets"]>[number];
 
 type AttackTab = "compromise" | "selective-drop" | "availability" | "sybil" | "collection";
 
@@ -51,6 +54,7 @@ function fmtNum(val: unknown, digits = 3): string {
 export function AttackLaboratoryPage() {
   const { ensureAuthorized: requireAuth } = useOperatorAuth();
   const liveResources = useSystemStore((s) => s.resources);
+  const selectedNodeId = useUiStore((s) => s.selectedNodeId);
   const navigateWithContext = useUiStore((s) => s.navigateWithContext);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const loadDeployments = useTorStore((s) => s.loadDeployments);
@@ -73,6 +77,8 @@ export function AttackLaboratoryPage() {
   const [profiles, setProfiles] = useState<AdversaryProfileResponse[]>([]);
   const [watchdog, setWatchdog] = useState<AttackWatchdogStatusResponse | null>(null);
   const [attacks, setAttacks] = useState<AttackRecordResponse[]>([]);
+  const [recentPackets, setRecentPackets] = useState<AttackPacketRow[]>([]);
+  const [recentCaptureLabel, setRecentCaptureLabel] = useState<string>("");
   const [selectedAttackId, setSelectedAttackId] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +164,26 @@ export function AttackLaboratoryPage() {
       void loadGeoState(activeTopologyId);
     }
   }, [geoLoaded, activeTopologyId, loadGeoState]);
+
+  useEffect(() => {
+    if (selectedNodeId) {
+      setS22Target((prev) => prev || selectedNodeId);
+      setS23Target((prev) => prev || selectedNodeId);
+    }
+  }, [selectedNodeId]);
+
+  useEffect(() => {
+    void onyxApi
+      .listCaptures({ limit: 5 })
+      .then(async (res) => {
+        const cap = (res.captures ?? []).find((c) => c.status !== "capturing" && c.packets > 0);
+        if (!cap) return;
+        setRecentCaptureLabel(`${cap.node_name ?? cap.id} (${cap.vantage} · ${cap.packets} pkts)`);
+        const pkts = await onyxApi.getCapturePackets(cap.id, { offset: 0, limit: 25 });
+        setRecentPackets(pkts.packets ?? []);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const loadAll = useCallback(async () => {
     try {
@@ -1592,6 +1618,36 @@ export function AttackLaboratoryPage() {
                   </div>
                 )}
 
+                {/* Structured Measurements & Observations Table */}
+                {Object.keys(selectedAttack.measurements ?? {}).length > 0 && (
+                  <div className="rounded border border-slate-800 bg-slate-950/70 p-2.5">
+                    <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                      Structured Attack Measurements &amp; Telemetry Breakdown
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px] sm:grid-cols-3">
+                      {Object.entries(selectedAttack.measurements ?? {}).map(([k, v]) => (
+                        <div
+                          key={k}
+                          className="rounded border border-slate-800/80 bg-onyx-bg px-2 py-1"
+                        >
+                          <div className="truncate text-[9px] uppercase text-slate-400">{k}</div>
+                          <div className="truncate font-semibold text-cyan-200">
+                            {typeof v === "number"
+                              ? Number.isInteger(v)
+                                ? String(v)
+                                : v.toFixed(3)
+                              : typeof v === "boolean"
+                                ? v
+                                  ? "TRUE"
+                                  : "FALSE"
+                                : String(v ?? "—")}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Raw Measurements & Results JSON */}
                 <details className="rounded border border-slate-800 bg-slate-950/70 p-2">
                   <summary className="cursor-pointer font-mono text-[11px] text-slate-300">
@@ -1629,6 +1685,92 @@ export function AttackLaboratoryPage() {
 
       {/* Attack & Infrastructure Impact Breakdown (Per-Node, Cable, Satellite, Country) */}
       <FailureImpactPanel />
+
+      {/* Live Per-Packet / Header Breakdown Preview */}
+      {recentPackets.length > 0 && (
+        <Panel
+          title="Per-Packet & Wire Header Breakdown (Latest Capture)"
+          subtitle={recentCaptureLabel}
+          mode="real"
+          source="capture.service:tshark"
+          actions={
+            <button
+              type="button"
+              onClick={() => navigateWithContext("packet-intelligence")}
+              className="rounded border border-cyan-600/70 bg-cyan-950/50 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900"
+            >
+              Open Full Packet Intelligence →
+            </button>
+          }
+        >
+          <DataTable
+            rows={recentPackets}
+            rowKey={(p) => String(p.frame_number)}
+            maxHeightClassName="max-h-56"
+            searchPlaceholder="Filter IP, protocol, or TCP/TLS length…"
+            searchFilter={(p, q) =>
+              `${p.ip_src ?? ""} ${p.ip_dst ?? ""} ${p.frame_protocols ?? ""} ${p.info ?? ""}`
+                .toLowerCase()
+                .includes(q)
+            }
+            columns={
+              [
+                {
+                  key: "frame",
+                  header: "#",
+                  align: "right",
+                  sortValue: (p) => p.frame_number,
+                  render: (p) => <span className="font-mono text-slate-400">{p.frame_number}</span>,
+                },
+                {
+                  key: "src",
+                  header: "Source → Dest",
+                  render: (p) => {
+                    const srcPort = p.tcp_srcport ?? p.udp_srcport;
+                    const dstPort = p.tcp_dstport ?? p.udp_dstport;
+                    return (
+                      <span className="font-mono text-cyan-200">
+                        {p.ip_src || "—"}{srcPort != null ? `:${srcPort}` : ""} → {p.ip_dst || "—"}{dstPort != null ? `:${dstPort}` : ""}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "proto",
+                  header: "Protocol",
+                  sortValue: (p) => p.frame_protocols ?? "",
+                  render: (p) => (
+                    <StatusBadge
+                      variant="info"
+                      label={String((p.frame_protocols || "tcp").split(":").pop() || "TCP").toUpperCase()}
+                    />
+                  ),
+                },
+                {
+                  key: "len",
+                  header: "Frame / TCP Len",
+                  align: "right",
+                  sortValue: (p) => p.frame_len ?? 0,
+                  render: (p) => (
+                    <span className="font-mono text-emerald-300">
+                      {p.frame_len ?? 0} B / {p.tcp_len ?? 0} B
+                    </span>
+                  ),
+                },
+                {
+                  key: "info",
+                  header: "Header Info",
+                  render: (p) => (
+                    <span className="truncate font-mono text-[10px] text-slate-300">
+                      {p.info || "—"}
+                    </span>
+                  ),
+                },
+              ] as Column<AttackPacketRow>[]
+            }
+          />
+        </Panel>
+      )}
 
       {/* Sortable Recorded Attacks & Packet Capture Ledger */}
       <Panel

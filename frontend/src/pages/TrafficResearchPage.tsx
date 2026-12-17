@@ -186,6 +186,7 @@ export function TrafficResearchPage() {
       const firstS17 = dsRes.datasets.find((d) => d.scenario_id === "S17" && d.manifest_exists);
       if (firstS17) {
         setCorrDatasetId((prev) => prev || firstS17.attack_id);
+        setCorrSource((prev) => (prev === "synthetic" ? "dataset" : prev));
       }
       const firstS20 = dsRes.datasets.find((d) => d.scenario_id === "S20" && d.manifest_exists);
       if (firstS20) {
@@ -1713,7 +1714,7 @@ function CorrelationResultsView({
                 Normalized Cross-Correlation Curve (Lag ms)
               </div>
               <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <LineChart data={xcorrData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="lag_ms" stroke="#94a3b8" tick={{ fontSize: 10 }} />
@@ -1733,7 +1734,7 @@ function CorrelationResultsView({
                 Pairwise Flow-Matching ROC Curve
               </div>
               <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <LineChart data={rocData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="fpr" stroke="#94a3b8" tick={{ fontSize: 10 }} />
@@ -1966,7 +1967,7 @@ function FingerprintingResultsView({
               Top Permutation Feature Importances (Descriptive Only — Not Causal)
             </div>
             <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={importanceData.slice(0, 8)} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis type="number" stroke="#94a3b8" tick={{ fontSize: 10 }} />
@@ -2062,7 +2063,7 @@ function AnomalyResultsView({
               Control Chart Scores Over Time Windows (Z-Score & EWMA)
             </div>
             <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <LineChart data={timelineData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="window" stroke="#94a3b8" tick={{ fontSize: 10 }} />
@@ -2204,7 +2205,7 @@ function ComparisonOrStatsView({
               Group Mean Comparison Across Metrics
             </div>
             <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={cmpChartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="metric" stroke="#94a3b8" tick={{ fontSize: 10 }} />

@@ -12,6 +12,7 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
+import { defaultLinkConditions } from "../topology-editor";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useOperatorAuth } from "../../hooks/useOperatorAuth";
 import { useGeoStore } from "../../stores/geoStore";
@@ -19,7 +20,7 @@ import { useRuntimeStore } from "../../stores/runtimeStore";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useTorStore } from "../../stores/torStore";
 import { useUiStore } from "../../stores/uiStore";
-import type { BypassMethod, CensorshipMode, TransportPreference } from "../../types/api";
+import type { BypassMethod, CensorshipMode, LinkMedium, TransportPreference } from "../../types/api";
 
 /**
  * Country Network Dossier — opened by double-clicking any country on the Globe or Mini-Globe.
@@ -36,6 +37,9 @@ export function CountryDossierDrawer() {
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
   const nodesMap = useTopologyStore((s) => s.nodes);
   const linksMap = useTopologyStore((s) => s.links);
+  const updateLink = useTopologyStore((s) => s.updateLink);
+  const setSelectedLinkId = useTopologyStore((s) => s.setSelectedLinkId);
+  const loadGeoState = useGeoStore((s) => s.loadGeoState);
   const nodeRuntime = useRuntimeStore((s) => s.nodeRuntime);
   const linkThroughputBps = useRuntimeStore((s) => s.linkThroughputBps);
   const circuits = useTorStore((s) => s.circuits);
@@ -352,31 +356,76 @@ export function CountryDossierDrawer() {
           {countryLinks.length === 0 ? (
             <div className="text-[11px] text-slate-500">No links connected to nodes in {cc}.</div>
           ) : (
-            <div className="max-h-40 space-y-1.5 overflow-y-auto">
+            <div className="max-h-52 space-y-1.5 overflow-y-auto">
               {countryLinks.map((l) => {
                 const phys = linkPhysics[l.id];
                 return (
                   <div
                     key={l.id}
-                    className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/80 px-2 py-1.5 text-[10px]"
+                    className="space-y-1.5 rounded border border-slate-800 bg-slate-950/80 px-2 py-1.5 text-[10px]"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-slate-200">
-                        {nodesMap[l.a]?.name ?? l.a} ↔ {nodesMap[l.b]?.name ?? l.b}
-                      </div>
-                      <div className="text-slate-400">
-                        {phys?.transport_medium ?? l.conditions?.medium ?? l.kind}
-                        {phys?.cable_name ? ` · ${phys.cable_name}` : ""}
-                        {phys?.satellite_name ? ` · ${phys.satellite_name}` : ""}
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLinkId(l.id);
+                          navigateWithContext("network-architect", { linkId: l.id, countryCode: cc });
+                          closeCountryDossier();
+                        }}
+                        className="min-w-0 text-left hover:text-cyan-200"
+                      >
+                        <div className="truncate font-semibold text-slate-200">
+                          {nodesMap[l.a]?.name ?? l.a} ↔ {nodesMap[l.b]?.name ?? l.b}
+                        </div>
+                        <div className="text-slate-400">
+                          {phys?.transport_medium ?? l.conditions?.medium ?? l.kind}
+                          {phys?.cable_name ? ` · ${phys.cable_name}` : ""}
+                          {phys?.satellite_name ? ` · ${phys.satellite_name}` : ""}
+                        </div>
+                      </button>
+                      <div className="shrink-0 text-right">
+                        <div className="text-cyan-300">
+                          {phys?.rtt_ms ?? l.conditions?.delay_ms ?? 0} ms
+                        </div>
+                        <div className={phys?.failover_active ? "text-amber-300" : "text-slate-500"}>
+                          loss {phys?.loss_pct ?? l.conditions?.loss_pct ?? 0}%
+                        </div>
                       </div>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <div className="text-cyan-300">
-                        {phys?.rtt_ms ?? l.conditions?.delay_ms ?? 0} ms
-                      </div>
-                      <div className={phys?.failover_active ? "text-amber-300" : "text-slate-500"}>
-                        loss {phys?.loss_pct ?? l.conditions?.loss_pct ?? 0}%
-                      </div>
+                    <div className="flex items-center justify-between gap-1.5 border-t border-slate-800/70 pt-1">
+                      <select
+                        aria-label={`Medium for ${l.id}`}
+                        value={l.conditions?.medium ?? "auto"}
+                        onChange={(e) => {
+                          if (!ensureAuthorized()) return;
+                          const med = e.target.value as LinkMedium;
+                          void updateLink(l.id, {
+                            conditions: { ...defaultLinkConditions(), ...(l.conditions ?? {}), medium: med },
+                          }).then(() => {
+                            if (activeTopologyId) void loadGeoState(activeTopologyId);
+                          });
+                        }}
+                        className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-200"
+                      >
+                        <option value="auto">auto</option>
+                        <option value="subsea_fiber">subsea_fiber</option>
+                        <option value="terrestrial_fiber">terrestrial_fiber</option>
+                        <option value="leo_satellite">leo_satellite</option>
+                        <option value="meo_satellite">meo_satellite</option>
+                        <option value="geo_satellite">geo_satellite</option>
+                        <option value="bridge_relay">bridge_relay</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLinkId(l.id);
+                          navigateWithContext("performance-laboratory", { linkId: l.id, countryCode: cc });
+                          closeCountryDossier();
+                        }}
+                        className="rounded border border-emerald-700/60 bg-emerald-950/50 px-1.5 py-0.5 text-[9px] text-emerald-200 hover:bg-emerald-900/50"
+                      >
+                        Shape / Probe
+                      </button>
                     </div>
                   </div>
                 );

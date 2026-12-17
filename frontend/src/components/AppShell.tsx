@@ -22,6 +22,7 @@ import { useExperimentStore } from "../stores/experimentStore";
 import { useGeoStore } from "../stores/geoStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
+import { useTorStore } from "../stores/torStore";
 import { useUiStore } from "../stores/uiStore";
 import { InspectorPanel } from "./InspectorPanel";
 import { NAV_SECTIONS } from "./navigation";
@@ -79,7 +80,14 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
   const triggerEmergencyStop = useSystemStore((s) => s.triggerEmergencyStop);
 
   const activeTopologyName = useTopologyStore((s) => s.activeTopologyName);
+  const selectedLinkId = useTopologyStore((s) => s.selectedLinkId);
+  const nodesMap = useTopologyStore((s) => s.nodes);
+  const activeDeploymentId = useTorStore((s) => s.activeDeploymentId);
   const activeExperimentName = useExperimentStore((s) => s.activeExperimentName);
+  const selectedCountryCode = useUiStore((s) => s.selectedCountryCode);
+  const selectedNodeId = useUiStore((s) => s.selectedNodeId);
+  const openCountryDossier = useUiStore((s) => s.openCountryDossier);
+  const navigateWithContext = useUiStore((s) => s.navigateWithContext);
 
   const [tokenInput, setTokenInput] = useState("");
   const [rememberToken, setRememberToken] = useState(autoUnlockEnabled);
@@ -163,7 +171,7 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
             </div>
           </div>
 
-          <div className="ml-2 hidden items-center gap-2 border-l border-onyx-border pl-3 font-mono text-[11px] text-slate-400 xl:flex">
+          <div className="ml-2 hidden items-center gap-1.5 border-l border-onyx-border pl-3 font-mono text-[11px] text-slate-400 xl:flex">
             <button
               type="button"
               onClick={() => setActiveSection("network-architect")}
@@ -176,13 +184,72 @@ export function AppShell({ children, onReconnectNow }: AppShellProps) {
             <span className="text-slate-600">·</span>
             <button
               type="button"
-              onClick={() => setActiveSection("experiment-builder")}
-              title="Open Experiment Builder"
-              className="rounded px-1.5 py-0.5 transition hover:bg-onyx-surface hover:text-cyan-200"
+              onClick={() => setActiveSection("tor-infrastructure")}
+              title="Active Tor Deployment status"
+              className={`rounded px-1.5 py-0.5 transition ${
+                activeDeploymentId
+                  ? "bg-emerald-950/60 text-emerald-300 ring-1 ring-emerald-600/40"
+                  : "hover:bg-onyx-surface text-slate-400"
+              }`}
             >
-              Experiment:{" "}
-              <span className="text-slate-200">{activeExperimentName ?? "None"}</span>
+              {activeDeploymentId ? `Live: ${activeDeploymentId.slice(-6)}` : "No Deploy"}
             </button>
+            {selectedCountryCode && (
+              <>
+                <span className="text-slate-600">·</span>
+                <button
+                  type="button"
+                  onClick={() => openCountryDossier(selectedCountryCode)}
+                  title="Open Country Network Dossier"
+                  className="rounded border border-cyan-700/60 bg-cyan-950/50 px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-900/60"
+                >
+                  Country: {selectedCountryCode}
+                </button>
+              </>
+            )}
+            {selectedNodeId && nodesMap[selectedNodeId] && (
+              <>
+                <span className="text-slate-600">·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateWithContext("network-architect", { nodeId: selectedNodeId })
+                  }
+                  title="Inspect selected node in Network Architect"
+                  className="rounded border border-sky-700/60 bg-sky-950/50 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-900/60"
+                >
+                  Node: {nodesMap[selectedNodeId].name}
+                </button>
+              </>
+            )}
+            {selectedLinkId && (
+              <>
+                <span className="text-slate-600">·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateWithContext("performance-laboratory", { linkId: selectedLinkId })
+                  }
+                  title="Inspect selected link in Performance Lab"
+                  className="rounded border border-amber-700/60 bg-amber-950/50 px-1.5 py-0.5 text-[10px] text-amber-200 hover:bg-amber-900/60"
+                >
+                  Link: {selectedLinkId.slice(-6)}
+                </button>
+              </>
+            )}
+            {activeExperimentName && (
+              <>
+                <span className="text-slate-600">·</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("experiment-builder")}
+                  title="Open Experiment Builder"
+                  className="max-w-[160px] truncate rounded px-1.5 py-0.5 transition hover:bg-onyx-surface hover:text-cyan-200"
+                >
+                  Run: <span className="text-slate-200">{activeExperimentName}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 

@@ -330,8 +330,8 @@ describe("ONYX Phase 7 Performance Laboratory UI", () => {
     await waitFor(() => {
       expect(screen.getByText("LABD ONLINE")).toBeInTheDocument();
       expect(screen.getByText("NAMESPACED EMULATION")).toBeInTheDocument();
-      expect(screen.getByText("101.40 ms")).toBeInTheDocument();
-      expect(screen.getByText("1.92 Mbit/s")).toBeInTheDocument();
+      expect(screen.getAllByText("101.40 ms").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("1.92 Mbit/s").length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText("onyx-ns0001-n00")).toBeInTheDocument();
     });
   });

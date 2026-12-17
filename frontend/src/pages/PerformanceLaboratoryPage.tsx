@@ -51,15 +51,18 @@ export function PerformanceLaboratoryPage() {
   const { ensureAuthorized: requireAuth } = useOperatorAuth();
   const capabilities = useSystemStore((s) => s.capabilities);
   const wsStatus = useUiStore((s) => s.wsStatus);
+  const storeSelectedNodeId = useUiStore((s) => s.selectedNodeId);
 
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const storeSelectedLinkId = useTopologyStore((s) => s.selectedLinkId);
+  const setStoreSelectedLinkId = useTopologyStore((s) => s.setSelectedLinkId);
   const loadTopology = useTopologyStore((s) => s.loadTopology);
   const activeDeployment = useTorStore((s) => s.activeDeployment);
   const torCircuits = useTorStore((s) => s.circuits);
   const refreshLiveTorState = useTorStore((s) => s.refreshLiveTorState);
 
   const geoConflux = useGeoStore((s) => s.conflux);
+  const geoLinkPhysics = useGeoStore((s) => s.linkPhysics);
   const geoMutating = useGeoStore((s) => s.mutating);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
   const enableConflux = useGeoStore((s) => s.enableConflux);
@@ -121,6 +124,13 @@ export function PerformanceLaboratoryPage() {
       setSelectedLinkId(storeSelectedLinkId);
     }
   }, [storeSelectedLinkId]);
+
+  useEffect(() => {
+    if (storeSelectedNodeId) {
+      setProbeSourceId((prev) => prev || storeSelectedNodeId);
+      setFailNodeId((prev) => prev || storeSelectedNodeId);
+    }
+  }, [storeSelectedNodeId]);
 
   const refreshAll = useCallback(async () => {
     const depId = activeDeployment?.id;
@@ -848,6 +858,85 @@ export function PerformanceLaboratoryPage() {
           disconnected={wsStatus !== "connected"}
         />
       </div>
+
+      {/* Synced Per-Link Geo-Physics & Shaping Overview Matrix */}
+      {deployableLinks.length > 0 && (
+        <Panel
+          title={`Synced Per-Link Geo-Physics & Netem Shaping Matrix (${deployableLinks.length} links)`}
+          subtitle="Click any link row to bind it directly into the Link Shaper & Globe selection."
+          mode="real"
+          source="geo.physics + emulation.netem"
+        >
+          <DataTable
+            rows={deployableLinks}
+            rowKey={(l) => l.id}
+            selectedKey={effectiveLinkId}
+            onRowClick={(l) => {
+              setSelectedLinkId(l.id);
+              setStoreSelectedLinkId(l.id);
+            }}
+            searchPlaceholder="Filter link endpoints, cable, satellite, or medium…"
+            searchFilter={(l, q) => {
+              const phys = geoLinkPhysics[l.id];
+              return `${nodeNameMap[l.a] ?? l.a} ${nodeNameMap[l.b] ?? l.b} ${phys?.transport_medium ?? ""} ${phys?.cable_name ?? ""} ${phys?.satellite_name ?? ""}`
+                .toLowerCase()
+                .includes(q);
+            }}
+            maxHeightClassName="max-h-56"
+            columns={
+              [
+                {
+                  key: "endpoints",
+                  header: "Link",
+                  sortValue: (l) => `${nodeNameMap[l.a] ?? l.a}-${nodeNameMap[l.b] ?? l.b}`,
+                  render: (l) => (
+                    <span className="font-mono font-semibold text-cyan-200">
+                      {nodeNameMap[l.a] ?? l.a} ↔ {nodeNameMap[l.b] ?? l.b}
+                    </span>
+                  ),
+                },
+                {
+                  key: "medium",
+                  header: "Physical Medium / Binding",
+                  sortValue: (l) => geoLinkPhysics[l.id]?.transport_medium ?? l.conditions?.medium ?? "auto",
+                  render: (l) => {
+                    const phys = geoLinkPhysics[l.id];
+                    return (
+                      <span className="font-mono text-slate-200">
+                        {phys?.transport_medium ?? l.conditions?.medium ?? l.kind}
+                        {phys?.cable_name ? ` (${phys.cable_name})` : ""}
+                        {phys?.satellite_name ? ` (${phys.satellite_name})` : ""}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "geo_rtt",
+                  header: "Geo RTT",
+                  align: "right",
+                  sortValue: (l) => geoLinkPhysics[l.id]?.rtt_ms ?? 0,
+                  render: (l) => (
+                    <span className="font-mono text-cyan-300">
+                      {geoLinkPhysics[l.id]?.rtt_ms ?? 0} ms
+                    </span>
+                  ),
+                },
+                {
+                  key: "netem",
+                  header: "Configured Shaping",
+                  render: (l) => (
+                    <span className="font-mono text-[11px] text-amber-300">
+                      delay {l.conditions?.delay_ms ?? 0}ms · jitter {l.conditions?.jitter_ms ?? 0}ms · loss{" "}
+                      {l.conditions?.loss_pct ?? 0}%
+                      {l.conditions?.rate_kbit ? ` · ${l.conditions.rate_kbit}kbit` : ""}
+                    </span>
+                  ),
+                },
+              ] as Column<(typeof deployableLinks)[number]>[]
+            }
+          />
+        </Panel>
+      )}
 
       {/* Sortable Persisted & Live Measurements Ledger */}
       <Panel
