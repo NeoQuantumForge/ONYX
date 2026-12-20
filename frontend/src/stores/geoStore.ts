@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { onyxApi } from "../services/api";
+import { emitLabMutation } from "./labMutationBus";
 import type {
   ActiveGlobeCommandModel,
   AgencyOperationAction,
@@ -679,6 +680,7 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     try {
       await onyxApi.applyTopologyPhysics(topologyId);
       await get().loadGeoState(topologyId);
+      emitLabMutation({ source: "geo_control", action: "apply_distance_physics", topologyId });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to apply distance physics" });
     } finally {
@@ -689,9 +691,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   toggleCable: async (cableId, status, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.toggleSubmarineCable(cableId, {
         status: status ?? null,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -699,7 +702,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, `Cable ${cableId}`);
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "toggle_cable",
+        target: cableId,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to toggle submarine cable" });
     } finally {
@@ -710,9 +719,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   toggleSatellite: async (satId, status, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.toggleSatellite(satId, {
         status: status ?? null,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -720,7 +730,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, `Satellite ${satId}`);
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "toggle_satellite",
+        target: satId,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to toggle satellite" });
     } finally {
@@ -731,11 +747,18 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   toggleSatelliteShell: async (shell, status, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       await onyxApi.toggleSatelliteShell(shell, {
         status: status ?? null,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "toggle_satellite_shell",
+        target: shell,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to toggle satellite shell" });
     } finally {
@@ -746,11 +769,18 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setNodeTransport: async (nodeId, transport, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       await onyxApi.setNodeTransport(nodeId, {
         transport,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "set_node_transport",
+        target: `${nodeId}:${transport}`,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to update node transport" });
     } finally {
@@ -761,9 +791,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setCountryCensorship: async (countryCode, mode, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.setCountryCensorship(countryCode, {
         mode,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -771,7 +802,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, `DPI ${countryCode}`);
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "set_country_censorship",
+        target: `${countryCode}:${mode}`,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to update national firewall" });
     } finally {
@@ -782,9 +819,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setCountryBypass: async (countryCode, method, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.setCountryCensorshipBypass(countryCode, {
         method,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -792,7 +830,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, `Bypass ${countryCode}`);
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "geo_control",
+        action: "set_country_bypass",
+        target: `${countryCode}:${method}`,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to apply censorship bypass" });
     } finally {
@@ -803,12 +847,18 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   enableConflux: async (topologyId, clientNodeId, exitNodeId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       await onyxApi.enableConflux({
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
         client_node_id: clientNodeId ?? null,
         exit_node_id: exitNodeId ?? null,
       });
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "performance_lab",
+        action: "enable_conflux",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to enable Conflux multipath" });
     } finally {
@@ -821,6 +871,11 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     try {
       await onyxApi.disableConflux();
       await get().loadGeoState(get().topologyId);
+      emitLabMutation({
+        source: "performance_lab",
+        action: "disable_conflux",
+        topologyId: get().topologyId,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to disable Conflux" });
     } finally {
@@ -831,16 +886,23 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   executeCommand: async (commandId, topologyId, targetNodeId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.executeGlobeCommand({
         command_id: commandId,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
         target_node_id: targetNodeId ?? null,
       });
       const cmd = (res as Record<string, unknown>).command as ActiveGlobeCommandModel | undefined;
       if (cmd?.focus) {
         get().focusCamera(cmd.focus.lat, cmd.focus.lon, cmd.label);
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "execute_command",
+        target: commandId,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to execute globe command" });
     } finally {
@@ -853,6 +915,12 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     try {
       await onyxApi.clearGlobeCommand({ command_id: commandId ?? null });
       await get().loadGeoState(get().topologyId);
+      emitLabMutation({
+        source: "command_dock",
+        action: "clear_command",
+        target: commandId ?? "all",
+        topologyId: get().topologyId,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to clear command" });
     } finally {
@@ -864,13 +932,14 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     set({ mutating: true, error: null });
     try {
       const state = get();
+      const targetTopo = opts?.topologyId ?? state.topologyId;
       const res = await onyxApi.triggerBgpHijack({
         rogue_country_code: opts?.rogueCountryCode ?? state.selectedRogueCountry,
         rogue_as: opts?.rogueAs ?? null,
         target_role: opts?.targetRole ?? state.selectedBgpTargetRole,
         target_node_id: opts?.targetNodeId ?? null,
         asymmetric_raptor: opts?.asymmetricRaptor ?? state.bgpHijack.asymmetric_raptor,
-        topology_id: opts?.topologyId ?? state.topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -878,7 +947,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, "BGP Prefix Hijack");
       }
-      await get().loadGeoState(opts?.topologyId ?? state.topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "trigger_bgp_hijack",
+        target: opts?.rogueCountryCode ?? state.selectedRogueCountry,
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to trigger BGP prefix hijack" });
     } finally {
@@ -889,11 +964,18 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setAsymmetricRaptor: async (enabled, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       await onyxApi.setAsymmetricRaptor({
         enabled,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "set_asymmetric_raptor",
+        target: enabled ? "enabled" : "disabled",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to toggle Asymmetric RAPTOR" });
     } finally {
@@ -904,10 +986,16 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   clearBgpHijack: async (topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       await onyxApi.clearBgpHijack({
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "clear_bgp_hijack",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to clear BGP prefix hijack" });
     } finally {
@@ -918,9 +1006,10 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
   setRpkiCounterRaptor: async (enabled, topologyId) => {
     set({ mutating: true, error: null });
     try {
+      const targetTopo = topologyId ?? get().topologyId;
       const res = await onyxApi.setRpkiCounterRaptor({
         enabled,
-        topology_id: topologyId ?? get().topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -928,7 +1017,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, "RPKI / Counter-RAPTOR");
       }
-      await get().loadGeoState(topologyId ?? get().topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "set_rpki_counter_raptor",
+        target: enabled ? "enabled" : "disabled",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to toggle RPKI / Counter-RAPTOR defense",
@@ -942,13 +1037,14 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     set({ mutating: true, error: null });
     try {
       const state = get();
+      const targetTopo = opts.topologyId ?? state.topologyId;
       const res = await onyxApi.setOnionIntroFlood({
         active: opts.active,
         flood_rate_rps: opts.floodRateRps ?? null,
         legit_client_rate_rps: opts.legitClientRateRps ?? null,
         botnet_sources: opts.botnetSources ?? null,
         target_onion_node_id: opts.targetOnionNodeId ?? null,
-        topology_id: opts.topologyId ?? state.topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -956,7 +1052,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, "Onion Intro-Point Flood");
       }
-      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "set_onion_intro_flood",
+        target: opts.active ? "active" : "stopped",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to update Onion Intro-Point Flood",
@@ -970,6 +1072,7 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     set({ mutating: true, error: null });
     try {
       const state = get();
+      const targetTopo = opts.topologyId ?? state.topologyId;
       const res = await onyxApi.setOnionPowDefense({
         pow_enabled: opts.powEnabled ?? null,
         pow_queue_rate: opts.powQueueRate ?? null,
@@ -978,7 +1081,7 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
         intro_dos_rate_per_sec: opts.introDosRatePerSec ?? null,
         intro_dos_burst_per_sec: opts.introDosBurstPerSec ?? null,
         target_onion_node_id: opts.targetOnionNodeId ?? null,
-        topology_id: opts.topologyId ?? state.topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -986,7 +1089,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, "Equi-X PoW Defense");
       }
-      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "set_onion_pow_defense",
+        target: opts.powEnabled ? "pow_on" : "pow_off",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to update Equi-X PoW defense",
@@ -1000,13 +1109,14 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     set({ mutating: true, error: null });
     try {
       const state = get();
+      const targetTopo = opts.topologyId ?? state.topologyId;
       const res = await onyxApi.setCircuitPadding({
         enabled: opts.enabled,
         profile: opts.profile ?? null,
         gap_threshold_ms: opts.gapThresholdMs ?? null,
         max_padding_overhead_pct: opts.maxPaddingOverheadPct ?? null,
         target_hs_obfuscation: opts.targetHsObfuscation ?? null,
-        topology_id: opts.topologyId ?? state.topologyId,
+        topology_id: targetTopo,
       });
       const focus = (res as Record<string, unknown>).focus as
         | { lat?: number; lon?: number }
@@ -1014,7 +1124,13 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
       if (focus && typeof focus.lat === "number" && typeof focus.lon === "number") {
         get().focusCamera(focus.lat, focus.lon, "Circuit Padding Machine");
       }
-      await get().loadGeoState(opts.topologyId ?? state.topologyId);
+      await get().loadGeoState(targetTopo);
+      emitLabMutation({
+        source: "command_dock",
+        action: "set_circuit_padding",
+        target: opts.enabled ? (opts.profile ?? "enabled") : "disabled",
+        topologyId: targetTopo,
+      });
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to toggle Circuit Padding Machine",
@@ -1115,6 +1231,12 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
         get().focusCamera(focus.lat, focus.lon, opts.operationId);
       }
       await get().loadGeoState(opts.topologyId ?? state.topologyId);
+      emitLabMutation({
+        source: "command_dock",
+        action: `agency:${opts.operationId}`,
+        target: opts.action,
+        topologyId: opts.topologyId ?? state.topologyId,
+      });
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : "Failed to execute agency operation",
@@ -1129,6 +1251,11 @@ export const useGeoStore = create<GeoStoreState>((set, get) => ({
     try {
       const res = await onyxApi.resetGeoInfrastructure();
       get().hydrateFromResponse(res);
+      emitLabMutation({
+        source: "geo_control",
+        action: "reset_all",
+        topologyId: get().topologyId,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to reset geo infrastructure" });
     } finally {

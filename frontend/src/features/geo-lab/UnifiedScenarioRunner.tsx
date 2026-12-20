@@ -4,6 +4,7 @@ import { useOperatorAuth } from "../../hooks/useOperatorAuth";
 import { onyxApi } from "../../services/api";
 import { useExperimentStore } from "../../stores/experimentStore";
 import { useGeoStore } from "../../stores/geoStore";
+import { emitLabMutation } from "../../stores/labMutationBus";
 import { useTopologyStore } from "../../stores/topologyStore";
 import { useTorStore } from "../../stores/torStore";
 import { useUiStore } from "../../stores/uiStore";
@@ -84,6 +85,12 @@ export function UnifiedScenarioRunner({
       if (scenario.camera_focus) {
         focusCamera(scenario.camera_focus.lat, scenario.camera_focus.lon, scenario.title);
       }
+      emitLabMutation({
+        source: "showcase",
+        action: scenario.id,
+        target: scenario.title,
+        topologyId: result.topology_id,
+      });
       onScenarioExecuted?.(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to run scenario");

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { onyxApi } from "../services/api";
+import { emitLabMutation } from "./labMutationBus";
 import type {
   CircuitDetailResponse,
   ConsensusResponse,
@@ -201,6 +202,12 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
     try {
       const res = await onyxApi.runTunnelLabAction(req);
       set({ tunnelLab: res.state });
+      emitLabMutation({
+        source: "protocol_manager",
+        action: `tunnel_${req.action}`,
+        target: req.transport,
+        topologyId: req.topology_id ?? null,
+      });
       return res;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Tunnel action failed" });
@@ -215,6 +222,12 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
     try {
       const res = await onyxApi.launchTunnelAttack(req);
       set({ tunnelLab: res.state });
+      emitLabMutation({
+        source: "protocol_manager",
+        action: `tunnel_attack:${req.attack_type}`,
+        target: req.transport,
+        topologyId: req.topology_id ?? null,
+      });
       return res;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Tunnel attack launch failed" });
@@ -232,6 +245,12 @@ export const useTorStore = create<TorStoreState>((set, get) => ({
         topology_id: topologyId,
       });
       set({ tunnelLab: res.state });
+      emitLabMutation({
+        source: "protocol_manager",
+        action: "tunnel_attack_stop",
+        target: countermeasure,
+        topologyId,
+      });
       return res;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : "Failed to stop tunnel attack" });

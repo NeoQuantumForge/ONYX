@@ -13,6 +13,7 @@ import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
 import { useEventStore } from "../stores/eventStore";
 import { useGeoStore } from "../stores/geoStore";
+import { emitLabMutation } from "../stores/labMutationBus";
 import { appendMetricPoints, MAX_METRIC_POINTS, useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
@@ -443,6 +444,11 @@ export function PerformanceLaboratoryPage() {
         deployment_id: activeDeployment?.id ?? null,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "run_baseline_suite",
+        topologyId: activeTopology?.id ?? null,
+      });
       setBanner({
         kind: "ok",
         text: "Executed live RTT, HTTP TTFB/Goodput, UDP Sequence Loss, RFC 3550 Jitter, and Circuit Build probes.",
@@ -551,6 +557,12 @@ export function PerformanceLaboratoryPage() {
         text: `Applied kernel tc conditions on ${res.node_a_name} ↔ ${res.node_b_name} (read-back verified).`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "apply_link_conditions",
+        target: effectiveLinkId,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failed to apply tc conditions" });
     } finally {
@@ -566,6 +578,12 @@ export function PerformanceLaboratoryPage() {
       await onyxApi.clearLinkConditions(linkId, activeDeployment?.id);
       setBanner({ kind: "ok", text: `Cleared kernel tc conditions on link ${linkId}.` });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "clear_link_conditions",
+        target: linkId,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failed to clear conditions" });
     } finally {
@@ -588,6 +606,12 @@ export function PerformanceLaboratoryPage() {
         text: `Applied nftables partition ${res.partition_id} (${res.rules_added} drop rules).`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "create_partition",
+        target: res.partition_id,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Partition failed" });
     } finally {
@@ -606,6 +630,12 @@ export function PerformanceLaboratoryPage() {
         text: `Healed partition ${partitionId} (${res.rules_removed} nftables rules removed).`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "heal_partition",
+        target: partitionId,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Heal failed" });
     } finally {
@@ -627,6 +657,12 @@ export function PerformanceLaboratoryPage() {
         text: `Injected '${res.method}' failure on node ${res.node_name}.`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "fail_node",
+        target: res.node_name,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Failure injection failed" });
     } finally {
@@ -645,6 +681,12 @@ export function PerformanceLaboratoryPage() {
         text: `Recovered node ${res.node_name} (measured recovery time: ${res.recovery_ms.toFixed(1)} ms).`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: "recover_node",
+        target: res.node_name,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Recovery failed" });
     } finally {
@@ -675,6 +717,12 @@ export function PerformanceLaboratoryPage() {
           : `Probe '${probeKind}' failed: ${String(res.result.error ?? "unreachable")}`,
       });
       await refreshAll();
+      emitLabMutation({
+        source: "performance_lab",
+        action: `run_probe:${probeKind}`,
+        target: effectiveProbeSource,
+        topologyId: activeTopology?.id ?? null,
+      });
     } catch (err) {
       setBanner({ kind: "error", text: err instanceof Error ? err.message : "Probe execution failed" });
     } finally {

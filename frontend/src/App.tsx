@@ -16,6 +16,7 @@ import { PerformanceLaboratoryPage } from "./pages/PerformanceLaboratoryPage";
 import { ProtocolLaboratoryPage } from "./pages/ProtocolLaboratoryPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TelemetryWallPage } from "./pages/TelemetryWallPage";
 import { TorInfrastructurePage } from "./pages/TorInfrastructurePage";
 import { TrafficResearchPage } from "./pages/TrafficResearchPage";
 import { TunnelObservatoryPage } from "./pages/TunnelObservatoryPage";
@@ -83,6 +84,7 @@ export function App() {
         {activeSection === "overview" && <OverviewPage />}
         {activeSection === "network-architect" && <NetworkArchitectPage />}
         {activeSection === "globe-mode" && <GlobeModePage />}
+        {activeSection === "telemetry-wall" && <TelemetryWallPage />}
         {activeSection === "tor-infrastructure" && <TorInfrastructurePage />}
         {activeSection === "circuit-explorer" && <CircuitExplorerPage />}
         {activeSection === "protocol-laboratory" && <ProtocolLaboratoryPage />}

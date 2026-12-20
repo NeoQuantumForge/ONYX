@@ -943,6 +943,7 @@ export type SectionId =
   | "overview"
   | "network-architect"
   | "globe-mode"
+  | "telemetry-wall"
   | "tor-infrastructure"
   | "circuit-explorer"
   | "attack-laboratory"

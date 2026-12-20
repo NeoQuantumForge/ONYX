@@ -4,6 +4,7 @@ import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useOperatorAuth } from "../../hooks/useOperatorAuth";
 import { onyxApi } from "../../services/api";
 import { useTopologyStore } from "../../stores/topologyStore";
+import { emitLabMutation } from "../../stores/labMutationBus";
 import { useTorStore } from "../../stores/torStore";
 import { useUiStore } from "../../stores/uiStore";
 import type { ProtocolApplyResponse, TunnelRole } from "../../types/api";
@@ -110,6 +111,12 @@ export function ProtocolQuickManager() {
       });
       setResult(res);
       await loadTopology(activeTopologyId);
+      emitLabMutation({
+        source: "protocol_manager",
+        action: "apply_protocol_profile",
+        target: selectedTransport,
+        topologyId: activeTopologyId,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to apply protocol profile");
     } finally {

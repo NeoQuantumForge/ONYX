@@ -332,7 +332,7 @@ async def run_tunnel_lab_action(
         bandwidth_kbit=body.bandwidth_kbit,
         countermeasure=body.countermeasure,
         topology_id=body.topology_id,
-        deployment_id=active_dep.id if active_dep else None,
+        deployment_id=active_dep.deployment_id if active_dep else None,
     )
 
 
@@ -355,7 +355,7 @@ async def launch_tunnel_attack(
         iat_mode=body.iat_mode,
         countermeasure=body.countermeasure,
         topology_id=body.topology_id,
-        deployment_id=active_dep.id if active_dep else None,
+        deployment_id=active_dep.deployment_id if active_dep else None,
         target_node_id=body.target_node_id,
         target_node_name=body.target_node_name,
         country_code=body.country_code,
@@ -379,7 +379,7 @@ async def stop_tunnel_attack(
             attack_id=attack_id,
             countermeasure=body.countermeasure,
             topology_id=body.topology_id,
-            deployment_id=active_dep.id if active_dep else None,
+            deployment_id=active_dep.deployment_id if active_dep else None,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

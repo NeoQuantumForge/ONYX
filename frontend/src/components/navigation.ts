@@ -46,6 +46,15 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
       "Synchronized 3D Earth visualization (React Three Fiber) sharing topology and runtime events.",
   },
   {
+    id: "telemetry-wall",
+    label: "Telemetry Wall",
+    group: "Core & Topology",
+    phase: 18,
+    implemented: true,
+    summary:
+      "Read-only SOC & traffic-insight wall with baseline diffing, top circuits/cables, and side-by-side Globe split.",
+  },
+  {
     id: "tor-infrastructure",
     label: "Tor Infrastructure",
     group: "Tor & Protocols",

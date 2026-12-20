@@ -7,3 +7,12 @@ export { useRuntimeStore } from "./runtimeStore";
 export { useTorStore } from "./torStore";
 export { useExperimentStore } from "./experimentStore";
 export { useGeoStore } from "./geoStore";
+export {
+  useTelemetryWallStore,
+  onLabMutation,
+  buildCurrentTelemetrySnapshot,
+  computeTelemetryDiff,
+  type LabMutationMeta,
+  type TelemetryChangedField,
+  type TelemetryWallSnapshot,
+} from "./telemetryWallStore";

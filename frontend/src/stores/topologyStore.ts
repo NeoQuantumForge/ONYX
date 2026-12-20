@@ -15,6 +15,7 @@ import type {
   TopologyUpdateRequest,
   TopologyValidationResponse,
 } from "../types/api";
+import { emitLabMutation } from "./labMutationBus";
 import { useUiStore } from "./uiStore";
 
 const STORAGE_ACTIVE_TOPOLOGY_KEY = "onyx.activeTopologyId";
@@ -339,6 +340,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
           };
         });
         useUiStore.getState().setSelectedNodeId(res.node.id);
+        emitLabMutation({
+          source: "network_architect",
+          action: "add_node",
+          target: res.node.name,
+          topologyId,
+        });
         return res.node;
       } catch (err) {
         set({ mutating: false });
@@ -366,6 +373,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
             validation: null,
             mutating: false,
           };
+        });
+        emitLabMutation({
+          source: "network_architect",
+          action: "update_node",
+          target: res.node.name,
+          topologyId,
         });
         return res.node;
       } catch (err) {
@@ -412,6 +425,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
         if (useUiStore.getState().selectedNodeId === nodeId) {
           useUiStore.getState().setSelectedNodeId(null);
         }
+        emitLabMutation({
+          source: "network_architect",
+          action: "delete_node",
+          target: nodeId,
+          topologyId,
+        });
         return true;
       } catch (err) {
         set({ mutating: false });
@@ -443,6 +462,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
           };
         });
         useUiStore.getState().setSelectedNodeId(null);
+        emitLabMutation({
+          source: "network_architect",
+          action: "add_link",
+          target: res.link.id,
+          topologyId,
+        });
         return res.link;
       } catch (err) {
         set({ mutating: false });
@@ -470,6 +495,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
             validation: null,
             mutating: false,
           };
+        });
+        emitLabMutation({
+          source: "network_architect",
+          action: "update_link",
+          target: res.link.id,
+          topologyId,
         });
         return res.link;
       } catch (err) {
@@ -500,6 +531,12 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => {
             selectedLinkId: prev.selectedLinkId === linkId ? null : prev.selectedLinkId,
             mutating: false,
           };
+        });
+        emitLabMutation({
+          source: "network_architect",
+          action: "delete_link",
+          target: linkId,
+          topologyId,
         });
         return true;
       } catch (err) {

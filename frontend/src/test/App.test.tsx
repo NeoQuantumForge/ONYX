@@ -194,9 +194,9 @@ describe("ONYX Phase 3 Frontend Foundation", () => {
     vi.restoreAllMocks();
   });
 
-  it("includes all 17 specification navigation sections with all 17 unlocked in Phase 12", () => {
-    expect(NAV_SECTIONS).toHaveLength(17);
-    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(17);
+  it("includes all 18 specification navigation sections with all 18 unlocked", () => {
+    expect(NAV_SECTIONS).toHaveLength(18);
+    expect(NAV_SECTIONS.filter((s) => s.implemented)).toHaveLength(18);
     expect(NAV_SECTIONS.filter((s) => !s.implemented)).toHaveLength(0);
   });
 
