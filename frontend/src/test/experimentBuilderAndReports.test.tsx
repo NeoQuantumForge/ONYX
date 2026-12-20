@@ -310,4 +310,106 @@ describe("Phase 12 ExperimentBuilderPage and ReportsPage", () => {
       );
     });
   });
+
+  it("renders Run Comparisons plain-English summary, grouped run checkboxes by scenario/rep, and Hide Stats Columns toggle", async () => {
+    const secondRun: RunResponse = {
+      ...SAMPLE_RUN,
+      id: "run_test02",
+      repetition: 2,
+    };
+    const multiMetricComparison: RunComparisonResponse = {
+      ...SAMPLE_COMPARISON,
+      metrics: ["circ_build_ms", "goodput_bps"],
+      result: {
+        pairwise: [
+          {
+            run_a: "run_test01",
+            run_b: "run_test02",
+            metric: "circ_build_ms",
+            mean_a: 620.0,
+            mean_b: 683.0,
+            delta_mean: 63.0,
+            cliffs_delta: 0.14,
+            cohens_d: 0.28,
+            holm_adjusted_p: 0.34,
+          },
+          {
+            run_a: "run_test01",
+            run_b: "run_test02",
+            metric: "goodput_bps",
+            mean_a: 2500000.0,
+            mean_b: 2500142.0,
+            delta_mean: 142.0,
+            cliffs_delta: 0.05,
+            cohens_d: 0.09,
+            holm_adjusted_p: 0.72,
+          },
+        ],
+      },
+    };
+
+    vi.spyOn(onyxApi, "listCatalogueScenarios").mockResolvedValue({
+      scenarios: [SAMPLE_SCENARIO],
+      count: 1,
+      as_of_seq: 10,
+    });
+    vi.spyOn(onyxApi, "listExperiments").mockResolvedValue({
+      experiments: [SAMPLE_EXPERIMENT],
+      count: 1,
+      as_of_seq: 10,
+    });
+    vi.spyOn(onyxApi, "listExperimentVersions").mockResolvedValue({
+      experiment_id: "exp_test01",
+      versions: [],
+      count: 0,
+      as_of_seq: 10,
+    });
+    vi.spyOn(onyxApi, "listRuns").mockResolvedValue({
+      runs: [secondRun, SAMPLE_RUN],
+      count: 2,
+      scheduler: {
+        running_run_ids: [],
+        queued_run_ids: [],
+        active_count: 0,
+        queued_count: 0,
+        max_concurrent: 1,
+        profile: "lightweight",
+      },
+      as_of_seq: 10,
+    });
+    vi.spyOn(onyxApi, "listRunComparisons").mockResolvedValue({
+      comparisons: [multiMetricComparison],
+      count: 1,
+      as_of_seq: 10,
+    });
+
+    render(<ExperimentBuilderPage />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Run Comparisons/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Run Comparisons/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("comparison-plain-summary")).toHaveTextContent(
+        "Run A vs B: circuit build +63ms, goodput +142 bps; NS = no significant shift"
+      );
+      const groupEl = screen.getByTestId("comparison-group-exp_test01");
+      expect(groupEl).toHaveTextContent("S02 — Circuit construction");
+      expect(groupEl).toHaveTextContent("Rep 1/2");
+      expect(groupEl).toHaveTextContent("Rep 2/2");
+      expect(screen.getByText("Cliff's d")).toBeInTheDocument();
+      expect(screen.getByText("Cohen's d")).toBeInTheDocument();
+      expect(screen.getByText("Holm Adj. p")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("toggle-hide-stats-columns"));
+    await waitFor(() => {
+      expect(screen.queryByText("Cliff's d")).not.toBeInTheDocument();
+      expect(screen.queryByText("Cohen's d")).not.toBeInTheDocument();
+      expect(screen.queryByText("Holm Adj. p")).not.toBeInTheDocument();
+      expect(screen.getByText("Delta Mean")).toBeInTheDocument();
+      expect(screen.getByText("Verdict")).toBeInTheDocument();
+    });
+  });
 });

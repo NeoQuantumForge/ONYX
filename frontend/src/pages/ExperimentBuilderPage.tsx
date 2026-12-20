@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FlaskConical,
   GitCompare,
   History,
@@ -101,6 +103,103 @@ function statusVariant(status: string): StatusVariant {
   }
 }
 
+const METRIC_LABELS: Record<string, { label: string; unit: string; spaceBeforeUnit: boolean }> = {
+  circ_build_ms: { label: "circuit build", unit: "ms", spaceBeforeUnit: false },
+  rtt_ms: { label: "RTT", unit: "ms", spaceBeforeUnit: false },
+  tor_ttfb_ms: { label: "Tor TTFB", unit: "ms", spaceBeforeUnit: false },
+  goodput_bps: { label: "goodput", unit: "bps", spaceBeforeUnit: true },
+  tor_goodput_bps: { label: "Tor goodput", unit: "bps", spaceBeforeUnit: true },
+  loss_pct: { label: "packet loss", unit: "%", spaceBeforeUnit: false },
+  jitter_ms: { label: "jitter", unit: "ms", spaceBeforeUnit: false },
+  conflux_combined_mbps: { label: "Conflux goodput", unit: "Mbps", spaceBeforeUnit: true },
+  conflux_gain_pct: { label: "Conflux gain", unit: "%", spaceBeforeUnit: false },
+};
+
+function formatSignedMetricDelta(metric: string, delta: number): string {
+  const meta = METRIC_LABELS[metric] ?? (() => {
+    if (metric.endsWith("_ms")) {
+      return { label: metric.slice(0, -3).replace(/_/g, " "), unit: "ms", spaceBeforeUnit: false };
+    }
+    if (metric.endsWith("_bps")) {
+      return { label: metric.slice(0, -4).replace(/_/g, " "), unit: "bps", spaceBeforeUnit: true };
+    }
+    if (metric.endsWith("_pct")) {
+      return { label: metric.slice(0, -4).replace(/_/g, " "), unit: "%", spaceBeforeUnit: false };
+    }
+    if (metric.endsWith("_mbps")) {
+      return { label: metric.slice(0, -5).replace(/_/g, " "), unit: "Mbps", spaceBeforeUnit: true };
+    }
+    return { label: metric.replace(/_/g, " "), unit: "", spaceBeforeUnit: false };
+  })();
+
+  const abs = Math.abs(delta);
+  const rounded =
+    abs >= 10 || meta.unit === "bps"
+      ? String(Math.round(delta))
+      : abs >= 1
+        ? delta.toFixed(1).replace(/\.0$/, "")
+        : delta.toFixed(2).replace(/\.00$/, "");
+  const sign = delta > 0 ? "+" : "";
+  const sep = meta.unit && meta.spaceBeforeUnit ? " " : "";
+  return `${meta.label} ${sign}${rounded}${sep}${meta.unit}`.trim();
+}
+
+function buildComparisonPlainSummary(
+  comparison: RunComparisonResponse | null
+): string | null {
+  if (!comparison) return null;
+  const result = comparison.result as Record<string, unknown>;
+  const pairwise = Array.isArray(result.pairwise)
+    ? (result.pairwise as Array<Record<string, unknown>>)
+    : [];
+  if (pairwise.length === 0) {
+    return "No overlapping metric samples found between the selected runs.";
+  }
+
+  // Group by metric (preserving first-seen order; when >2 runs exist, report the strongest delta per metric)
+  const byMetric = new Map<string, { delta: number; pVal: number | null }>();
+  let significantCount = 0;
+  let evaluatedCount = 0;
+
+  for (const row of pairwise) {
+    const metric = String(row.metric ?? "");
+    const delta = typeof row.delta_mean === "number" ? row.delta_mean : null;
+    const pVal = typeof row.holm_adjusted_p === "number" ? row.holm_adjusted_p : null;
+    if (pVal !== null) {
+      evaluatedCount += 1;
+      if (pVal < 0.05) significantCount += 1;
+    }
+    if (!metric || delta === null) continue;
+    const existing = byMetric.get(metric);
+    if (!existing || Math.abs(delta) > Math.abs(existing.delta)) {
+      byMetric.set(metric, { delta, pVal });
+    }
+  }
+
+  const parts = Array.from(byMetric.entries())
+    .slice(0, 4)
+    .map(([metric, info]) => formatSignedMetricDelta(metric, info.delta));
+  const extraCount = Math.max(0, byMetric.size - parts.length);
+  const metricsText =
+    parts.length > 0
+      ? `${parts.join(", ")}${extraCount > 0 ? ` (+${extraCount} more)` : ""}`
+      : "no numeric delta";
+
+  const pairLabel =
+    comparison.run_ids.length <= 2 ? "Run A vs B" : `${comparison.run_ids.length}-Run Comparison`;
+
+  let verdictNote: string;
+  if (evaluatedCount === 0 || significantCount === 0) {
+    verdictNote = "NS = no significant shift";
+  } else if (significantCount === evaluatedCount) {
+    verdictNote = `all ${significantCount} shift${significantCount === 1 ? "" : "s"} statistically significant (p < 0.05)`;
+  } else {
+    verdictNote = `${significantCount}/${evaluatedCount} significant (p < 0.05); NS = no significant shift`;
+  }
+
+  return `${pairLabel}: ${metricsText}; ${verdictNote}`;
+}
+
 export function ExperimentBuilderPage() {
   const topologies = useTopologyStore((s) => s.topologies);
   const activeTopologyId = useTopologyStore((s) => s.activeTopologyId);
@@ -182,6 +281,7 @@ export function ExperimentBuilderPage() {
   const [compareSeed, setCompareSeed] = useState(424242);
   const [selectedComparisonId, setSelectedComparisonId] = useState<string>("");
   const [creatingComparison, setCreatingComparison] = useState(false);
+  const [hideStatsColumns, setHideStatsColumns] = useState(false);
 
   const selectedExperiment = useMemo(
     () => experiments.find((e) => e.id === selectedExpId) ?? null,
@@ -657,6 +757,50 @@ export function ExperimentBuilderPage() {
       delta: Number(p.delta_mean ?? 0),
     }));
   }, [selectedComparison]);
+
+  const comparisonPlainSummary = useMemo(
+    () => buildComparisonPlainSummary(selectedComparison),
+    [selectedComparison]
+  );
+
+  const groupedComparisonRuns = useMemo(() => {
+    const expById = new Map<string, ExperimentResponse>();
+    for (const exp of experiments) {
+      expById.set(exp.id, exp);
+    }
+    const groups = new Map<
+      string,
+      {
+        groupKey: string;
+        scenarioLabel: string;
+        runs: RunResponse[];
+      }
+    >();
+    for (const r of runs) {
+      const exp = expById.get(r.experiment_id);
+      const scenarioLabel = exp
+        ? exp.name
+        : r.experiment_id;
+      const groupKey = r.experiment_id || "ungrouped";
+      const existing = groups.get(groupKey);
+      if (existing) {
+        existing.runs.push(r);
+      } else {
+        groups.set(groupKey, {
+          groupKey,
+          scenarioLabel,
+          runs: [r],
+        });
+      }
+    }
+    return Array.from(groups.values()).map((g) => ({
+      ...g,
+      runs: [...g.runs].sort((a, b) => {
+        if (a.repetition !== b.repetition) return a.repetition - b.repetition;
+        return a.created_at.localeCompare(b.created_at);
+      }),
+    }));
+  }, [runs, experiments]);
 
   return (
     <div className="space-y-4">
@@ -1760,35 +1904,97 @@ export function ExperimentBuilderPage() {
                 />
               </label>
               <div>
-                <div className="mb-1 text-slate-300">
-                  Select 2+ Runs ({compareRunIds.length} selected)
+                <div className="mb-1 flex items-center justify-between text-slate-300">
+                  <span>Select 2+ Runs ({compareRunIds.length} selected)</span>
+                  {compareRunIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCompareRunIds([])}
+                      className="font-mono text-[10px] text-slate-400 underline hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
-                <div className="max-h-52 space-y-1 overflow-y-auto rounded border border-slate-800 bg-onyx-bg p-2">
-                  {runs.map((r) => {
-                    const checked = compareRunIds.includes(r.id);
-                    return (
-                      <label
-                        key={r.id}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-onyx-surface"
-                      >
-                        <span className="flex items-center gap-2 font-mono text-[11px] text-slate-200">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setCompareRunIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, r.id]
-                                  : prev.filter((id) => id !== r.id)
-                              )
-                            }
-                          />
-                          {r.id} (rep {r.repetition})
-                        </span>
-                        <StatusBadge label={r.status} variant={statusVariant(r.status)} />
-                      </label>
-                    );
-                  })}
+                <div
+                  data-testid="comparison-run-groups"
+                  className="max-h-64 space-y-2 overflow-y-auto rounded border border-slate-800 bg-onyx-bg p-2"
+                >
+                  {groupedComparisonRuns.length === 0 ? (
+                    <div className="py-3 text-center font-mono text-[11px] text-slate-500">
+                      No runs recorded yet.
+                    </div>
+                  ) : (
+                    groupedComparisonRuns.map((group) => {
+                      const groupIds = group.runs.map((r) => r.id);
+                      const allGroupSelected =
+                        groupIds.length > 0 && groupIds.every((id) => compareRunIds.includes(id));
+                      return (
+                        <div
+                          key={group.groupKey}
+                          data-testid={`comparison-group-${group.groupKey}`}
+                          className="rounded border border-slate-800/80 bg-onyx-panel/50 p-1.5"
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-2 border-b border-slate-800/70 pb-1">
+                            <span
+                              className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-cyan-300"
+                              title={group.scenarioLabel}
+                            >
+                              {group.scenarioLabel}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCompareRunIds((prev) =>
+                                  allGroupSelected
+                                    ? prev.filter((id) => !groupIds.includes(id))
+                                    : Array.from(new Set([...prev, ...groupIds]))
+                                )
+                              }
+                              className="shrink-0 font-mono text-[10px] text-slate-400 hover:text-cyan-200"
+                            >
+                              {allGroupSelected ? "Unselect" : `Select ${group.runs.length}`}
+                            </button>
+                          </div>
+                          <div className="space-y-0.5">
+                            {group.runs.map((r) => {
+                              const checked = compareRunIds.includes(r.id);
+                              const repLabel = `Rep ${r.repetition}${
+                                r.total_repetitions > 1 ? `/${r.total_repetitions}` : ""
+                              }`;
+                              return (
+                                <label
+                                  key={r.id}
+                                  className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-onyx-surface"
+                                >
+                                  <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-slate-200">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={(e) =>
+                                        setCompareRunIds((prev) =>
+                                          e.target.checked
+                                            ? [...prev, r.id]
+                                            : prev.filter((id) => id !== r.id)
+                                        )
+                                      }
+                                    />
+                                    <span className="rounded bg-slate-800/90 px-1 py-0.5 text-[10px] font-semibold text-cyan-200">
+                                      {repLabel}
+                                    </span>
+                                    <span className="truncate text-slate-300" title={r.id}>
+                                      {r.id}
+                                    </span>
+                                  </span>
+                                  <StatusBadge label={r.status} variant={statusVariant(r.status)} />
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
               <button
@@ -1838,13 +2044,33 @@ export function ExperimentBuilderPage() {
                         {selectedComparison.seed}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => navigateWithContext("reports")}
-                      className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900"
-                    >
-                      Export in Reports →
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="toggle-hide-stats-columns"
+                        aria-pressed={hideStatsColumns}
+                        onClick={() => setHideStatsColumns((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                          hideStatsColumns
+                            ? "border-emerald-500/80 bg-emerald-950/70 text-emerald-200 hover:bg-emerald-900/70"
+                            : "border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/70 hover:text-cyan-200"
+                        }`}
+                      >
+                        {hideStatsColumns ? (
+                          <Eye className="h-3 w-3" />
+                        ) : (
+                          <EyeOff className="h-3 w-3" />
+                        )}
+                        {hideStatsColumns ? "Show Stats Columns" : "Hide Stats Columns"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateWithContext("reports")}
+                        className="rounded border border-cyan-600/70 bg-cyan-950/60 px-2 py-0.5 font-mono text-[10px] text-cyan-200 hover:bg-cyan-900"
+                      >
+                        Export in Reports →
+                      </button>
+                    </div>
                   </div>
 
                   {comparisonChartData.length > 0 && (
@@ -1870,6 +2096,18 @@ export function ExperimentBuilderPage() {
                     </div>
                   )}
 
+                  {comparisonPlainSummary && (
+                    <div
+                      data-testid="comparison-plain-summary"
+                      className="rounded border border-cyan-800/60 bg-cyan-950/30 px-3 py-2 text-xs text-slate-100"
+                    >
+                      <span className="mr-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                        Summary
+                      </span>
+                      <span>{comparisonPlainSummary}</span>
+                    </div>
+                  )}
+
                   <div className="overflow-x-auto">
                     <table className="w-full text-left font-mono text-[11px]">
                       <thead className="border-b border-onyx-border text-slate-400">
@@ -1877,9 +2115,9 @@ export function ExperimentBuilderPage() {
                           <th className="py-1.5 pr-3">Metric</th>
                           <th className="py-1.5 pr-3">Run A vs B</th>
                           <th className="py-1.5 pr-3">Delta Mean</th>
-                          <th className="py-1.5 pr-3">Cliff&apos;s d</th>
-                          <th className="py-1.5 pr-3">Cohen&apos;s d</th>
-                          <th className="py-1.5 pr-3">Holm Adj. p</th>
+                          {!hideStatsColumns && <th className="py-1.5 pr-3">Cliff&apos;s d</th>}
+                          {!hideStatsColumns && <th className="py-1.5 pr-3">Cohen&apos;s d</th>}
+                          {!hideStatsColumns && <th className="py-1.5 pr-3">Holm Adj. p</th>}
                           <th className="py-1.5 pr-3">Verdict</th>
                         </tr>
                       </thead>
@@ -1904,17 +2142,23 @@ export function ExperimentBuilderPage() {
                                   ? row.delta_mean.toFixed(3)
                                   : "—"}
                               </td>
-                              <td className="py-1.5 pr-3">
-                                {typeof row.cliffs_delta === "number"
-                                  ? row.cliffs_delta.toFixed(3)
-                                  : "—"}
-                              </td>
-                              <td className="py-1.5 pr-3">
-                                {typeof row.cohens_d === "number" ? row.cohens_d.toFixed(3) : "—"}
-                              </td>
-                              <td className="py-1.5 pr-3">
-                                {pVal !== null ? pVal.toFixed(4) : "—"}
-                              </td>
+                              {!hideStatsColumns && (
+                                <td className="py-1.5 pr-3">
+                                  {typeof row.cliffs_delta === "number"
+                                    ? row.cliffs_delta.toFixed(3)
+                                    : "—"}
+                                </td>
+                              )}
+                              {!hideStatsColumns && (
+                                <td className="py-1.5 pr-3">
+                                  {typeof row.cohens_d === "number" ? row.cohens_d.toFixed(3) : "—"}
+                                </td>
+                              )}
+                              {!hideStatsColumns && (
+                                <td className="py-1.5 pr-3">
+                                  {pVal !== null ? pVal.toFixed(4) : "—"}
+                                </td>
+                              )}
                               <td className="py-1.5 pr-3">
                                 <StatusBadge
                                   variant={pVal !== null && pVal < 0.05 ? "ok" : "info"}
