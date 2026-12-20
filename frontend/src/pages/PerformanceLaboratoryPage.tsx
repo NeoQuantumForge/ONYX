@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import {
   DataTable,
@@ -11,8 +11,9 @@ import {
 } from "../components/ui";
 import { useOperatorAuth } from "../hooks/useOperatorAuth";
 import { onyxApi } from "../services/api";
+import { useEventStore } from "../stores/eventStore";
 import { useGeoStore } from "../stores/geoStore";
-import { useMetricsStore } from "../stores/metricsStore";
+import { appendMetricPoints, MAX_METRIC_POINTS, useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
 import { useTorStore } from "../stores/torStore";
@@ -47,11 +48,45 @@ function medianValue(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+const TELEMETRY_SYNC_EVENT_PREFIXES = [
+  "geo.cable_toggled",
+  "geo.physics_applied",
+  "geo.command_visual",
+  "geo.censorship_updated",
+  "geo.bgp_hijack",
+  "geo.onion_pow",
+  "geo.circuit_padding",
+  "emulation.",
+  "experiment.",
+];
+
+const PROBE_TRIGGER_EVENT_PREFIXES = [
+  "geo.cable_toggled",
+  "geo.physics_applied",
+  "geo.censorship_updated",
+  "geo.bgp_hijack",
+  "geo.circuit_padding",
+  "emulation.conditions_applied",
+  "emulation.conditions_cleared",
+];
+
+function isTelemetrySyncEvent(eventType: string): boolean {
+  return TELEMETRY_SYNC_EVENT_PREFIXES.some((prefix) => eventType.startsWith(prefix));
+}
+
+function isProbeTriggerEvent(eventType: string): boolean {
+  return PROBE_TRIGGER_EVENT_PREFIXES.some((prefix) => eventType.startsWith(prefix));
+}
+
 export function PerformanceLaboratoryPage() {
   const { ensureAuthorized: requireAuth } = useOperatorAuth();
   const capabilities = useSystemStore((s) => s.capabilities);
   const wsStatus = useUiStore((s) => s.wsStatus);
   const storeSelectedNodeId = useUiStore((s) => s.selectedNodeId);
+  const selectedScenarioId = useUiStore((s) => s.selectedScenarioId);
+
+  const eventLastSeq = useEventStore((s) => s.lastSeq);
+  const recentEvents = useEventStore((s) => s.events);
 
   const activeTopology = useTopologyStore((s) => s.activeTopology);
   const storeSelectedLinkId = useTopologyStore((s) => s.selectedLinkId);
@@ -64,6 +99,7 @@ export function PerformanceLaboratoryPage() {
   const geoConflux = useGeoStore((s) => s.conflux);
   const geoLinkPhysics = useGeoStore((s) => s.linkPhysics);
   const geoMutating = useGeoStore((s) => s.mutating);
+  const geoLastSeq = useGeoStore((s) => s.lastSeq);
   const loadGeoState = useGeoStore((s) => s.loadGeoState);
   const enableConflux = useGeoStore((s) => s.enableConflux);
   const disableConflux = useGeoStore((s) => s.disableConflux);
@@ -78,8 +114,20 @@ export function PerformanceLaboratoryPage() {
   const [preflight, setPreflight] = useState<PreflightResponse | null>(null);
   const [emulation, setEmulation] = useState<EmulationStateResponse | null>(null);
   const [measurements, setMeasurements] = useState<MeasurementsListResponse | null>(null);
+  const [accumulatedMetrics, setAccumulatedMetrics] = useState<Record<string, [string, number][]>>({});
+  const [accumulatedCircBuild, setAccumulatedCircBuild] = useState<[string, number][]>([]);
+  const [liveProbeStream, setLiveProbeStream] = useState<boolean>(true);
+  const [lastSyncInfo, setLastSyncInfo] = useState<{ seq: number; eventType: string; at: string } | null>(
+    null
+  );
   const [generators, setGenerators] = useState<TrafficGeneratorListResponse | null>(null);
   const [ifaceCounters, setIfaceCounters] = useState<InterfaceCountersResponse | null>(null);
+
+  const lastProcessedSeqRef = useRef<number>(eventLastSeq);
+  const lastGeoSeqRef = useRef<number>(geoLastSeq);
+  const lastScenarioRef = useRef<string | null>(selectedScenarioId);
+  const lastAutoProbeAtRef = useRef<number>(0);
+  const autoProbeInFlightRef = useRef<boolean>(false);
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -137,16 +185,79 @@ export function PerformanceLaboratoryPage() {
     const [labdRes, emuRes, msrRes, genRes, ifRes] = await Promise.allSettled([
       onyxApi.getLabdStatus(),
       onyxApi.getEmulationState(depId),
-      onyxApi.listMeasurements({ deployment_id: depId, limit: 500 }),
+      onyxApi.listMeasurements({ deployment_id: depId, limit: 1000 }),
       onyxApi.listTrafficGenerators(),
       onyxApi.getInterfaceCounters(depId),
     ]);
     if (labdRes.status === "fulfilled") setLabdStatus(labdRes.value);
     if (emuRes.status === "fulfilled") setEmulation(emuRes.value);
-    if (msrRes.status === "fulfilled") setMeasurements(msrRes.value);
+    if (msrRes.status === "fulfilled") {
+      const payload = msrRes.value;
+      setMeasurements(payload);
+      // Append newly polled points into the local chronological buffer instead of replacing with a static slice
+      setAccumulatedMetrics((prev) => {
+        const grouped: Record<string, [string, number][]> = {};
+        for (const item of payload.measurements ?? []) {
+          if (!grouped[item.metric]) grouped[item.metric] = [];
+          grouped[item.metric].push([item.ts, item.value]);
+        }
+        const next: Record<string, [string, number][]> = { ...prev };
+        for (const [metricName, incoming] of Object.entries(grouped)) {
+          next[metricName] = appendMetricPoints(prev[metricName] ?? [], incoming, MAX_METRIC_POINTS);
+        }
+        return next;
+      });
+      const incomingCirc: [string, number][] = [];
+      for (const item of payload.circuit_build_times ?? []) {
+        if (typeof item.ts === "string" && typeof item.build_time_ms === "number") {
+          incomingCirc.push([item.ts, item.build_time_ms]);
+        }
+      }
+      if (incomingCirc.length > 0) {
+        setAccumulatedCircBuild((prev) => appendMetricPoints(prev, incomingCirc, MAX_METRIC_POINTS));
+      }
+    }
     if (genRes.status === "fulfilled") setGenerators(genRes.value);
     if (ifRes.status === "fulfilled") setIfaceCounters(ifRes.value);
   }, [activeDeployment?.id]);
+
+  // Reset local probe accumulation buffer only when switching between distinct deployments
+  const prevDepIdRef = useRef<string | undefined>(activeDeployment?.id);
+  useEffect(() => {
+    if (prevDepIdRef.current !== activeDeployment?.id) {
+      prevDepIdRef.current = activeDeployment?.id;
+      setAccumulatedMetrics({});
+      setAccumulatedCircBuild([]);
+    }
+  }, [activeDeployment?.id]);
+
+  const triggerLiveProbeRefresh = useCallback(
+    async (reason: string, seqHint?: number) => {
+      const now = Date.now();
+      if (autoProbeInFlightRef.current || now - lastAutoProbeAtRef.current < 2500) {
+        return;
+      }
+      autoProbeInFlightRef.current = true;
+      lastAutoProbeAtRef.current = now;
+      try {
+        await onyxApi.runBaselineTelemetrySuite({
+          topology_id: activeTopology?.id ?? null,
+          deployment_id: activeDeployment?.id ?? null,
+        });
+        setLastSyncInfo({
+          seq: seqHint ?? Math.max(eventLastSeq, geoLastSeq, measurements?.as_of_seq ?? 0),
+          eventType: reason,
+          at: new Date().toISOString(),
+        });
+        await refreshAll();
+      } catch {
+        // Silently ignore background probe errors (e.g. auth token not yet entered)
+      } finally {
+        autoProbeInFlightRef.current = false;
+      }
+    },
+    [activeTopology?.id, activeDeployment?.id, eventLastSeq, geoLastSeq, measurements?.as_of_seq, refreshAll]
+  );
 
   useEffect(() => {
     void refreshLiveTorState();
@@ -169,6 +280,63 @@ export function PerformanceLaboratoryPage() {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [refreshAll]);
+
+  // React immediately to seq #, geo.cable_toggled, geo.physics_applied, showcase runs, and emulation events
+  useEffect(() => {
+    const newEvents = recentEvents.filter((ev) => ev.seq > lastProcessedSeqRef.current);
+    const syncEvents = newEvents.filter((ev) => isTelemetrySyncEvent(ev.event_type));
+    const geoSeqAdvanced = geoLastSeq > lastGeoSeqRef.current;
+    const scenarioChanged = selectedScenarioId !== lastScenarioRef.current;
+
+    if (eventLastSeq > lastProcessedSeqRef.current) {
+      lastProcessedSeqRef.current = eventLastSeq;
+    }
+    if (geoSeqAdvanced) {
+      lastGeoSeqRef.current = geoLastSeq;
+    }
+    if (scenarioChanged) {
+      lastScenarioRef.current = selectedScenarioId;
+    }
+
+    if (syncEvents.length === 0 && !geoSeqAdvanced && !scenarioChanged) {
+      return;
+    }
+
+    const latestEv = syncEvents[syncEvents.length - 1];
+    const reason =
+      latestEv?.event_type ??
+      (scenarioChanged && selectedScenarioId ? `showcase:${selectedScenarioId}` : "geo.state_synced");
+    const seqNum = Math.max(latestEv?.seq ?? 0, eventLastSeq, geoLastSeq);
+    setLastSyncInfo({ seq: seqNum, eventType: reason, at: new Date().toISOString() });
+
+    const shouldProbe = syncEvents.some((ev) => isProbeTriggerEvent(ev.event_type));
+    const timer = window.setTimeout(() => {
+      if (shouldProbe) {
+        void triggerLiveProbeRefresh(reason, seqNum);
+      } else {
+        void refreshAll();
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [
+    eventLastSeq,
+    recentEvents,
+    geoLastSeq,
+    selectedScenarioId,
+    refreshAll,
+    triggerLiveProbeRefresh,
+  ]);
+
+  // Keep probe charts continuously advancing alongside Host CPU/RAM during live connected sessions
+  useEffect(() => {
+    if (!liveProbeStream || wsStatus !== "connected") return;
+    const timer = window.setInterval(() => {
+      if (busyAction === null) {
+        void triggerLiveProbeRefresh("live_probe");
+      }
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [liveProbeStream, wsStatus, busyAction, triggerLiveProbeRefresh]);
 
   const deployedNodes = useMemo(() => activeDeployment?.nodes ?? [], [activeDeployment]);
   const deployableLinks = useMemo(
@@ -208,21 +376,19 @@ export function PerformanceLaboratoryPage() {
     (emulation?.conditions?.length ?? 0) > 0 || (emulation?.partitions?.length ?? 0) > 0
   );
 
-  // Merge persisted historical measurements with live WebSocket series
+  // Merge accumulated chronological probe measurements with live WebSocket series
   const buildSeries = useCallback(
     (metricName: string, transform?: (v: number) => number): [string, number][] => {
-      const stored = (measurements?.measurements ?? [])
-        .filter((m) => m.metric === metricName)
-        .map((m): [string, number] => [m.ts, transform ? transform(m.value) : m.value]);
+      const accumulated = (accumulatedMetrics[metricName] ?? []).map(
+        ([ts, v]): [string, number] => [ts, transform ? transform(v) : v]
+      );
       const wsPts = (liveSeriesByMetric[metricName] ?? []).map(
         ([ts, v]): [string, number] => [ts, transform ? transform(v) : v]
       );
-      const byTs = new Map<string, number>();
-      for (const [ts, v] of stored) byTs.set(ts, v);
-      for (const [ts, v] of wsPts) byTs.set(ts, v);
-      return Array.from(byTs.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const merged = appendMetricPoints(accumulated, wsPts, MAX_METRIC_POINTS);
+      return merged;
     },
-    [measurements, liveSeriesByMetric]
+    [accumulatedMetrics, liveSeriesByMetric]
   );
 
   const rttSeries = useMemo(() => buildSeries("rtt_ms"), [buildSeries]);
@@ -234,22 +400,38 @@ export function PerformanceLaboratoryPage() {
   const lossSeries = useMemo(() => buildSeries("loss_pct"), [buildSeries]);
   const jitterSeries = useMemo(() => buildSeries("jitter_ms"), [buildSeries]);
   const circBuildSeries = useMemo<[string, number][]>(() => {
-    const byTs = new Map<string, number>();
-    for (const item of measurements?.circuit_build_times ?? []) {
-      if (typeof item.ts === "string" && typeof item.build_time_ms === "number") {
-        byTs.set(item.ts, item.build_time_ms);
-      }
-    }
-    for (const [ts, val] of buildSeries("circ_build_ms")) {
-      byTs.set(ts, val);
-    }
+    let merged = appendMetricPoints(accumulatedCircBuild, buildSeries("circ_build_ms"), MAX_METRIC_POINTS);
+    const torPts: [string, number][] = [];
     for (const c of torCircuits) {
       if (c.built_at && typeof c.build_time_ms === "number") {
-        byTs.set(c.built_at, c.build_time_ms);
+        torPts.push([c.built_at, c.build_time_ms]);
       }
     }
-    return Array.from(byTs.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [measurements, buildSeries, torCircuits]);
+    if (torPts.length > 0) {
+      merged = appendMetricPoints(merged, torPts, MAX_METRIC_POINTS);
+    }
+    return merged;
+  }, [accumulatedCircBuild, buildSeries, torCircuits]);
+
+  const effectiveTelemetrySeq = Math.max(
+    eventLastSeq,
+    geoLastSeq,
+    measurements?.as_of_seq ?? 0,
+    lastSyncInfo?.seq ?? 0
+  );
+  const latestProbeTs = useMemo(() => {
+    const tails = [
+      rttSeries[rttSeries.length - 1]?.[0],
+      torTtfbSeries[torTtfbSeries.length - 1]?.[0],
+      goodputMbpsSeries[goodputMbpsSeries.length - 1]?.[0],
+      lossSeries[lossSeries.length - 1]?.[0],
+      jitterSeries[jitterSeries.length - 1]?.[0],
+      circBuildSeries[circBuildSeries.length - 1]?.[0],
+    ].filter((t): t is string => Boolean(t));
+    if (tails.length === 0) return null;
+    tails.sort((a, b) => a.localeCompare(b));
+    return tails[tails.length - 1];
+  }, [rttSeries, torTtfbSeries, goodputMbpsSeries, lossSeries, jitterSeries, circBuildSeries]);
 
   const handleRunBaselineSuite = async () => {
     if (!requireAuth()) return;
@@ -768,6 +950,49 @@ export function PerformanceLaboratoryPage() {
           mode="real"
           conditionsEmulated={anyConditionsActive}
         />
+      </div>
+
+      {/* Telemetry Continuity & Event Sync Bar */}
+      <div
+        data-testid="perf-telemetry-sync-bar"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-onyx-panel/80 px-3 py-2 font-mono text-[11px] text-slate-300"
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-300">
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                wsStatus === "connected" ? "animate-pulse bg-emerald-400" : "bg-amber-400"
+              }`}
+            />
+            Telemetry Sync
+          </span>
+          <span className="text-slate-400">
+            seq <strong className="text-slate-200">#{effectiveTelemetrySeq}</strong>
+          </span>
+          {latestProbeTs && (
+            <span className="text-slate-400">
+              latest sample{" "}
+              <strong className="text-emerald-300">{latestProbeTs.slice(11, 19)} UTC</strong>
+            </span>
+          )}
+          {lastSyncInfo && (
+            <span className="text-slate-400">
+              last trigger <strong className="text-amber-300">{lastSyncInfo.eventType}</strong>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          data-testid="perf-toggle-auto-probe-btn"
+          onClick={() => setLiveProbeStream((v) => !v)}
+          className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
+            liveProbeStream
+              ? "border-emerald-600/70 bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900/60"
+              : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          Live Probe Stream: {liveProbeStream ? "ON (6s)" : "PAUSED"}
+        </button>
       </div>
 
       {/* Live & Historical Telemetry Charts with Emulation Event Reference Lines */}

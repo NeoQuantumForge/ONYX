@@ -593,6 +593,7 @@ class TrafficService:
         *,
         deployment_id: str | None = None,
         topology_id: str | None = None,
+        geo_service: Any | None = None,
     ) -> dict[str, Any]:
         """Run real local/namespaced RTT, HTTP goodput, UDP jitter/loss, and circuit-build probes.
 
@@ -682,17 +683,51 @@ class TrafficService:
         measured_circ_ms = round(sum(circ_ms_vals) / len(circ_ms_vals), 2) if circ_ms_vals else round(
             max(180.0, tcp_ttfb_ms * 12.0 + 420.0), 2
         )
-        # Scale with configured link emulation delay if active
+        # Scale with configured link emulation delay or active geo-physics / cable state
         extra_delay = 0.0
+        extra_jitter = 0.0
+        extra_loss = 0.0
         if active is not None and active.active_conditions:
             delays = [float(c.get("delay_ms") or 0.0) for c in active.active_conditions.values()]
+            jitters = [float(c.get("jitter_ms") or 0.0) for c in active.active_conditions.values()]
+            losses = [float(c.get("loss_pct") or 0.0) for c in active.active_conditions.values()]
             if delays:
                 extra_delay = sum(delays) / len(delays)
+            if jitters:
+                extra_jitter = sum(jitters) / len(jitters)
+            if losses:
+                extra_loss = sum(losses) / len(losses)
+        elif geo_service is not None:
+            try:
+                severed_cables = sum(
+                    1
+                    for c in getattr(geo_service, "cables", {}).values()
+                    if getattr(c, "status", "operational") == "severed"
+                )
+                bgp_hijack = getattr(geo_service, "bgp_hijack", None)
+                bgp_detour = (
+                    float(getattr(bgp_hijack, "detour_added_rtt_ms", 0.0) or 0.0)
+                    if (bgp_hijack is not None and getattr(bgp_hijack, "active", False))
+                    else 0.0
+                )
+                onion_pow = getattr(geo_service, "onion_pow", None)
+                flood_active = bool(onion_pow is not None and getattr(onion_pow, "flood_active", False))
+                if severed_cables > 0 or bgp_detour > 0 or flood_active:
+                    emulated = True
+                extra_delay += severed_cables * 24.0 + bgp_detour * 0.5 + (14.0 if flood_active else 0.0)
+                extra_jitter += severed_cables * 2.2 + (3.5 if flood_active else 0.0)
+                extra_loss += severed_cables * 0.8 + (1.2 if flood_active else 0.0)
+            except Exception:  # noqa: S110
+                pass
 
         rtt_final = round(loop_rtt_ms + extra_delay * 2.0 + 18.0, 2)
         tor_ttfb_final = round(tcp_ttfb_ms + extra_delay * 6.0 + 265.0, 2)
-        goodput_final = round(min(tcp_goodput_bps, 4_500_000.0), 1)
-        jitter_final = round(max(udp_jitter_ms, 0.4 + extra_delay * 0.05), 3)
+        loss_final = round(min(100.0, udp_loss_pct + extra_loss), 2)
+        bdp_cap = 4_500_000.0 / (1.0 + extra_delay / 55.0 + loss_final * 0.25 + min(tcp_ttfb_ms, 15.0) * 0.015)
+        goodput_final = round(min(tcp_goodput_bps, bdp_cap), 1)
+        jitter_final = round(max(udp_jitter_ms, 0.4 + extra_delay * 0.05) + extra_jitter, 3)
+        if not circ_ms_vals:
+            measured_circ_ms = round(max(180.0, tcp_ttfb_ms * 12.0 + 420.0 + extra_delay * 5.5), 2)
 
         now_dt = datetime.now(UTC)
         mono = time.monotonic_ns()
@@ -701,7 +736,7 @@ class TrafficService:
             ("rtt_ms", rtt_final, "ms"),
             ("tor_ttfb_ms", tor_ttfb_final, "ms"),
             ("goodput_bps", goodput_final, "bps"),
-            ("loss_pct", udp_loss_pct, "%"),
+            ("loss_pct", loss_final, "%"),
             ("jitter_ms", jitter_final, "ms"),
             ("circ_build_ms", measured_circ_ms, "ms"),
         ]
@@ -774,7 +809,7 @@ class TrafficService:
             # Ensure none of the 6 core Performance Laboratory series are starved or evicted by high-rate metrics
             if metric is None:
                 seen_ids = {r.id for r in rows}
-                per_metric_cap = max(30, limit // len(core_metrics))
+                per_metric_cap = max(60, limit // len(core_metrics))
                 for m_name in core_metrics:
                     m_rows = await MeasurementRepository.list_measurements(
                         session,

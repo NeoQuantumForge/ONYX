@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerformanceLaboratoryPage } from "../pages/PerformanceLaboratoryPage";
 import { onyxApi } from "../services/api";
+import { useEventStore } from "../stores/eventStore";
+import { useGeoStore } from "../stores/geoStore";
 import { useMetricsStore } from "../stores/metricsStore";
 import { useSystemStore } from "../stores/systemStore";
 import { useTopologyStore } from "../stores/topologyStore";
@@ -381,6 +383,57 @@ describe("ONYX Phase 7 Performance Laboratory UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Run Active Probe/i }));
     await waitFor(() => {
       expect(probeSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("appends live probe samples, displays timestamp/delta indicators, and reacts to geo.cable_toggled seq updates", async () => {
+    useEventStore.getState().reset();
+    useGeoStore.setState({ lastSeq: 0 });
+    const baselineSpy = vi
+      .spyOn(onyxApi, "runBaselineTelemetrySuite")
+      .mockResolvedValue({ deployment_id: "dep_ns_1", samples: {}, as_of_seq: 15 });
+
+    // Seed an earlier RTT point via metricsStore so delta is computed against the newer REST point
+    useMetricsStore.getState().ingestMetrics([
+      {
+        metric: "rtt_ms",
+        subject: { node_id: "n_c1" },
+        points: [["2026-12-09T18:00:50Z", 88.4]],
+        unit: "ms",
+        mode: "real",
+      },
+    ]);
+
+    render(<PerformanceLaboratoryPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("perf-telemetry-sync-bar")).toBeInTheDocument();
+      expect(screen.getAllByText(/last 18:01:00 UTC/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Δ \+13\.0 ms/)).toBeInTheDocument();
+    });
+
+    // Simulate a live geo.cable_toggled event advancing seq #
+    useEventStore.getState().ingestEvent({
+      event_id: "evt_cable_1",
+      seq: 25,
+      event_type: "geo.cable_toggled",
+      category: "emulation",
+      mode: "real",
+      severity: "warning",
+      timestamp: "2026-12-09T18:01:10Z",
+      mono_ns: 999999,
+      topology_id: "top_ns_1",
+      topology_version: 1,
+      experiment_id: null,
+      run_id: null,
+      phase: null,
+      subject: {},
+      source: "geo.cables",
+      payload: { cable_id: "marea", status: "severed" },
+    });
+
+    await waitFor(() => {
+      expect(baselineSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("perf-telemetry-sync-bar")).toHaveTextContent("geo.cable_toggled");
     });
   });
 });

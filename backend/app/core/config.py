@@ -270,6 +270,18 @@ class Settings(BaseSettings):
         return self.data_dir.expanduser().resolve()
 
     @property
+    def resolved_capture_dir(self) -> Path:
+        return self.capture_dir.expanduser().resolve()
+
+    @property
+    def resolved_report_dir(self) -> Path:
+        return self.report_dir.expanduser().resolve()
+
+    @property
+    def resolved_log_dir(self) -> Path:
+        return self.log_dir.expanduser().resolve()
+
+    @property
     def resolved_database_url(self) -> str:
         if self.database_url:
             return self.database_url

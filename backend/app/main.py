@@ -174,10 +174,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             research_service=research_service,
         )
         await experiment_service.startup()
-        try:
-            await ensure_seeded_research_datasets(db=db, settings=cfg)
-        except Exception as seed_exc:
-            logger.warning("research_dataset_seed_skipped", error=str(seed_exc))
+        if cfg.env != "test":
+            try:
+                await ensure_seeded_research_datasets(db=db, settings=cfg)
+            except Exception as seed_exc:
+                logger.warning("research_dataset_seed_skipped", error=str(seed_exc))
         report_service = ReportService(settings=cfg, db=db, bus=bus)
         geo_service = GeoInfrastructureService(
             settings=cfg,

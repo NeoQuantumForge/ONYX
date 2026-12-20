@@ -1880,6 +1880,12 @@ class GeoInfrastructureService:
         if topo is None:
             raise NotFoundError("topology", topology_id or "active")
 
+        if command_id not in COMMAND_METADATA:
+            raise OnyxError(
+                "UNKNOWN_GLOBE_COMMAND",
+                f"Unknown globe command '{command_id}'. Supported: {', '.join(sorted(COMMAND_METADATA))}.",
+                http_status=422,
+            )
         category, label, scenario_ref = COMMAND_METADATA[command_id]
         dep_state = self.tor_manager.get_active()
         has_live_dep = bool(dep_state is not None and dep_state.topology.id == topo.id)

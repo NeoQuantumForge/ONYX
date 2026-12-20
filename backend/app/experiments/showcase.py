@@ -369,12 +369,15 @@ async def run_showcase_scenario(
         )
 
     elif scenario_id == "relay-eclipse-sybil":
-        await geo_svc.execute_globe_command(
-            command_id="sybil_consensus_flood",
+        cmd_res = await geo_svc.execute_globe_command(
+            command_id="guard_sybil_eclipse",
             topology_id=topology_id,
             actor=actor,
         )
-        actions_taken.append("Activated Sybil consensus flood & relay eclipse stress profile on active topology.")
+        cmd_mode = str((cmd_res.get("command") or {}).get("mode") or "simulated")
+        actions_taken.append(
+            f"Activated Guard / Sybil Eclipse (S13/S21) overlay on active topology (mode={cmd_mode})."
+        )
         await _emit_scenario_telemetry(
             request,
             scenario_id=scenario_id,
@@ -427,34 +430,49 @@ async def run_showcase_scenario(
         s17_ds = next((d for d in ds["datasets"] if d["scenario_id"] == "S17" and d["manifest_exists"]), None)
         s20_ds = next((d for d in ds["datasets"] if d["scenario_id"] == "S20" and d["manifest_exists"]), None)
         if s17_ds:
-            j17 = await research_svc.submit_analysis(
+            j17 = await research_svc.submit_job(
                 kind="correlation",
                 params={"dataset_attack_id": s17_ds["attack_id"], "bin_ms": 100, "lag_window_ms": 500},
                 adversary_profile_id=None,
                 seed=42,
                 actor=actor,
             )
-            analysis_job_ids.append(str(j17["job"]["id"]))
-            actions_taken.append(f"Submitted S17 correlation analysis job {j17['job']['id']} on seeded dataset.")
+            j17_id = str(j17["id"])
+            analysis_job_ids.append(j17_id)
+            actions_taken.append(f"Submitted S17 correlation analysis job {j17_id} on seeded dataset.")
         if s20_ds:
-            j20 = await research_svc.submit_analysis(
+            j20 = await research_svc.submit_job(
                 kind="fingerprinting",
                 params={"dataset_attack_id": s20_ds["attack_id"]},
                 adversary_profile_id=None,
                 seed=42,
                 actor=actor,
             )
-            analysis_job_ids.append(str(j20["job"]["id"]))
-            actions_taken.append(f"Submitted S20 website fingerprinting job {j20['job']['id']} on seeded dataset.")
-        j28 = await research_svc.submit_analysis(
+            j20_id = str(j20["id"])
+            analysis_job_ids.append(j20_id)
+            actions_taken.append(f"Submitted S20 website fingerprinting job {j20_id} on seeded dataset.")
+        j28 = await research_svc.submit_job(
             kind="anomaly",
             params={"synthetic_benchmark": True, "baseline_windows": 24, "anomalous_windows": 8},
             adversary_profile_id=None,
             seed=42,
             actor=actor,
         )
-        analysis_job_ids.append(str(j28["job"]["id"]))
-        actions_taken.append(f"Submitted S28 anomaly detection job {j28['job']['id']}.")
+        j28_id = str(j28["id"])
+        analysis_job_ids.append(j28_id)
+        actions_taken.append(f"Submitted S28 anomaly detection job {j28_id}.")
+        await _emit_scenario_telemetry(
+            request,
+            scenario_id=scenario_id,
+            topology_id=topology_id,
+            rtt_profile=[25.2, 26.8, 28.4, 27.1, 25.9, 26.4],
+            ttfb_profile=[318.0, 332.5, 349.0, 336.2, 324.8, 329.1],
+            goodput_profile=[2_780_000, 2_690_000, 2_540_000, 2_630_000, 2_740_000, 2_710_000],
+            loss_profile=[0.0, 0.1, 0.2, 0.1, 0.0, 0.1],
+            jitter_profile=[1.4, 1.9, 2.3, 1.8, 1.5, 1.6],
+            circ_profile=[645.0, 678.0, 712.5, 689.0, 662.4, 670.8],
+            emulated=True,
+        )
 
     elif scenario_id == "perf-shaping-stress":
         await geo_svc.apply_distance_physics(topology_id=topology_id, actor=actor)

@@ -68,7 +68,22 @@ export function LiveTimeSeriesChart({
     .map((m) => ({ ...m, xLabel: formatClockLabel(m.ts) }))
     .filter((m) => chartLabels.has(m.xLabel));
 
-  const latest = points.length > 0 ? points[points.length - 1][1] : null;
+  const latestPoint = points.length > 0 ? points[points.length - 1] : null;
+  const prevPoint = points.length >= 2 ? points[points.length - 2] : null;
+  const latest = latestPoint ? latestPoint[1] : null;
+  const latestClock = latestPoint ? formatClockLabel(latestPoint[0]) : null;
+  const delta = latestPoint && prevPoint ? latestPoint[1] - prevPoint[1] : null;
+  const formattedDelta =
+    delta === null
+      ? null
+      : `${delta > 0 ? "+" : delta < 0 ? "" : "±"}${Math.abs(delta) < 0.05 ? "0.0" : delta.toFixed(Math.abs(delta) < 10 ? 2 : 1)}${unit ? ` ${unit}` : ""}`;
+  const deltaToneClass =
+    delta === null || Math.abs(delta) < 0.05
+      ? "border-slate-700/80 bg-slate-900/70 text-slate-400"
+      : delta > 0
+        ? "border-amber-600/50 bg-amber-950/50 text-amber-300"
+        : "border-emerald-600/50 bg-emerald-950/50 text-emerald-300";
+
   const formattedLatest =
     latest === null
       ? "—"
@@ -87,12 +102,38 @@ export function LiveTimeSeriesChart({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-          <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-            source: {source} · {points.length} sample{points.length === 1 ? "" : "s"}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11px] text-slate-400">
+            <span>
+              source: {source} · {points.length} sample{points.length === 1 ? "" : "s"}
+            </span>
+            {latestClock && (
+              <span
+                className="inline-flex items-center gap-1 text-slate-300"
+                data-testid={`chart-last-ts-${gradientId}`}
+              >
+                ·
+                {!disconnected && (
+                  <span
+                    className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
+                    aria-hidden="true"
+                  />
+                )}
+                last {latestClock} UTC
+              </span>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-sm font-semibold text-cyan-300">{formattedLatest}</span>
+          {formattedDelta && (
+            <span
+              title="Delta from previous sample"
+              data-testid={`chart-delta-${gradientId}`}
+              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${deltaToneClass}`}
+            >
+              Δ {formattedDelta}
+            </span>
+          )}
           {disconnected && <StatusBadge variant="disconnected" label="STALE" />}
           <ProvenanceBadge mode={mode} conditionsEmulated={conditionsEmulated} />
         </div>

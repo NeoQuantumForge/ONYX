@@ -62,9 +62,11 @@ async def run_baseline_telemetry_suite(
 ) -> dict[str, Any]:
     _ = actor
     svc = _get_traffic(request)
+    geo_svc = getattr(request.app.state, "geo_service", None)
     return await svc.run_baseline_telemetry_suite(
         deployment_id=body.deployment_id if body else None,
         topology_id=body.topology_id if body else None,
+        geo_service=geo_svc,
     )
 
 

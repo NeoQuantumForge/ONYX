@@ -122,6 +122,73 @@ def write_pcapng_file(path: Path, frames: list[tuple[float, bytes]]) -> tuple[in
     return len(raw), wire_bytes, digest
 
 
+def _resolve_capture_root(settings: Settings) -> Path:
+    """Resolve a writable capture root safely from Settings, falling back to resolved_data_dir/captures."""
+    candidates: list[Path] = []
+    resolved_cap = getattr(settings, "resolved_capture_dir", None)
+    if isinstance(resolved_cap, Path):
+        candidates.append(resolved_cap)
+    raw_cap = getattr(settings, "capture_dir", None)
+    if isinstance(raw_cap, Path):
+        candidates.append(raw_cap.expanduser().resolve())
+    candidates.append(settings.resolved_data_dir / "captures")
+
+    last_exc: OSError | None = None
+    for candidate in candidates:
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            # Verify writability with a lightweight probe directory/file check
+            probe = candidate / ".onyx_seed_probe"
+            probe.write_bytes(b"ok")
+            probe.unlink(missing_ok=True)
+            return candidate
+        except OSError as exc:
+            last_exc = exc
+            continue
+    if last_exc is not None:
+        logger.warning("seed_capture_root_fallback", error=str(last_exc))
+    fallback = settings.resolved_data_dir / "captures"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
+def _manifest_ready_on_disk(atk: AttackRecord, scenario_id: str) -> bool:
+    """Return True iff an existing seeded AttackRecord has a valid manifest & capture files on disk."""
+    obs = atk.observations or {}
+    manifest_path_str = str(obs.get("dataset_manifest_path") or "")
+    if not manifest_path_str:
+        return False
+    manifest_path = Path(manifest_path_str)
+    if not manifest_path.is_file():
+        return False
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+
+    vis_caps = manifest.get("adversary_visible_captures")
+    if not isinstance(vis_caps, list) or not vis_caps:
+        return False
+    for cap in vis_caps:
+        cap_path = str((cap or {}).get("path") or "")
+        if not cap_path or not Path(cap_path).is_file():
+            return False
+
+    if scenario_id == "S17":
+        vantages = {str((cap or {}).get("vantage") or "") for cap in vis_caps}
+        has_entry = bool(vantages & {"client_uplink", "relay_interfaces"})
+        has_exit = bool(vantages & {"server_uplink", "exit_egress"})
+        if not (has_entry and has_exit):
+            return False
+    elif scenario_id == "S20":
+        gt_rows = manifest.get("evaluation_only_ground_truth") or []
+        site_ids = {str(r.get("site_id") or "") for r in gt_rows if isinstance(r, dict) and r.get("site_id")}
+        if len(site_ids) < 2:
+            return False
+
+    return True
+
+
 async def ensure_seeded_research_datasets(
     *,
     db: DatabaseManager,
@@ -139,7 +206,11 @@ async def ensure_seeded_research_datasets(
                 )
             )
         ).scalars().all()
-        existing_scenarios = {a.scenario_id for a in existing_atks}
+        ready_scenarios = {
+            a.scenario_id
+            for a in existing_atks
+            if a.scenario_id in ("S17", "S20") and _manifest_ready_on_disk(a, a.scenario_id)
+        }
 
         existing_meas = (
             await session.execute(select(MeasurementRecord.metric).distinct())
@@ -148,15 +219,14 @@ async def ensure_seeded_research_datasets(
 
     datasets_root = settings.resolved_data_dir / "datasets"
     datasets_root.mkdir(parents=True, exist_ok=True)
-    capture_root = settings.resolved_capture_dir
-    capture_root.mkdir(parents=True, exist_ok=True)
+    capture_root = _resolve_capture_root(settings)
 
     now = datetime.now(UTC)
     base_epoch = now.timestamp() - 120.0
     base_mono = time.monotonic_ns() - 120_000_000_000
 
     # --- 1. Seed S17 Traffic Correlation Capture Pair (Entry Guard + Exit Relay) ---
-    if "S17" not in existing_scenarios:
+    if "S17" not in ready_scenarios:
         entry_cap_id = generate_prefixed_id("cap")
         exit_cap_id = generate_prefixed_id("cap")
         entry_path = capture_root / entry_cap_id / "entry_guard.pcapng"
@@ -222,32 +292,34 @@ async def ensure_seeded_research_datasets(
 
         atk_id = generate_prefixed_id("atk")
         manifest_path = datasets_root / f"s17_seeded_{atk_id}.json"
+        s17_captures = [
+            {
+                "capture_id": entry_cap_id,
+                "role": "entry_guard",
+                "vantage": "client_uplink",
+                "node_name": "guard-de-01",
+                "path": str(entry_path),
+                "sha256": e_sha,
+                "packets": len(entry_frames),
+            },
+            {
+                "capture_id": exit_cap_id,
+                "role": "exit_relay",
+                "vantage": "exit_egress",
+                "node_name": "exit-nl-01",
+                "path": str(exit_path),
+                "sha256": x_sha,
+                "packets": len(exit_frames),
+            },
+        ]
         manifest_obj = {
             "schema_version": 1,
             "scenario_id": "S17",
             "attack_id": atk_id,
             "name": "Pre-Seeded S17 End-to-End Timing Correlation Dataset (Guard ↔ Exit)",
             "created_at": now.isoformat(),
-            "captures": [
-                {
-                    "capture_id": entry_cap_id,
-                    "role": "entry_guard",
-                    "vantage": "entry_guard",
-                    "node_name": "guard-de-01",
-                    "path": str(entry_path),
-                    "sha256": e_sha,
-                    "packets": len(entry_frames),
-                },
-                {
-                    "capture_id": exit_cap_id,
-                    "role": "exit_relay",
-                    "vantage": "exit_relay",
-                    "node_name": "exit-nl-01",
-                    "path": str(exit_path),
-                    "sha256": x_sha,
-                    "packets": len(exit_frames),
-                },
-            ],
+            "adversary_visible_captures": s17_captures,
+            "captures": s17_captures,
             "evaluation_only_ground_truth": gt_rows,
         }
         manifest_bytes = json.dumps(manifest_obj, indent=2).encode("utf-8")
@@ -262,7 +334,7 @@ async def ensure_seeded_research_datasets(
                     node_id="guard-de-01",
                     node_name="guard-de-01",
                     node_ip="10.66.1.21",
-                    vantage="entry_guard",
+                    vantage="client_uplink",
                     source="imported",
                     bpf_filter="tcp port 9001",
                     path=str(entry_path),
@@ -292,7 +364,7 @@ async def ensure_seeded_research_datasets(
                     node_id="exit-nl-01",
                     node_name="exit-nl-01",
                     node_ip="10.66.1.41",
-                    vantage="exit_relay",
+                    vantage="exit_egress",
                     source="imported",
                     bpf_filter="tcp port 443",
                     path=str(exit_path),
@@ -349,7 +421,7 @@ async def ensure_seeded_research_datasets(
         summary["s17_seeded"] = True
 
     # --- 2. Seed S20 Website Fingerprinting Dataset (4 distinct lab pages × 4 visits = 16 sessions) ---
-    if "S20" not in existing_scenarios:
+    if "S20" not in ready_scenarios:
         wf_cap_id = generate_prefixed_id("cap")
         wf_path = capture_root / wf_cap_id / "client_guard_wf.pcapng"
         wf_frames: list[tuple[float, bytes]] = []
@@ -390,8 +462,11 @@ async def ensure_seeded_research_datasets(
                 t_end = t_cursor + pkt_count * iat + 0.15
                 wf_gt.append(
                     {
+                        "visit_id": f"v{sess_idx:04d}",
                         "session_index": sess_idx,
+                        "site_id": site_label,
                         "label": site_label,
+                        "monitored": True,
                         "url": f"http://lab-server.local/{site_label}",
                         "start_mono_ns": base_mono + int((t_start - base_epoch) * 1e9),
                         "end_mono_ns": base_mono + int((t_end - base_epoch) * 1e9),
@@ -405,24 +480,26 @@ async def ensure_seeded_research_datasets(
 
         atk_id = generate_prefixed_id("atk")
         manifest_path = datasets_root / f"s20_seeded_{atk_id}.json"
+        s20_captures = [
+            {
+                "capture_id": wf_cap_id,
+                "role": "client_guard",
+                "vantage": "client_uplink",
+                "node_name": "client-us-01",
+                "client_ip": "10.66.1.10",
+                "path": str(wf_path),
+                "sha256": w_sha,
+                "packets": len(wf_frames),
+            }
+        ]
         manifest_obj = {
             "schema_version": 1,
             "scenario_id": "S20",
             "attack_id": atk_id,
             "name": "Pre-Seeded S20 Website Fingerprinting Dataset (4 Classes × 4 Visits)",
             "created_at": now.isoformat(),
-            "captures": [
-                {
-                    "capture_id": wf_cap_id,
-                    "role": "client_guard",
-                    "vantage": "client_link",
-                    "node_name": "client-us-01",
-                    "client_ip": "10.66.1.10",
-                    "path": str(wf_path),
-                    "sha256": w_sha,
-                    "packets": len(wf_frames),
-                }
-            ],
+            "adversary_visible_captures": s20_captures,
+            "captures": s20_captures,
             "evaluation_only_ground_truth": wf_gt,
         }
         manifest_bytes = json.dumps(manifest_obj, indent=2).encode("utf-8")
@@ -437,7 +514,7 @@ async def ensure_seeded_research_datasets(
                     node_id="client-us-01",
                     node_name="client-us-01",
                     node_ip="10.66.1.10",
-                    vantage="client_link",
+                    vantage="client_uplink",
                     source="imported",
                     bpf_filter="host 10.66.1.10",
                     path=str(wf_path),

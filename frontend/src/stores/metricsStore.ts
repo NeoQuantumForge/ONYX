@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { MetricWireSeries, ProvenanceMode, ResourceSnapshot } from "../types/api";
 
-export const MAX_METRIC_POINTS = 90;
+export const MAX_METRIC_POINTS = 300;
 
 export function appendMetricPoints(
   existing: [string, number][],
@@ -9,15 +9,14 @@ export function appendMetricPoints(
   maxPoints: number = MAX_METRIC_POINTS
 ): [string, number][] {
   if (incoming.length === 0) return existing;
-  const result = existing.slice();
-  for (const pt of incoming) {
-    const prev = result[result.length - 1];
-    if (prev && prev[0] === pt[0]) {
-      result[result.length - 1] = pt;
-    } else {
-      result.push(pt);
-    }
+  const byTs = new Map<string, number>();
+  for (const [ts, val] of existing) {
+    byTs.set(ts, val);
   }
+  for (const [ts, val] of incoming) {
+    byTs.set(ts, val);
+  }
+  const result = Array.from(byTs.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   return result.length > maxPoints ? result.slice(result.length - maxPoints) : result;
 }
 
