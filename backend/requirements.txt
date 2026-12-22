@@ -2,7 +2,7 @@
 # Lower bounds only; exact resolved versions are recorded in requirements.lock by scripts/setup_native.sh.
 fastapi>=0.115
 uvicorn[standard]>=0.30
-pydantic>=2.7
+pydantic>=2.14.4
 pydantic-settings>=2.3
 SQLAlchemy[asyncio]>=2.0.30
 aiosqlite>=0.20
