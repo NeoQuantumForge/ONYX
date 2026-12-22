@@ -401,7 +401,7 @@ class GeoInfrastructureService:
                     lon_b=float(mb["lon"]),
                     cables=self.cables,
                     satellites=self.satellites,
-                    transport_pref=pref,
+                    transport_pref=pref,  # type: ignore[arg-type]
                 )
             censor_a = self.censorship.get(str(ma["country_code"]))
             censor_b = self.censorship.get(str(mb["country_code"]))

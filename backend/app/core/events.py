@@ -214,7 +214,8 @@ class EventBus:
                     subj_key = tuple(sorted((existing.get("subject") or {}).items()))
                     merged[(str(existing.get("metric", "")), subj_key)] = existing
                 for incoming in wire:
-                    subj_key = tuple(sorted((incoming.get("subject") or {}).items()))
+                    inc_subj = incoming.get("subject")
+                    subj_key = tuple(sorted(inc_subj.items())) if isinstance(inc_subj, dict) else ()
                     key = (str(incoming.get("metric", "")), subj_key)
                     if key in merged:
                         prev_pts = list(merged[key].get("points") or [])

@@ -188,7 +188,7 @@ def compute_failure_impact_report(
             lon_b=float(mb["lon"]),
             cables={} if link_medium == "terrestrial_fiber" else healthy_cables,
             satellites={} if link_medium == "terrestrial_fiber" else healthy_sats,
-            transport_pref="auto" if link_medium == "terrestrial_fiber" else pref,
+            transport_pref="auto" if link_medium == "terrestrial_fiber" else pref,  # type: ignore[arg-type]
         )
 
         node_down = node_statuses.get(link.a) in ("failed", "isolated") or node_statuses.get(link.b) in (
