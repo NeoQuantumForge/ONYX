@@ -1,114 +1,229 @@
-# ONYX — Onion Network eXperimentation & Analysis
+<div align="center">
 
-ONYX is a local-first research platform for running **private, isolated Tor networks**, applying
-**kernel-level network conditions**, capturing **real packets**, running **controlled adversary and
-defence experiments**, and producing **reproducible research reports**.
+# ONYX
 
-> **Status: Phase 1 (Project Foundation) and Phase 2 (Dual Deployment) implemented and verified.**
-> The FastAPI control plane, SQLite/Alembic persistence, transactional outbox Event Bus, WebSocket replay hub,
-> host capability and `psutil` resource monitor, React/TypeScript workspace shell, native VS Code workflow,
-> least-privilege Docker Compose stack (`default` and `netlab` profile stub), and automated test suites are
-> operational and verified across both Native (`127.0.0.1:5173`) and Docker (`127.0.0.1:8080`) with identical
-> `/api/v1/system/capabilities` schemas. Phases 4–12 domain laboratories remain explicitly phase-gated (zero
-> fabricated metrics) until their respective phases pass acceptance tests. See
-> [docs/PHASE_1_STATUS.md](docs/PHASE_1_STATUS.md), [docs/PHASE_2_STATUS.md](docs/PHASE_2_STATUS.md), and
-> [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+### Onion Network eXperimentation & Analysis Platform
+
+*A local-first, academically rigorous **Tor Anonymity & Global Network Infrastructure Laboratory** — isolated Linux namespaces, real packet capture, controlled attack-vs-defence experiments, and an interactive 3D Obsidian Monochrome Globe.*
+
+<p>
+  <img src="https://img.shields.io/badge/Status-Phases_1–18_Complete-10b981?style=flat-square&labelColor=09090b" alt="Status" />
+  <img src="https://img.shields.io/badge/License-MIT-f4f4f5?style=flat-square&labelColor=09090b" alt="MIT License" />
+  <img src="https://img.shields.io/badge/Python-3.11+-10b981?style=flat-square&logo=python&logoColor=f4f4f5&labelColor=09090b" alt="Python" />
+  <img src="https://img.shields.io/badge/TypeScript-5.7-10b981?style=flat-square&logo=typescript&logoColor=f4f4f5&labelColor=09090b" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Docker-Compose-f4f4f5?style=flat-square&logo=docker&logoColor=f4f4f5&labelColor=09090b" alt="Docker" />
+  <img src="https://img.shields.io/badge/Isolation-TestingTorNetwork-10b981?style=flat-square&logo=torproject&logoColor=f4f4f5&labelColor=09090b" alt="TestingTorNetwork" />
+</p>
+
+[Architecture](#architecture) &middot;
+[Capabilities](#capabilities) &middot;
+[Screenshots](#screenshots) &middot;
+[Quick Start](#quick-start) &middot;
+[Safety Model](#safety--ethics) &middot;
+[Documentation](#documentation-map)
+
+</div>
 
 ---
 
-## What ONYX is (and is not)
+## Overview
+
+**ONYX** enables researchers, students, and security engineers to launch **private, isolated Tor networks** (`TestingTorNetwork 1`), enforce **kernel-level network conditions** (`tc netem`, `tbf`, `nftables`, Linux policy routing), capture **real per-namespace `.pcapng` traces** dissected via TShark, execute **controlled adversary & defence evaluations**, and export **reproducible 18-section research reports** — all visualized live on an interactive **3D Obsidian Monochrome Globe** and **Telemetry Wall SOC view**.
+
+Every node, event, measurement, and chart carries an explicit **provenance label**:
+
+| Provenance | Meaning |
+|---|---|
+| `REAL` | Measured directly from live isolated Tor processes, kernel interfaces, or TShark packet dissections |
+| `SIMULATED` | Emulated network physics (subsea fiber propagation, LEO/MEO/GEO orbital links, DPI rules) |
+| `INFERRED` | Statistical inference results (correlation, fingerprinting, anomaly detection, Holm-Bonferroni) |
+
+---
+
+## What ONYX Is (and Is Not)
 
 | ONYX **is** | ONYX **is not** |
 |---|---|
-| A controller for private Tor networks (`TestingTorNetwork`) built with Chutney-style configuration | A tool for interacting with, measuring or attacking the public Tor network |
-| An emulator of network conditions using Linux network namespaces, veth, bridges and `tc netem` | A full discrete-event network simulator (ns-3, Shadow) |
-| A packet-capture and metadata-analysis workbench built on tcpdump/TShark | A decryptor of Tor traffic — Tor payloads remain encrypted |
-| A statistics engine for correlation, fingerprinting and attack-vs-defence comparison under declared assumptions | A deanonymization tool; correlation results are statistical evidence under lab assumptions, not proof of identity |
-
-Every node, event, measurement and result carries an explicit **provenance** label —
-`real`, `simulated` or `inferred` — and a record of whether emulated network conditions were active.
-See [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md#2-provenance-model).
+| A controller for **private** Tor networks (`TestingTorNetwork`) inside RFC 1918 `10.66.0.0/16` namespaces | A tool for interacting with, measuring, or attacking the **public** Tor network |
+| A kernel-level emulator using Linux network namespaces, `veth`, bridges, `tc netem`, and `nftables` | A full discrete-event simulator (ns-3, Shadow) |
+| A packet-capture & metadata workbench built on `dumpcap`/`tcpdump`/`TShark` | A decryptor of Tor traffic — Tor payloads remain encrypted |
+| A reproducible statistical engine for attack-vs-defence comparison under declared assumptions | A deanonymization tool; results are statistical evidence under lab assumptions, not identity proof |
 
 ---
 
-## Documentation map
+## Capabilities
 
-| Document | Purpose |
+| Subsystem | Highlights |
 |---|---|
-| [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Vision, scope, real-vs-simulated boundaries, specification conflicts and resolutions |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Subsystems, process model, privilege separation, data flow, architecture decisions |
-| [TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Data models, event model, API and WebSocket contracts, database schema, frontend state |
-| [NETWORK_MODEL.md](docs/NETWORK_MODEL.md) | Shared topology model, Architect/Globe synchronization, namespaces, emulation, traffic generation |
-| [TOR_INFRASTRUCTURE.md](docs/TOR_INFRASTRUCTURE.md) | Tor, Chutney, Stem, circuit monitoring, onion services, pluggable transports |
-| [ATTACK_LABORATORY.md](docs/ATTACK_LABORATORY.md) | Adversary Model Engine, attack scenarios, correlation, fingerprinting, Sybil, availability |
-| [DEFENCE_LABORATORY.md](docs/DEFENCE_LABORATORY.md) | Isolation, padding/shaping, resilience, configuration protection, attack-vs-defence workflow |
-| [PACKET_INTELLIGENCE.md](docs/PACKET_INTELLIGENCE.md) | Capture architecture, TShark dissection, packet/segment/record/cell distinctions |
-| [RESEARCH_METHODOLOGY.md](docs/RESEARCH_METHODOLOGY.md) | Statistics, measurement provenance, reproducibility, ML evaluation rules |
-| [EXPERIMENT_CATALOGUE.md](docs/EXPERIMENT_CATALOGUE.md) | The 30 initial scenarios: methodology, prerequisites, measurements, limitations |
-| [DEPLOYMENT_DOCKER.md](docs/DEPLOYMENT_DOCKER.md) | Docker Compose deployment, permissions, profiles, capability matrix |
-| [DEPLOYMENT_NATIVE.md](docs/DEPLOYMENT_NATIVE.md) | Native Linux / VS Code deployment |
-| [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) | Threat model, isolation verification, privileged helper, cleanup, emergency stop |
-| [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | 13 phases, acceptance criteria, environment findings, risks, first milestone |
-| [TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) | Test levels, per-phase test procedures, CI, lab integration tests |
-| [USER_GUIDE.md](docs/USER_GUIDE.md) | How a researcher uses each section of the application |
+| **Control Plane & Event Bus** | FastAPI + SQLite/Alembic persistence, transactional outbox Event Bus, WebSocket replay hub, host capability & `psutil` resource monitor, operator token rotation |
+| **Least-Privilege `onyx-labd`** | Dedicated Unix-socket daemon managing isolated Linux namespaces, `veth` pairs, `tc netem/tbf` shaping, policy routing table `166`, and allow-listed `nftables` rules |
+| **Private Tor Infrastructure** | Automated `TestingTorNetwork` deployment (directory authorities, guards, middles, exits, bridges, onion services) with Stem control-port circuit & stream telemetry |
+| **Geo-Infrastructure & 3D Globe** | Offline-first Natural Earth polygons & submarine cables, 5 globe themes (default: **Obsidian Monochrome**), subsea fiber + LEO/MEO/GEO satellite links, mid-run cable/satellite cuts, failover, and persistent PiP Mini-Globe |
+| **Pluggable Transports & Lab-CA** | Per-installation **Lab-CA PKI** and TLS 1.3 fronting reverse proxy strictly confined to lab CIDRs for offline WebTunnel & obfs4 censorship-circumvention experiments |
+| **Packet Intelligence** | Per-namespace `.pcapng` capture (header-only snaplen by default), streaming `tshark` dissection, cell/record/segment distinction, and downloadable PCAP bundles |
+| **Attack & Defence Labs** | Controlled adversary scenarios (traffic correlation, website fingerprinting, Sybil, availability, National DPI/blackout, Five/Nine/Fourteen-Eyes risk warnings) paired with padding, Conflux multipath (Prop. 329), and isolation defences |
+| **Research Engine & Reports** | Session-split fingerprinting (no leakage), Mann-Whitney U, Cliff's delta, bootstrap 95% CIs, Holm-Bonferroni corrections, S01–S30 YAML experiment templates, and 18-section **PDF / JSON / CSV / PCAP** reports |
+| **Telemetry Wall SOC View** | Unified live command view synchronizing Attack, Defence, Geo, Protocol Lab, and Performance Laboratory telemetry in real time |
 
 ---
 
-## Quick start
+## Architecture
 
-### Native (Linux, VS Code)
+```mermaid
+flowchart LR
+    UI["React + TypeScript + Three.js\n3D Globe & SOC Workspace"]
+    API["FastAPI Control Plane\nREST + WebSocket Replay Hub"]
+    DB["SQLite / Alembic\nTransactional Outbox"]
+    ENG["Research & Experiment Engine\nStats · Correlation · Reports"]
+    LABD["onyx-labd Daemon\nUnix Socket (Least Privilege)"]
+    NS["Isolated Linux Namespaces (10.66.0.0/16)\nTestingTorNetwork · tc netem · nftables · dumpcap"]
 
-```bash
-# One-command workspace setup (creates .env, backend/.venv, frontend deps, and runs check_env)
-./scripts/setup_native.sh
-
-# Terminal 1 — backend (http://127.0.0.1:8000, API docs at /docs)
-cd backend
-source .venv/bin/activate
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-
-# Terminal 2 — frontend (http://127.0.0.1:5173)
-cd frontend
-npm run dev
+    UI <-->|"HTTPS / WS (Loopback)"| API
+    API <--> DB
+    API <--> ENG
+    API <-->|"RPC (AF_UNIX)"| LABD
+    LABD --> NS
 ```
 
-### Docker
+- **Strict Loopback Binding:** All listeners bind to `127.0.0.1` by default (`5173` Native / `8080` Docker frontend, `8000` backend API/WS).
+- **Offline-First by Design:** Zero external runtime calls in default mode; public Tor Onionoo aggregation (**Live World Mode**) is strictly **OFF** unless explicitly toggled on.
+- **Zero Fake Data:** Enforced automatically by [`scripts/check_no_fake_data.py`](scripts/check_no_fake_data.py).
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/01_overview.png" alt="ONYX Overview" />
+      <p align="center"><sub><b>Overview</b> — System status, capabilities & live telemetry</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/02_data_scope_provenance.png" alt="Provenance & Data Scope" />
+      <p align="center"><sub><b>Data Scope & Provenance</b> — Explicit REAL / SIM / INFERRED tagging</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/03_protocol_lab_webtunnel.png" alt="Protocol Lab & WebTunnel" />
+      <p align="center"><sub><b>Protocol Lab</b> — Offline Lab-CA PKI & WebTunnel research</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/04_experiment_builder_catalogue.png" alt="Experiment Catalogue" />
+      <p align="center"><sub><b>Experiment Builder</b> — S01–S30 YAML scenario catalogue</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/05_experiment_builder_runs.png" alt="Experiment Runs" />
+      <p align="center"><sub><b>Experiment Runs</b> — Seeded repetitions & run comparisons</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/06_reports_18_sections.png" alt="18-Section Research Reports" />
+      <p align="center"><sub><b>Reports</b> — Provenance-grouped 18-section PDF/JSON/CSV exports</sub></p>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <img src="docs/screenshots/07_settings_token_rotation.png" alt="Settings & Operator Token Rotation" width="60%" />
+  <p><sub><b>Security Settings</b> — Operator token rotation & defensive controls</sub></p>
+</div>
+
+---
+
+## Quick Start
+
+### Option A — Native (Linux)
+
+```bash
+# 1. One-command setup (.env, backend/.venv, frontend deps, environment check)
+./scripts/setup_native.sh
+
+# 2. Terminal 1 — Backend (http://127.0.0.1:8000, OpenAPI at /docs)
+cd backend && source .venv/bin/activate
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+# 3. Terminal 2 — Frontend (http://127.0.0.1:5173)
+cd frontend && npm run dev
+```
+
+### Option B — Docker Compose
 
 ```bash
 cp .env.example .env
-docker compose up -d --build                      # frontend http://127.0.0.1:8080, backend http://127.0.0.1:8000
-docker compose --profile netlab up -d --build     # adds least-privilege labd container (Phase 2 stub; RPC in Phase 7)
+
+# Default control plane + UI (frontend :8080, backend :8000)
+docker compose up -d --build
+
+# Include least-privilege onyx-labd container for namespace/tc/nftables labs
+docker compose --profile netlab up -d --build
+
+# Inspect environment & operator token
 docker compose exec backend python -m app.cli check-env
 docker compose exec backend python -m app.cli token
+
+# Clean teardown
 docker compose --profile netlab down
-docker compose logs -f
 ```
 
 ### Verification
 
 ```bash
-backend/.venv/bin/python scripts/verify_phase2.py   # full Docker + netlab + persistence + Native parity check
+make verify-native   # OpenAPI check, ruff, mypy, pytest, tsc, eslint, no-fake-data, vitest, vite build
+make verify-docker   # Boot Docker --profile netlab and run live Phase 14–18 verifiers
+make verify-clean    # Assert zero leaked namespaces, interfaces, or orphan Tor PIDs
+make verify-all      # Full end-to-end verification lock
 ```
 
-### Ports
+### Default Ports
 
-| Component | Native | Docker (host side) |
+| Component | Native | Docker (Host) |
 |---|---|---|
-| Frontend | `127.0.0.1:5173` (Vite dev server) | `127.0.0.1:8080` (nginx) |
+| Frontend | `127.0.0.1:5173` (Vite) | `127.0.0.1:8080` (nginx) |
 | Backend API + WebSocket | `127.0.0.1:8000` | `127.0.0.1:8000` |
-| Lab daemon | Unix socket `$ONYX_RUNTIME_DIR/labd.sock` | Unix socket on shared volume `onyx-run` |
-
-All listeners bind to loopback by default.
+| Lab Daemon (`onyx-labd`) | `$ONYX_RUNTIME_DIR/labd.sock` | Shared volume `onyx-run` |
 
 ---
 
-## Safety statement
+## Safety & Ethics
 
-ONYX must only be used against infrastructure it creates itself. Tor processes launched by ONYX run
-with `TestingTorNetwork 1`, private directory authorities only, and exit policies restricted to the lab
-address space. The platform refuses to start network experiments whose isolation it cannot verify.
-See [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
+ONYX must **only** be used against infrastructure it creates itself. Tor processes launched by ONYX run strictly with:
 
-## License
+- `TestingTorNetwork 1` and private directory authorities only
+- Exit policies restricted to the private RFC 1918 lab CIDR (`10.66.0.0/16`)
+- Pre-flight isolation verification — experiments refuse to start if isolation cannot be confirmed
+- Emergency stop & clean-state hygiene verification (`make verify-clean`)
 
-See [LICENSE](LICENSE).
+See [`.github/SECURITY.md`](.github/SECURITY.md) and [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
+
+---
+
+## Documentation Map
+
+| Document | Purpose |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Subsystems, process model, privilege separation, data flow, ADRs |
+| [`docs/TECHNICAL_DESIGN.md`](docs/TECHNICAL_DESIGN.md) | Data models, event bus, API/WS contracts, DB schema, provenance model |
+| [`docs/NETWORK_MODEL.md`](docs/NETWORK_MODEL.md) | Shared topology, Architect/Globe sync, namespaces, `tc netem` emulation |
+| [`docs/TOR_INFRASTRUCTURE.md`](docs/TOR_INFRASTRUCTURE.md) | Tor, Chutney, Stem, circuit monitoring, onion services, pluggable transports |
+| [`docs/ATTACK_LABORATORY.md`](docs/ATTACK_LABORATORY.md) | Adversary engine, correlation, fingerprinting, Sybil, availability |
+| [`docs/DEFENCE_LABORATORY.md`](docs/DEFENCE_LABORATORY.md) | Isolation, padding/shaping, Conflux multipath, attack-vs-defence workflow |
+| [`docs/PACKET_INTELLIGENCE.md`](docs/PACKET_INTELLIGENCE.md) | Capture architecture, TShark dissection, packet/segment/record/cell model |
+| [`docs/RESEARCH_METHODOLOGY.md`](docs/RESEARCH_METHODOLOGY.md) | Statistics, reproducibility, ML leakage prevention |
+| [`docs/EXPERIMENT_CATALOGUE.md`](docs/EXPERIMENT_CATALOGUE.md) | S01–S30 scenarios: methodology, prerequisites, limitations |
+| [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) | Threat model, isolation verification, cleanup, emergency stop |
+| [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) | Hardening audit, CSP headers, upload caps, dependency remediation |
+| [`docs/PERFORMANCE_PROFILING.md`](docs/PERFORMANCE_PROFILING.md) | Pipeline profiling and optimization notes |
+| [`docs/DEPLOYMENT_DOCKER.md`](docs/DEPLOYMENT_DOCKER.md) | Docker Compose deployment, profiles, capability matrix |
+| [`docs/DEPLOYMENT_NATIVE.md`](docs/DEPLOYMENT_NATIVE.md) | Native Linux / VS Code setup |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Researcher guide across every laboratory module |
+| [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) | Complete Phase 1–18 roadmap and acceptance history |
+
+---
+
+## Contributing & License
+
+Contributions are welcome — see [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
+Released under the [MIT License](LICENSE).

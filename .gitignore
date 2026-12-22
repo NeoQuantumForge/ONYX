@@ -7,6 +7,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
 *.egg-info/
 dist/
 build/
@@ -24,6 +25,10 @@ backend/.env
 frontend/.env
 frontend/.env.local
 *api-token*
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Persistent runtime & research artefacts
 data/
@@ -36,6 +41,12 @@ logs/
 *.pcap
 *.pcapng
 *.sock
+
+# Local academic / presentation artifacts (kept out of public repo)
+ONYX_CN_Project_Report*.pdf
+ONYX_Presentation.pptx
+build_onyx_pptx.py
+onyx_viva.html
 
 # OS / Editor
 .DS_Store
