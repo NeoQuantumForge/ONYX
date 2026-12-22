@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 248" width="1000" height="248" role="img" aria-label="ONYX — Onion Network eXperimentation &amp; Analysis Platform">
+  <defs>
+    <pattern id="grid" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.9" fill="#27272a" opacity="0.7"/>
+    </pattern>
+    <radialGradient id="glow" cx="79%" cy="46%" r="36%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#10b981" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0b0e"/>
+      <stop offset="100%" stop-color="#070709"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.8"/>
+      <stop offset="45%" stop-color="#27272a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#27272a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="247" rx="14" fill="url(#bg)" stroke="#27272a" stroke-width="1"/>
+  <rect x="1" y="1" width="998" height="246" rx="13" fill="url(#grid)"/>
+  <rect x="1" y="1" width="998" height="246" rx="13" fill="url(#glow)"/>
+
+  <!-- Corner reticles -->
+  <path d="M18 32 V18 H32" fill="none" stroke="#3f3f46" stroke-width="1.2"/>
+  <path d="M968 18 H982 V32" fill="none" stroke="#3f3f46" stroke-width="1.2"/>
+  <path d="M18 216 V230 H32" fill="none" stroke="#3f3f46" stroke-width="1.2"/>
+  <path d="M968 230 H982 V216" fill="none" stroke="#3f3f46" stroke-width="1.2"/>
+
+  <!-- Concentric onion-routing globe graphic (right) -->
+  <g transform="translate(790, 120)">
+    <circle cx="0" cy="0" r="82" fill="none" stroke="#27272a" stroke-width="1" stroke-dasharray="3 5"/>
+    <circle cx="0" cy="0" r="64" fill="none" stroke="#10b981" stroke-width="1" opacity="0.28"/>
+    <circle cx="0" cy="0" r="46" fill="none" stroke="#10b981" stroke-width="1.1" opacity="0.5"/>
+    <circle cx="0" cy="0" r="28" fill="#10b981" fill-opacity="0.06" stroke="#10b981" stroke-width="1.2" opacity="0.8"/>
+
+    <!-- Orbital arcs -->
+    <ellipse cx="0" cy="0" rx="82" ry="28" fill="none" stroke="#3f3f46" stroke-width="0.9" transform="rotate(-18)"/>
+    <ellipse cx="0" cy="0" rx="82" ry="28" fill="none" stroke="#10b981" stroke-width="0.8" opacity="0.35" transform="rotate(24)"/>
+
+    <!-- Relay hop links -->
+    <path d="M-60,-18 Q-20,-42 12,-24 T60,16" fill="none" stroke="#34d399" stroke-width="1.5" opacity="0.75"/>
+    <circle cx="-60" cy="-18" r="4" fill="#f4f4f5"/>
+    <circle cx="12" cy="-24" r="3.5" fill="#10b981"/>
+    <circle cx="60" cy="16" r="4" fill="#34d399">
+      <animate attributeName="opacity" values="1;0.35;1" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="0" cy="0" r="4.5" fill="#10b981">
+      <animate attributeName="r" values="4;5.5;4" dur="3s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- Eyebrow pill -->
+  <g transform="translate(52, 42)">
+    <rect x="0" y="0" width="256" height="24" rx="12" fill="#18181b" stroke="#27272a" stroke-width="1"/>
+    <circle cx="14" cy="12" r="3.5" fill="#10b981">
+      <animate attributeName="opacity" values="1;0.3;1" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="26" y="15.5" fill="#d4d4d8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" letter-spacing="1.2">ISOLATED LAB &#x00B7; PHASES 1&#x2013;18</text>
+  </g>
+
+  <!-- Title & subtitle -->
+  <text x="52" y="124" fill="#f4f4f5" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="60" font-weight="800" letter-spacing="4">ONYX</text>
+  <text x="54" y="154" fill="#a1a1aa" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="400">Onion Network eXperimentation &amp; Analysis Platform</text>
+
+  <!-- Divider + bottom provenance bar -->
+  <line x1="52" y1="184" x2="660" y2="184" stroke="url(#rule)" stroke-width="1"/>
+  <text x="54" y="208" fill="#71717a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" letter-spacing="1.1">
+    PROVENANCE // <tspan fill="#34d399">REAL</tspan> &#x00B7; <tspan fill="#d4d4d8">SIMULATED</tspan> &#x00B7; <tspan fill="#a1a1aa">INFERRED</tspan>
+  </text>
+  <text x="658" y="208" text-anchor="end" fill="#71717a" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" letter-spacing="1.1">
+    CIDR // <tspan fill="#d4d4d8">10.66.0.0/16</tspan>
+  </text>
+</svg>
