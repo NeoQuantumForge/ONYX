@@ -7,11 +7,11 @@
 <p>
   <a href="https://github.com/NeoQuantumForge/ONYX/actions/workflows/ci.yml"><img src="https://github.com/NeoQuantumForge/ONYX/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/NeoQuantumForge/ONYX/releases"><img src="https://img.shields.io/github/v/release/NeoQuantumForge/ONYX?style=flat-square&color=10b981&labelColor=09090b" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/License-MIT-f4f4f5?style=flat-square&labelColor=09090b" alt="MIT License" />
-  <img src="https://img.shields.io/badge/Python-3.11+-10b981?style=flat-square&logo=python&logoColor=f4f4f5&labelColor=09090b" alt="Python" />
-  <img src="https://img.shields.io/badge/TypeScript-5.7-10b981?style=flat-square&logo=typescript&logoColor=f4f4f5&labelColor=09090b" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Docker-Compose-f4f4f5?style=flat-square&logo=docker&logoColor=f4f4f5&labelColor=09090b" alt="Docker" />
-  <img src="https://img.shields.io/badge/Isolation-TestingTorNetwork-10b981?style=flat-square&logo=torproject&logoColor=f4f4f5&labelColor=09090b" alt="TestingTorNetwork" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f4f4f5?style=flat-square&labelColor=09090b" alt="MIT License" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-10b981?style=flat-square&logo=python&logoColor=f4f4f5&labelColor=09090b" alt="Python" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.7-10b981?style=flat-square&logo=typescript&logoColor=f4f4f5&labelColor=09090b" alt="TypeScript" /></a>
+  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose-f4f4f5?style=flat-square&logo=docker&logoColor=f4f4f5&labelColor=09090b" alt="Docker" /></a>
+  <a href="docs/SECURITY_MODEL.md"><img src="https://img.shields.io/badge/Isolation-TestingTorNetwork-10b981?style=flat-square&logo=torproject&logoColor=f4f4f5&labelColor=09090b" alt="TestingTorNetwork" /></a>
 </p>
 
 [Architecture](#architecture) &middot;
