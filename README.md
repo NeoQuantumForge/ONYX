@@ -29,6 +29,11 @@
 
 **ONYX** enables researchers, students, and security engineers to launch **private, isolated Tor networks** (`TestingTorNetwork 1`), enforce **kernel-level network conditions** (`tc netem`, `tbf`, `nftables`, Linux policy routing), capture **real per-namespace `.pcapng` traces** dissected via TShark, execute **controlled adversary & defence evaluations**, and export **reproducible 18-section research reports** — all visualized live on an interactive **3D Obsidian Monochrome Globe** and **Telemetry Wall SOC view**.
 
+<div align="center">
+  <img src="docs/screenshots/09_globe_zen_jurisdictions_satellites.png" alt="ONYX 3D Globe — Submarine cables, orbital satellites, multi-country Tor arcs & Five/Nine/Fourteen-Eyes overlays" width="100%" />
+  <p><sub><b>3D Globe Mode (Zen View)</b> — Synchronized multi-country private Tor topology, subsea fiber cables, LEO/MEO/GEO orbital constellations, and Five/Nine/Fourteen-Eyes jurisdiction overlays</sub></p>
+</div>
+
 Every node, event, measurement, and chart carries an explicit **provenance label**:
 
 | Provenance | Meaning |
@@ -95,28 +100,38 @@ flowchart LR
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/01_overview.png" alt="ONYX Overview" />
-      <p align="center"><sub><b>Overview</b> — System status, capabilities & live telemetry</sub></p>
+      <img src="docs/screenshots/08_globe_mode_obsidian.png" alt="ONYX 3D Globe — Obsidian Monochrome & Live Attack/Defence Command Dock" />
+      <p align="center"><sub><b>3D Globe Mode (Obsidian Monochrome)</b> — Subsea cables, orbital rings, Node Inspector &amp; live Attack/Defence Command Dock</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/02_data_scope_provenance.png" alt="Provenance & Data Scope" />
-      <p align="center"><sub><b>Data Scope & Provenance</b> — Explicit REAL / SIM / INFERRED tagging</sub></p>
+      <img src="docs/screenshots/10_telemetry_wall_soc.png" alt="ONYX Telemetry Wall SOC View" />
+      <p align="center"><sub><b>Telemetry Wall (SOC View)</b> — Live KPIs, country/ASN/protocol mix, top circuits &amp; submarine cable/satellite status</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/11_network_architect.png" alt="ONYX Network Architect 2D Topology Editor" />
+      <p align="center"><sub><b>Network Architect</b> — Interactive 2D topology canvas with Tor role palette, subsea cable physics &amp; node inspector</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/14_packet_intelligence.png" alt="ONYX Packet Intelligence & TShark Dissection" />
+      <p align="center"><sub><b>Packet Intelligence</b> — Live <code>.pcapng</code> TShark dissection, inferred Tor cell estimates &amp; clock-synced event timeline</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/12_attack_laboratory.png" alt="ONYX Attack Laboratory & Infrastructure Failure Modeling" />
+      <p align="center"><sub><b>Attack Laboratory</b> — Cross-transport DPI/WF resilience analysis, wire diagnostics &amp; multi-country outage impact modeling</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/13_defence_laboratory.png" alt="ONYX Defence Laboratory Statistical Comparison" />
+      <p align="center"><sub><b>Defence Laboratory</b> — S29 Attack-vs-Defence evaluation with bootstrap 95% CIs, Cliff's delta &amp; Mann-Whitney U tests</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/03_protocol_lab_webtunnel.png" alt="Protocol Lab & WebTunnel" />
-      <p align="center"><sub><b>Protocol Lab</b> — Offline Lab-CA PKI & WebTunnel research</sub></p>
-    </td>
-    <td width="50%">
-      <img src="docs/screenshots/04_experiment_builder_catalogue.png" alt="Experiment Catalogue" />
-      <p align="center"><sub><b>Experiment Builder</b> — S01–S30 YAML scenario catalogue</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/screenshots/05_experiment_builder_runs.png" alt="Experiment Runs" />
-      <p align="center"><sub><b>Experiment Runs</b> — Seeded repetitions & run comparisons</sub></p>
+      <p align="center"><sub><b>Protocol Lab</b> — Offline Lab-CA PKI &amp; WebTunnel research</sub></p>
     </td>
     <td width="50%">
       <img src="docs/screenshots/06_reports_18_sections.png" alt="18-Section Research Reports" />
@@ -125,10 +140,36 @@ flowchart LR
   </tr>
 </table>
 
+<details>
+<summary><b>More Screenshots</b> — System Overview, Data Scope &amp; Provenance, Experiment Builder (S01–S30) &amp; Security Settings</summary>
+<br />
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/01_overview.png" alt="ONYX Overview" />
+      <p align="center"><sub><b>Overview</b> — System status, capabilities &amp; live host telemetry</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/02_data_scope_provenance.png" alt="Provenance & Data Scope" />
+      <p align="center"><sub><b>Data Scope &amp; Provenance</b> — Explicit REAL / SIM / INFERRED tagging</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/04_experiment_builder_catalogue.png" alt="Experiment Catalogue" />
+      <p align="center"><sub><b>Experiment Builder</b> — S01–S30 YAML scenario catalogue</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/05_experiment_builder_runs.png" alt="Experiment Runs" />
+      <p align="center"><sub><b>Experiment Runs</b> — Seeded repetitions &amp; run comparisons</sub></p>
+    </td>
+  </tr>
+</table>
 <div align="center">
   <img src="docs/screenshots/07_settings_token_rotation.png" alt="Settings & Operator Token Rotation" width="60%" />
-  <p><sub><b>Security Settings</b> — Operator token rotation & defensive controls</sub></p>
+  <p><sub><b>Security Settings</b> — Operator token rotation &amp; defensive controls</sub></p>
 </div>
+</details>
 
 ---
 
