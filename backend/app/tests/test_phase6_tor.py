@@ -393,7 +393,11 @@ def test_phase6_api_contracts(tmp_path: Path) -> None:
 
         tunnels = client.get("/api/v1/tor/tunnels")
         assert tunnels.status_code == 200
-        assert tunnels.json()["packet_capture_available"] is False
+        caps = inspect_capabilities(cfg)
+        expected_capture_avail = bool(
+            caps.features.get("live_capture") and caps.features["live_capture"].available
+        ) or bool(caps.tools.get("tshark") and caps.tools["tshark"].found)
+        assert tunnels.json()["packet_capture_available"] is expected_capture_avail
 
 
 # ---------------------------------------------------------------------------
