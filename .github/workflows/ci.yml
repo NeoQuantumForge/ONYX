@@ -29,6 +29,11 @@ jobs:
           cache: "pip"
           cache-dependency-path: backend/requirements*.txt
 
+      - name: Install system network tools (tor, obfs4proxy, tshark)
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tor obfs4proxy tshark
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip

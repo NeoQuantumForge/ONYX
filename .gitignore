@@ -40,6 +40,7 @@ logs/
 *.db-shm
 *.pcap
 *.pcapng
+!backend/app/tests/fixtures/*.pcapng
 *.sock
 
 # Local academic / presentation artifacts (kept out of public repo)

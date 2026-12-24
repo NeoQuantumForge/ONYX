@@ -358,6 +358,7 @@ class WebTunnelFrontProxy:
         self.key_path = key_path
         self.stats = WebTunnelProxyStats()
         self._server: asyncio.Server | None = None
+        self._client_tasks: set[asyncio.Task[None]] = set()
 
     @property
     def bound_port(self) -> int:
@@ -381,6 +382,14 @@ class WebTunnelFrontProxy:
             self._server.close()
             await self._server.wait_closed()
             self._server = None
+        if self._client_tasks:
+            tasks = list(self._client_tasks)
+            _, pending = await asyncio.wait(tasks, timeout=1.0)
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            self._client_tasks.clear()
 
     async def _pump(
         self,
@@ -408,6 +417,20 @@ class WebTunnelFrontProxy:
                     writer.write_eof()
 
     async def _handle_client(
+        self,
+        client_reader: asyncio.StreamReader,
+        client_writer: asyncio.StreamWriter,
+    ) -> None:
+        current = asyncio.current_task()
+        if current is not None:
+            self._client_tasks.add(current)
+        try:
+            await self._handle_client_impl(client_reader, client_writer)
+        finally:
+            if current is not None:
+                self._client_tasks.discard(current)
+
+    async def _handle_client_impl(
         self,
         client_reader: asyncio.StreamReader,
         client_writer: asyncio.StreamWriter,
